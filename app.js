@@ -1,14 +1,14 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=20';
-import { Data } from './data.js?v=20';
-import { timeChart } from './charts.js?v=20';
-import { account, matchAll, merge, parseStatement } from './card.js?v=20';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=20';
+import { CONFIG } from './config.js?v=22';
+import { Data } from './data.js?v=22';
+import { timeChart } from './charts.js?v=22';
+import { account, matchAll, merge, parseStatement } from './card.js?v=22';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=22';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, cumulative, displayDate, displayPeriod, parsePeriod,
-  normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=20';
+  groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
+} from './logic.js?v=22';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -47,6 +47,7 @@ const ISSUE = {
   vat_rate_unexpected: 'שיעור מע״מ לא צפוי', lines_sum_mismatch: 'סכום השורות לא תואם לסה״כ', tax_id_invalid: 'מספר עוסק לא תקין',
   date_outside_period: 'התאריך לא בתוך התקופה', duplicate_invoice: 'חשבונית עם אותו מספר מאותו ספק כבר קיימת', foreign_currency: 'מטבע חוץ',
   not_reported_before: 'חשבונית מתקופה אחרת שלא דווחה בתקופות קודמות',
+  not_tax_document: 'זו לא חשבונית מס (למשל חשבון ארנונה), אבל של הוצאה קבועה. אשר אותה כדי שתיכנס לדיווח, או סמן "לא חשבונית".',
   date_year_corrected: 'השנה בתאריך תוקנה (נקראה כנראה לא נכון מהצילום)',
 };
 const issueText = (code) => code.startsWith('reported_in:')
@@ -261,17 +262,14 @@ function periodView(folder) {
       h('div', { class: 'muted' }, [d.invoice_date ? displayDate(d.invoice_date) : null, d.invoice_number ? '#' + d.invoice_number : null].filter(Boolean).join(' · '))),
     h('div', { class: 'row-end' }, h('div', { class: 'amount' }, money(d.total)), outsidePill(d),
       commandPill(d.drive_file_id) ?? (d.invoice_id != null && !['not_invoice', 'duplicate'].includes(d.status) ? kindPill(d.group) : pill(STATUS[d.status] ?? d.status))));
-  const section = (title, list, tone, grouped) => list.length ? h('details', { class: 'card section', open: tone === 'danger' },
+  const section = (title, list, tone, bySupplier) => list.length ? h('details', { class: 'card section', open: tone === 'danger' },
     h('summary', {}, h('span', {}, title), pill(String(list.length), tone ?? 'neutral')),
-    grouped
-      ? [...ALL_KINDS, null].map((kind) => {
-        const inKind = list.filter((d) => (kind == null ? !d.group || !ALL_KINDS.includes(d.group.kind) : d.group?.kind === kind));
-        if (!inKind.length) return null;
-        return [h('h3', { class: `kind ${kind ? KIND_TONE[kind] : 'warning'}` }, `${kind ? KIND_LABEL[kind] : 'לא משויך'} · ${inKind.length}`),
-          inKind.sort((a, b) => (a.supplier_name ?? a.file_name).localeCompare(b.supplier_name ?? b.file_name, 'he') || (a.invoice_date ?? '').localeCompare(b.invoice_date ?? '')).map(row)];
-      })
+    bySupplier
+      ? list.sort((a, b) => (a.supplier_name ?? a.file_name).localeCompare(b.supplier_name ?? b.file_name, 'he') || (a.invoice_date ?? '').localeCompare(b.invoice_date ?? '')).map(row)
       : list.sort((a, b) => (a.invoice_date ?? a.file_name).localeCompare(b.invoice_date ?? b.file_name)).map(row)) : null;
 
+  const inChecklist = new Set(p.checklist.flatMap((c) => [...c.ids, ...c.outsideIds]));
+  const approved = docs.filter((d) => d.status === 'confirmed' && !inChecklist.has(d.id));
   const outsideCount = p.checklist.reduce((n, c) => n + c.outsideIds.length, 0);
   const fixed = card(null, h('div', { class: 'period-head' }, h('h2', {}, 'הוצאות קבועות'), outsideCount ? pill(`+${outsideCount} מחוץ לתקופה`, 'info') : null),
     h('div', { class: 'list' }, p.checklist.map((c) => {
@@ -296,7 +294,10 @@ function periodView(folder) {
     pendingCard(folder),
     fixed,
     section('לבדיקה', docs.filter((d) => d.status === 'needs_review' || d.status === 'failed'), 'danger'),
-    section('נקראו', docs.filter((d) => d.status === 'extracted' || d.status === 'confirmed'), 'neutral', true),
+    section('ממתינות לאישור שלך', docs.filter((d) => d.status === 'extracted'), 'warning'),
+    // Approved invoices by expense category; the fixed-expenses card above already holds its own.
+    [...ALL_KINDS, null].map((kind) => section(kind ? KIND_LABEL[kind] : 'לא משויך',
+      approved.filter((d) => (kind == null ? !d.group || !ALL_KINDS.includes(d.group.kind) : d.group?.kind === kind)), kind ? KIND_TONE[kind] : 'warning', true)),
     section('ממתינות לקריאה', docs.filter((d) => d.status === 'pending'), 'info'),
     section('לא חשבוניות מס', docs.filter((d) => d.status === 'not_invoice')),
     section('כפולות', docs.filter((d) => d.status === 'duplicate')));
@@ -946,7 +947,8 @@ async function searchGmail(periodKey) {
           try { i.reading = await readBeforeUpload(i.name, i.type, i.bytes); } catch (e) { i.readError = e.message; }
           const e = i.reading?.extraction;
           i.have = e ? alreadyHave(e) : null;
-          i.notTax = e ? !isTaxDoc(e) : false;
+          // A bill that is not a tax invoice (a ארנונה bill) still goes in when it is a fixed expense's.
+          i.notTax = e ? !isTaxDoc(e) && groupFor(state.data.groups, { supplierName: e.supplier_name, supplierTaxId: e.supplier_tax_id, description: e.description })?.kind !== FIXED : false;
           i.target = e ? periodFor(e, periodKey) : periodKey;
           g.checking = [++done, toRead.length];
           render();
