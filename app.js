@@ -1,14 +1,14 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=22';
-import { Data } from './data.js?v=22';
-import { timeChart } from './charts.js?v=22';
-import { account, matchAll, merge, parseStatement } from './card.js?v=22';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=22';
+import { CONFIG } from './config.js?v=23';
+import { Data } from './data.js?v=23';
+import { timeChart } from './charts.js?v=23';
+import { account, matchAll, merge, parseStatement } from './card.js?v=23';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=23';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, cumulative, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=22';
+} from './logic.js?v=23';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -285,6 +285,9 @@ function periodView(folder) {
   })));
 
   return page('invoices', `תקופה ${p.period?.label ?? folder}`, String(p.period?.year ?? ''), null,
+    // Every report as a button: one click switches to it.
+    h('nav', { class: 'period-tabs' }, state.data.periods().map((x) => h('a', { class: 'period-tab' + (x.folder_name === folder ? ' current' : ''), href: `#/period/${x.folder_name}` },
+      ltr(`${x.period?.label ?? x.folder_name}/${String(x.period?.year ?? '').slice(2)}`)))),
     h('section', { class: 'card hero' }, kpis([['סה״כ', money(p.total)], ['לפני מע״מ', money(p.beforeVat)], ['מע״מ', money(p.vat)], ['חשבוניות', String(p.count)]])),
     h('div', { class: 'toolbar' },
       h('a', { class: 'button tonal', href: `#/upload?period=${folder}` }, '⬆ העלאת חשבוניות לתקופה'),
