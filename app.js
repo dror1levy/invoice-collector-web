@@ -1,15 +1,15 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=28';
-import { Data } from './data.js?v=28';
-import { timeChart } from './charts.js?v=28';
-import * as M from './money.js?v=28';
-import { account, matchAll, merge, parseStatement } from './card.js?v=28';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=28';
+import { CONFIG } from './config.js?v=44';
+import { Data } from './data.js?v=44';
+import { timeChart } from './charts.js?v=44';
+import * as M from './money.js?v=44';
+import { account, matchAll, merge, parseStatement } from './card.js?v=44';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=44';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, cumulative, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=28';
+} from './logic.js?v=44';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1203,14 +1203,20 @@ const monthName = (ym) => `${HEB_MONTH[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
 const num = (s) => { const t = String(s ?? '').replace(/[,₪\s]/g, ''); return t === '' ? null : Number.isFinite(+t) ? +t : NaN; };
 
 /** Fixed expense title to its invoices' dates, from the app's data (a linked payment is paid when one is in its cycle). */
-function invoicePaid() {
-  const dates = new Map();
-  for (const d of state.data.documents()) {
-    if (d.group?.kind !== FIXED || EXCLUDED.includes(d.status) || !d.invoice_date) continue;
-    dates.set(d.group.title, [...(dates.get(d.group.title) ?? []), d.invoice_date.slice(0, 10)]);
-  }
-  return (link, from, to) => (dates.get(link) ?? []).some((x) => x >= from && x <= to);
+// Fixed expenses always count as still to pay until their charge day (owner, 2026-11-28): no
+// invoice or card statement marks them paid; only the owner does (when paying early).
+const invoicePaid = () => () => false;
+
+/** The invoices of a VAT period's report (from = its first month, 'YYYY-MM'), for the computed VAT. */
+function vatPurchases(from) {
+  const m = +from.slice(5, 7);
+  const folder = `${from}-${String(m + 1).padStart(2, '0')}`;
+  return state.data.documents().filter((d) => d.folder_name === folder && d.invoice_id != null && !EXCLUDED.includes(d.status))
+    .map((d) => ({ groupTitle: d.group?.title ?? null, kind: d.group?.kind ?? null, vat: d.vat_amount ?? 0 }));
 }
+/** A computed payment's amount for its charge on due (VAT), or null. */
+const autoAmounts = (b, today) => (item, due) => (item.auto === M.AUTO_VAT ? M.vat(b, M.vatPeriodFor(due), vatPurchases(M.vatPeriodFor(due)), today).payable
+  : item.auto === M.AUTO_INCOME_TAX ? M.advance(b, M.vatPeriodFor(due), today) : null);
 
 async function loadMoney() {
   if (state.source === 'dev') {
@@ -1248,7 +1254,7 @@ function moneyView(query) {
   const m = state.money;
   if (!m) { loadMoney(); return page('money', null, null, null, h('p', { class: 'muted' }, 'טוען…')); }
   if (!m.book) return page('money', null, null, null, m.loading ? h('p', { class: 'muted' }, 'טוען…') : h('p', { class: 'error' }, m.error ?? ''));
-  const b = m.book, today = M.todayIso(), paid = invoicePaid();
+  const b = m.book, today = M.todayIso(), paid = invoicePaid(), auto = autoAmounts(b, today);
   const day = /^\d{4}-\d{2}-\d{2}$/.test(query.get('d') ?? '') ? query.get('d') : today;
   const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : today.slice(0, 7);
   const go = (d) => { location.hash = `#/money?m=${ym}&d=${d}`; };
@@ -1256,15 +1262,15 @@ function moneyView(query) {
   // 1. The day: two big fields and save; the note on demand; the date opens a calendar.
   const ex = b.days[day] && !b.days[day].deleted ? b.days[day] : null;
   const field = (label, value) => {
-    const input = h('input', { class: 'money-input', inputmode: 'decimal', value: value ?? '', placeholder: '0' });
-    return [input, h('label', { class: 'money-field' }, h('span', {}, label), input)];
+    const input = h('input', { class: 'mn-input', inputmode: 'decimal', value: value ?? '', placeholder: '0' });
+    return [input, h('label', { class: 'mn-field' }, h('span', { class: 'mn-eyebrow' }, label), h('div', { class: 'mn-input-wrap' }, h('span', { class: 'mn-cur' }, '₪'), input))];
   };
   const [reg, regBox] = field('קופה', ex?.register);
   const [debt, debtBox] = field('חובות', ex?.debts);
   const note = h('input', { class: 'search', value: ex?.note ?? '', placeholder: 'הערה: חג, מלחמה…' });
   const noteBox = h('div', { class: 'money-note', hidden: !ex?.note || null }, note);
   const noteToggle = ex?.note ? null : h('button', { class: 'text', onclick: () => { noteBox.hidden = false; noteToggle.remove(); note.focus(); } }, '+ הערה');
-  const sum = h('span', { class: 'money-sum' }, money(M.dayTotal(ex ?? {})));
+  const sum = h('span', { class: 'mn-sum' }, money(M.dayTotal(ex ?? {})));
   const upd = () => { sum.textContent = money((num(reg.value) || 0) + (num(debt.value) || 0)); };
   reg.oninput = upd; debt.oninput = upd;
   const err = h('span', { class: 'error' }, m.error ?? '');
@@ -1275,24 +1281,36 @@ function moneyView(query) {
     saveMoney((bk) => ({ ...bk, days: { ...bk.days, [day]: { date: day, register: r, debts: dd, note: note.value.trim() || null, at: Date.now(), ...(empty ? { deleted: true } : {}) } } }));
   };
   [reg, debt, note].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); }));
-  const date = h('input', { type: 'date', class: 'money-date', value: day, max: today, onchange: (e) => e.target.value && go(e.target.value) });
-  const entry = h('section', { class: 'card money-entry' },
-    h('div', { class: 'money-entry-head' },
-      h('span', { class: 'money-day' }, day === today ? 'היום' : `יום ${dayLetter(day)}'`), date,
-      ex ? h('span', { class: 'pill success' }, 'נרשם') : null),
-    h('div', { class: 'money-fields' }, regBox, debtBox),
-    noteBox,
-    h('div', { class: 'money-entry-foot' }, sum, noteToggle, err,
-      h('button', { class: 'primary', disabled: m.saving || null, onclick: save }, m.saving ? 'שומר…' : 'שמור')));
+  const date = h('input', { type: 'date', class: 'mn-date', value: day, max: today, onchange: (e) => e.target.value && go(e.target.value) });
+  // The day's entry: a title and the date on top, two large fields, then the note, the total and save.
+  const entry = h('section', { class: 'mn-entry' },
+    h('div', { class: 'mn-entry-top' },
+      h('div', {}, h('div', { class: 'mn-entry-title' }, day === today ? 'הקופה של היום' : `הקופה של יום ${dayLetter(day)}'`),
+        ex ? h('span', { class: 'mn-saved' }, '✓ נרשם') : h('span', { class: 'mn-saved pending' }, 'עוד לא נרשם')),
+      h('div', { class: 'mn-date-row' }, h('button', { class: 'mn-step', title: 'יום קודם', onclick: () => go(M.addDays(day, -1)) }, '›'), date,
+        h('button', { class: 'mn-step', title: 'יום הבא', disabled: day >= today || null, onclick: () => go(M.addDays(day, 1)) }, '‹'))),
+    h('div', { class: 'mn-fields' }, regBox, debtBox),
+    h('div', { class: 'mn-entry-bottom' },
+      h('div', { class: 'mn-entry-note' }, noteBox, noteToggle, err),
+      h('div', { class: 'mn-total' }, h('span', { class: 'mn-eyebrow' }, 'סה"כ היום'), sum),
+      h('button', { class: 'primary mn-save', disabled: m.saving || null, onclick: save }, m.saving ? 'שומר…' : 'שמור')));
 
-  // 2. Three numbers: this week, this month, the balance.
-  const week = M.recentWeeks(b, today, 1)[0].totals.total;
-  const bus = M.balance(b, M.BUSINESS, today, paid);
-  const tile = (label, value, extra) => h('div', { class: 'money-tile' }, h('span', {}, label), h('strong', {}, value), extra);
-  const tiles = h('div', { class: 'money-tiles' },
-    tile('השבוע', money(week)),
-    tile('החודש', money(M.month(b, today.slice(0, 7)).total)),
-    h('a', { class: 'money-tile link', href: '#/balances' }, h('span', {}, 'מאזן עסק ‹'), h('strong', { class: bus < 0 ? 'error' : '' }, money(bus))));
+  // Overview: this week and this month (against the same days before), and the business balance.
+  const pctDiff = (now, before) => (before > 0 ? (now - before) / before * 100 : null);
+  const weekStart = M.weekStart(today), lastWeekStart = M.addDays(weekStart, -7);
+  const sumRange = (from, to) => M.liveDays(b).filter((d) => d.date >= from && d.date <= to).reduce((x, d) => x + (d.register ?? 0) + (d.debts ?? 0), 0);
+  const week = sumRange(weekStart, today), weekBefore = sumRange(lastWeekStart, M.addDays(today, -7));
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const prevMonth = M.addDays(monthStart, -1).slice(0, 7);
+  const month = sumRange(monthStart, today), monthBefore = sumRange(`${prevMonth}-01`, `${prevMonth}-${today.slice(8, 10)}`);
+  const bus = M.balance(b, M.BUSINESS, today, paid, auto);
+  const due = M.outgoing(b, M.BUSINESS, today, paid, auto).reduce((x, [, r]) => x + r, 0);
+  const delta = (d, what) => d == null ? h('span', { class: 'mn-delta' }, '') : h('span', { class: 'mn-delta ' + (d >= 0 ? 'up' : 'down') }, `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(0)}% ${what}`);
+  const tiles = h('section', { class: 'mn-kpis' },
+    h('div', { class: 'mn-kpi' }, h('span', { class: 'mn-eyebrow' }, 'השבוע'), h('strong', {}, money(week)), delta(pctDiff(week, weekBefore), 'מול השבוע שעבר')),
+    h('div', { class: 'mn-kpi' }, h('span', { class: 'mn-eyebrow' }, 'החודש'), h('strong', {}, money(month)), delta(pctDiff(month, monthBefore), 'מול החודש שעבר')),
+    h('a', { class: 'mn-kpi link', href: '#/balances' }, h('span', { class: 'mn-eyebrow' }, 'מאזן עסק ‹'), h('strong', { class: bus < 0 ? 'neg' : '' }, money(bus)),
+      h('span', { class: 'mn-delta' }, `נזיל ${money(M.incoming(b, M.BUSINESS))} · עוד ירד ${money(due)}`)));
 
   // 3. A small chart of the last 12 weeks.
   const box = h('div', { class: 'chart money-chart' });
@@ -1321,22 +1339,48 @@ function moneyView(query) {
       firstOfWeek ? h('td', { class: 'num week', rowspan: span }, money(weekTotals.get(ws) ?? 0)) : null,
       h('td', { class: 'note' }, d?.note ?? '')));
   }
-  const history = h('section', { class: 'card' },
-    h('div', { class: 'period-head' }, h('h2', {}, 'היסטוריה'), pick),
+  const history = h('div', { class: 'mn-history' }, h('div', { class: 'mn-head' }, h('h2', {}, 'היסטוריה'), pick), h('section', { class: 'mn-card' },
     h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
       h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'קופה', 'חובות', 'יומי', 'שבועי', 'הערה'].map((x) => h('th', {}, x)))),
       h('tbody', {}, rows),
-      h('tfoot', {}, h('tr', {}, h('td', { colspan: 2 }, 'סה"כ'), h('td', { class: 'num' }, money(t.register)), h('td', { class: 'num' }, money(t.debts)), h('td', { class: 'num strong' }, money(t.total)), h('td', {}), h('td', {}))))));
+      h('tfoot', {}, h('tr', {}, h('td', { colspan: 2 }, 'סה"כ'), h('td', { class: 'num' }, money(t.register)), h('td', { class: 'num' }, money(t.debts)), h('td', { class: 'num strong' }, money(t.total)), h('td', {}), h('td', {})))))));
 
-  return page('money', null, null, null, m.dev ? h('p', { class: 'muted' }, 'עותק בדיקה מקומי (לא נשמר)') : null, entry, tiles,
-    h('section', { class: 'card' }, h('span', { class: 'muted' }, '12 שבועות אחרונים'), box), history);
+  // VAT and the income tax advance: the current report so far, the one before in full.
+  const cur = `${today.slice(0, 4)}-${String(Math.floor((+today.slice(5, 7) - 1) / 2) * 2 + 1).padStart(2, '0')}`;
+  const taxBlock = (from) => {
+    const v = M.vat(b, from, vatPurchases(from), today), adv = M.advance(b, from, today), [net] = M.turnover(b, from, today);
+    const to = M.addDays(`${from}-01`, 40).slice(0, 7);
+    // The VAT as a bar: the takings' VAT, of it the input VAT deducted, the rest to pay.
+    const share = v.sales > 0 ? Math.max(0, Math.min(1, v.purchases / v.sales)) : 0;
+    return h('div', { class: 'tax-card' + (v.complete ? '' : ' live') },
+      h('div', { class: 'tax-top' }, h('span', { class: 'tax-period' }, `${monthName(from).split(' ')[0]}–${monthName(to)}`),
+        h('span', { class: 'tax-chip' }, v.complete ? 'סופי' : 'עד היום')),
+      h('div', { class: 'tax-item' },
+        h('span', { class: 'tax-label' }, 'מע"מ לתשלום'), h('span', { class: 'tax-value' + (v.payable < 0 ? ' ok' : '') }, money(v.payable)),
+        h('div', { class: 'tax-bar', title: 'מתוך מע"מ העסקאות: החלק המקוזז בתשומות, והחלק לתשלום' }, h('span', { class: 'in', style: `width:${(share * 100).toFixed(1)}%` }), h('span', { class: 'pay' })),
+        h('div', { class: 'tax-legend' }, h('span', {}, `מע"מ עסקאות ${money(v.sales)}:`), h('span', {}, h('i', { class: 'k-in' }), `תשומות ${money(v.purchases)}`), h('span', {}, h('i', { class: 'k-out' }), 'לתשלום'))),
+      h('div', { class: 'tax-item' },
+        h('span', { class: 'tax-label' }, 'מקדמת מס הכנסה'), h('span', { class: 'tax-value' }, adv == null ? '—' : money(adv)),
+        h('div', { class: 'tax-legend' }, h('span', {}, M.advanceRate(b) == null ? 'לא הוגדר שיעור מקדמה' : `${+M.advanceRate(b).toFixed(2)}% ממחזור של ${money(net)}`))));
+  };
+  const taxes = h('section', { class: 'tax-section' },
+    h('div', { class: 'mn-head' }, h('h2', {}, 'מע"מ ומקדמות'), h('a', { class: 'text', href: '#/balances' }, 'אחוזי הכרה ‹')),
+    taxBlock(cur));
+  const head = (title, extra) => h('div', { class: 'mn-head' }, h('h2', {}, title), extra ?? null);
+  return page('money', null, null, null, h('div', { class: 'mn' },
+    h('div', { class: 'mn-title' },
+      h('div', {}, h('h1', {}, 'כסף'), h('div', { class: 'mn-subtitle' }, `${['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][new Date(today + 'T00:00:00Z').getUTCDay()]}, ${+today.slice(8, 10)} ב${HEB_MONTH[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`,
+        m.dev ? ' · עותק בדיקה מקומי' : '')),
+      h('a', { class: 'mn-link', href: '#/balances' }, 'יתרות ותשלומים', h('span', {}, '‹'))),
+    entry, tiles, taxes,
+    head('הכנסות לפי שבוע', h('span', { class: 'muted' }, '12 שבועות אחרונים')), h('section', { class: 'mn-card' }, box),
+    history));
 }
 
 function balancesView() {
   const m = state.money;
   if (!m?.book) { if (!m) loadMoney(); return page('money', 'יתרות ותשלומים', null, null, h('p', { class: m?.error ? 'error' : 'muted' }, m?.error ?? 'טוען…')); }
-  const b = m.book, today = M.todayIso(), paid = invoicePaid();
-  const titles = state.data.groups.filter((g) => g.kind === FIXED).map((g) => g.title);
+  const b = m.book, today = M.todayIso(), paid = invoicePaid(), auto = autoAmounts(b, today);
   const put = (item) => saveMoney((bk) => ({ ...bk, items: { ...bk.items, [item.id]: { ...item, at: Date.now() } } }));
   const editor = (item, sec) => {
     const f = (label, el) => h('label', { class: 'form-row' }, h('span', { class: 'muted' }, label), el);
@@ -1344,55 +1388,105 @@ function balancesView() {
     const amount = h('input', { class: 'search', inputmode: 'decimal', value: item.amount ?? '' });
     const dueDay = h('input', { class: 'search', inputmode: 'numeric', value: item.dueDay ?? '' });
     const noteIn = h('input', { class: 'search', value: item.note ?? '' });
-    const link = h('select', { class: 'select' }, h('option', { value: '' }, 'לא מחובר'), titles.map((t) => h('option', { value: t, selected: item.link === t || null }, t)));
     const two = h('input', { type: 'checkbox', checked: (item.every ?? 1) >= 2 || null });
     const err = h('span', { class: 'error' });
     const save = () => {
       const a = num(amount.value), dd = dueDay.value.trim() ? +dueDay.value : null;
       if (!title.value.trim() || Number.isNaN(a) || (dd != null && !(dd >= 1 && dd <= 31))) { err.textContent = 'בדוק את השם, הסכום והיום'; return; }
-      put({ ...item, title: title.value.trim(), amount: a, dueDay: dd, note: noteIn.value.trim() || null, link: link.value || null, every: two.checked ? 2 : 1 });
+      put({ ...item, title: title.value.trim(), amount: a, dueDay: dd, note: noteIn.value.trim() || null, link: null, every: two.checked ? 2 : 1 });
     };
     return h('div', { class: 'review-form' },
-      f('שם', title), f(sec.incoming ? 'יתרה' : link.value || item.link ? 'סכום קבוע' : 'עוד ירד', amount),
+      f('שם', title), f(sec.incoming ? 'יתרה' : 'סכום', amount),
       sec.incoming ? null : f('יום חיוב בחודש', dueDay), f('הערה', noteIn),
-      sec.incoming ? null : f('מחובר להוצאה קבועה (שולם כשמגיעה חשבונית החודש)', link),
       sec.incoming ? null : h('label', { class: 'form-row' }, h('span', {}, two, ' כל חודשיים')),
       h('div', { class: 'toolbar' }, h('button', { class: 'button', onclick: save }, 'שמור'),
         item.title ? h('button', { class: 'button tonal', onclick: () => saveMoney((bk) => ({ ...bk, items: { ...bk.items, [item.id]: { ...item, deleted: true, at: Date.now() } } })) }, 'מחק') : null, err));
   };
-  const scopeCards = [[M.BUSINESS, 'עסק'], [M.PRIVATE, 'פרטי']].map(([scope, label]) => [
-    h('h2', { class: 'money-scope' }, label),
-    M.SECTIONS.filter((s) => s.scope === scope).map((sec) => {
-      const items = M.liveItems(b).filter((i) => i.section === sec.id);
-      const total = sec.incoming ? items.reduce((s, i) => s + (i.amount ?? 0), 0) : items.reduce((s, i) => s + M.remaining(b, i, today, paid), 0);
-      // Folded: the section's total; open for its lines.
-      return h('details', { class: 'card money-section' }, h('summary', {}, h('span', {}, sec.title, h('span', { class: 'muted' }, ` · ${items.length}`)),
-        h('span', { class: 'amount' }, sec.incoming ? money(total) : `${money(total)} ${total ? 'עוד ירד' : ''}`)),
-        items.map((i) => {
-          const p = sec.incoming ? null : M.isPaid(b, i, today, paid);
-          const box = sec.incoming ? null : h('input', { type: 'checkbox', checked: p || null, disabled: (p === 'invoice' || p === 'card' || i.amount == null) || null, title: 'שולם החודש',
-            onclick: (e) => { e.stopPropagation(); const key = M.cycleKey(i, today); put({ ...i, paidFor: i.paidFor === key ? null : key }); } });
-          const sub = [i.dueDay ? `ב-${i.dueDay} לחודש` : null, i.link ? `לפי חשבוניות ${i.link}${i.every >= 2 ? ', כל חודשיים' : ''}` : null,
-            p === 'invoice' ? 'שולם, יש חשבונית' : p === 'card' ? 'שולם, חיוב באשראי' : p === 'hand' ? 'שולם' : null, i.note].filter(Boolean).join(' · ');
-          return h('details', { class: 'money-item' },
-            h('summary', {}, box ?? h('span'), h('div', { class: 'money-item-text' }, h('div', { class: 'money-item-title' }, i.title), sub ? h('div', { class: 'money-item-sub' + (p ? ' ok' : '') }, sub) : null),
-              h('span', { class: 'amount' + (p ? ' paid' : '') }, money(i.amount)), h('span', { class: 'money-edit', title: 'עריכה' }, '✎')),
-            editor(i, sec));
-        }),
-        h('details', { class: 'money-item' }, h('summary', {}, h('span'), h('span', { class: 'money-add' }, '+ הוסף שורה')),
-          editor({ id: `w-${Date.now()}`, section: sec.id, title: '', amount: null, dueDay: null, note: null, link: null, every: 1, paidFor: null,
-            sort: Math.max(0, ...Object.values(b.items).map((x) => x.sort)) + 1 }, sec)));
-    }),
-  ]);
-  const bus = M.balance(b, M.BUSINESS, today, paid), prv = M.balance(b, M.PRIVATE, today, paid);
-  const due = M.outgoing(b, M.BUSINESS, today, paid).reduce((x, [, r]) => x + r, 0);
-  const tile = (label, value, sub) => h('div', { class: 'money-tile' }, h('span', {}, label), h('strong', { class: value < 0 ? 'error' : '' }, money(value)), sub ? h('span', {}, sub) : null);
+  // A ledger per section: a clean row a line (paid, name and details, charge day, amount); the
+  // balance on top with a bar of what is left after what is still due.
+  const SECTION_COLOR = { accounts: 'var(--primary)', fixed: 'var(--info)', cards: '#8E6BBF', orders: '#C27A2C', employee: '#2E8C87', private_income: 'var(--primary)', private_expense: '#B5555A' };
+  const section = (sec) => {
+    const items = M.liveItems(b).filter((i) => i.section === sec.id);
+    const total = sec.incoming ? items.reduce((x, i) => x + (i.amount ?? 0), 0) : items.reduce((x, i) => x + M.remaining(b, i, today, paid, auto), 0);
+    const open = state.moneyOpen?.has(sec.id) ?? false;
+    const toggleOpen = () => { state.moneyOpen ??= new Set(); open ? state.moneyOpen.delete(sec.id) : state.moneyOpen.add(sec.id); render(); };
+    const unpaid = sec.incoming ? 0 : items.filter((i) => i.amount != null && !M.isPaid(b, i, today, paid)).length;
+    const rows = items.flatMap((i) => {
+      const p = sec.incoming ? null : M.isPaid(b, i, today, paid);
+      const how = p === 'invoice' ? 'שולם · יש חשבונית' : p === 'card' ? 'שולם · חיוב באשראי' : p === 'hand' ? 'שולם' : null;
+      const next = sec.incoming ? null : M.nextDue(i, today);
+      const later = next && next > M.addDays(today, M.HORIZON_DAYS);
+      const v = i.auto === M.AUTO_VAT && next ? M.vat(b, M.vatPeriodFor(next), vatPurchases(M.vatPeriodFor(next)), today) : null;
+      const vatText = v ? `${monthName(v.from).split(' ')[0]}–${monthName(v.to).split(' ')[0]}${v.complete ? '' : ', עד היום'}: עסקאות ${money(v.salesForecast)} − תשומות ${money(v.purchases)}` : null;
+      const adv = i.auto === M.AUTO_INCOME_TAX && next && M.advanceRate(b) != null ? (() => { const f = M.vatPeriodFor(next); const [net, done] = M.turnover(b, f, today);
+        return `מקדמה ${(+M.advanceRate(b).toFixed(2))}% × מחזור ${monthName(f).split(' ')[0]}–${monthName(M.addDays(f + '-01', 40).slice(0, 7)).split(' ')[0]}${done ? '' : ' עד היום'} ${money(net)}`; })() : null;
+      const meta = [how ?? (later ? 'מעבר ל-30 הימים הקרובים, עוד לא נספר' : null), i.every >= 2 ? 'כל חודשיים' : null, adv, vatText, i.note].filter(Boolean).join(' · ');
+      const editing = state.moneyEdit === i.id;
+      const check = sec.incoming ? h('span', { class: 'lg-dot', style: `background:${SECTION_COLOR[sec.id]}` }) : h('button', {
+        class: 'lg-check' + (p ? ' on' : '') + (p === 'invoice' || p === 'card' ? ' auto' : ''),
+        disabled: (p === 'invoice' || p === 'card' || i.amount == null) || null,
+        title: how ?? 'סמן ששולם החודש',
+        onclick: (e) => { e.stopPropagation(); const key = M.cycleKey(i, today); put({ ...i, paidFor: i.paidFor === key ? null : key }); },
+      }, p ? '✓' : '');
+      return [h('div', { class: 'lg-row' + (p ? ' paid' : '') + (editing ? ' editing' : ''), onclick: () => { state.moneyEdit = editing ? null : i.id; render(); } },
+        check,
+        h('div', { class: 'lg-text' }, h('div', { class: 'lg-name' }, i.title), meta ? h('div', { class: 'lg-meta' + (p ? ' ok' : '') }, meta) : null),
+        next ? h('span', { class: 'lg-day', title: 'החיוב הבא' }, shortDate(next)) : h('span'),
+        h('span', { class: 'lg-amount' }, (() => { const a = M.amountDue(i, today, auto); return a == null ? '—' : money(a); })())),
+        editing ? h('div', { class: 'lg-editor' }, editor(i, sec)) : null];
+    });
+    const adding = state.moneyEdit === `new-${sec.id}`;
+    const fresh = { id: `w-${Date.now()}`, section: sec.id, title: '', amount: null, dueDay: null, note: null, link: null, every: 1, paidFor: null, sort: Math.max(0, ...Object.values(b.items).map((x) => x.sort)) + 1 };
+    return h('section', { class: 'lg' + (open ? ' open' : '') },
+      h('button', { class: 'lg-head', onclick: toggleOpen },
+        h('span', { class: 'lg-bar', style: `background:${SECTION_COLOR[sec.id]}` }),
+        h('span', { class: 'lg-title' }, sec.title),
+        h('span', { class: 'lg-count' }, unpaid ? `${unpaid} לא שולמו` : `${items.length}`),
+        h('span', { class: 'lg-total' }, h('small', {}, sec.incoming ? 'יתרה' : 'עוד ירד'), money(total)),
+        h('span', { class: 'lg-chevron' }, open ? '▴' : '▾')),
+      open ? h('div', { class: 'lg-body' }, rows,
+        h('div', { class: 'lg-row add', onclick: () => { state.moneyEdit = adding ? null : `new-${sec.id}`; render(); } }, h('span', { class: 'lg-plus' }, '+'), h('div', { class: 'lg-text' }, 'הוסף שורה')),
+        adding ? h('div', { class: 'lg-editor' }, editor(fresh, sec)) : null) : null);
+  };
+  const bus = M.balance(b, M.BUSINESS, today, paid, auto), prv = M.balance(b, M.PRIVATE, today, paid, auto);
+  const busIn = M.incoming(b, M.BUSINESS), busDue = M.outgoing(b, M.BUSINESS, today, paid, auto).reduce((x, [, r]) => x + r, 0);
+  const left = busIn > 0 ? Math.max(0, Math.min(1, bus / busIn)) : 0;
+  const hero = h('section', { class: 'bal-hero' },
+    h('div', { class: 'bal-main' },
+      h('span', { class: 'bal-label' }, 'מאזן עסק'),
+      h('span', { class: 'bal-value' + (bus < 0 ? ' neg' : '') }, money(bus)),
+      h('div', { class: 'bal-meter' }, h('span', { style: `width:${(left * 100).toFixed(1)}%` })),
+      h('div', { class: 'bal-legend' }, h('span', {}, h('i', { class: 'k1' }), `נזיל ${money(busIn)}`), h('span', {}, h('i', { class: 'k2' }), `עוד ירד ${money(busDue)}`))),
+    h('div', { class: 'bal-side' },
+      h('div', {}, h('span', { class: 'bal-label' }, 'מאזן פרטי'), h('span', { class: 'bal-sub' + (prv < 0 ? ' neg' : '') }, money(prv))),
+      h('div', {}, h('span', { class: 'bal-label' }, 'סה"כ'), h('span', { class: 'bal-sub' + (bus + prv < 0 ? ' neg' : '') }, money(bus + prv)))));
   return page('money', null, null, null,
     h('div', { class: 'period-head' }, h('a', { class: 'text', href: '#/money' }, '‹ כסף'), h('span', { class: 'muted' }, m.error ?? (m.dev ? 'עותק בדיקה מקומי (לא נשמר)' : ''))),
-    h('div', { class: 'money-tiles' },
-      tile('מאזן עסק', bus, `נזיל ${money(M.incoming(b, M.BUSINESS))} · עוד ירד ${money(due)}`),
-      tile('מאזן פרטי', prv), tile('סה"כ', bus + prv)),
-    scopeCards);
+    h('div', { class: 'bal-page' }, hero,
+      h('h2', { class: 'bal-scope' }, 'עסק'), M.SECTIONS.filter((x) => x.scope === M.BUSINESS).map(section),
+      h('h2', { class: 'bal-scope' }, 'פרטי'), M.SECTIONS.filter((x) => x.scope === M.PRIVATE).map(section),
+      ratesCard()));
+  // Recognition rates per expense group (VAT deducted, recognized for income tax).
+  function ratesCard() {
+    const open = state.moneyOpen?.has('rates') ?? false;
+    const groups = state.data.groups.map((g) => [g.title, g.kind]);
+    const pctIn = (title, kind, key) => h('input', { class: 'search rate-in', inputmode: 'decimal', value: +M.rate(b, title, kind)[key].toFixed(1),
+      onchange: (e) => { const v = +e.target.value; if (!(v >= 0 && v <= 100)) return; const r = M.rate(b, title, kind);
+        saveMoney((bk) => ({ ...bk, rates: { ...(bk.rates ?? {}), [title]: { vat: key === 'vat' ? v : r.vat, tax: key === 'tax' ? v : r.tax, at: Date.now() } } })); } });
+    return h('section', { class: 'lg' + (open ? ' open' : '') },
+      h('button', { class: 'lg-head', onclick: () => { state.moneyOpen ??= new Set(); open ? state.moneyOpen.delete('rates') : state.moneyOpen.add('rates'); render(); } },
+        h('span', { class: 'lg-bar', style: 'background:var(--ink-2)' }), h('span', { class: 'lg-title' }, 'מקדמות ואחוזי הכרה'), h('span'), h('span'), h('span', { class: 'lg-chevron' }, open ? '▴' : '▾')),
+      open ? h('div', { class: 'lg-body' },
+        h('div', { class: 'lg-row rate-row' }, h('span'),
+          h('div', { class: 'lg-text' }, h('div', { class: 'lg-name' }, 'שיעור מקדמת מס הכנסה'), h('div', { class: 'lg-meta' }, 'אחוז מהמחזור בלי מע"מ, לפי פנקס המקדמות. חושב בהתחלה ממה שאתה משלם (12,000 לחודשיים).')),
+          h('input', { class: 'search rate-in', inputmode: 'decimal', value: M.advanceRate(b) == null ? '' : +M.advanceRate(b).toFixed(2),
+            onchange: (e) => { const v = +e.target.value; if (!(v >= 0 && v <= 100)) return; saveMoney((bk) => ({ ...bk, rates: { ...(bk.rates ?? {}), [M.ADVANCE_KEY]: { vat: v, tax: 0, at: Date.now() } } })); } }), h('span')),
+        h('p', { class: 'note', style: 'padding: 8px 18px 0' }, 'כמה מהמע"מ של החשבוניות מקוזז, וכמה מההוצאה מוכר למס הכנסה. ברירות המחדל: רכב פרטי שמשמש גם לעסק ⅔ מהמע"מ ו-45% למס, כל השאר במלואו. כדאי לאשר מול רואה החשבון.'),
+        h('div', { class: 'lg-row rate-head' }, h('span'), h('div', { class: 'lg-text muted' }, 'קבוצה'), h('span', { class: 'muted' }, 'מע"מ %'), h('span', { class: 'muted' }, 'מס %')),
+        groups.map(([title, kind]) => h('div', { class: 'lg-row rate-row' }, h('span'),
+          h('div', { class: 'lg-text' }, h('div', { class: 'lg-name' }, title), b.rates?.[title] ? null : h('div', { class: 'lg-meta' }, 'ברירת מחדל')),
+          pctIn(title, kind, 'vat'), pctIn(title, kind, 'tax')))) : null);
+  }
 }
 
 // --- router ---------------------------------------------------------------------------------

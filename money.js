@@ -21,12 +21,15 @@ export function fromJson(o) {
   for (const d of o?.days ?? []) days[d.date] = { register: null, debts: null, note: null, at: 0, ...d };
   for (const i of o?.items ?? []) items[i.id] = { amount: null, dueDay: null, note: null, link: null, every: 1, paidFor: null, sort: 0, at: 0, ...i };
   for (const c of o?.charges ?? []) charges[`${c.link}|${c.date}|${c.amount}`] = c;
-  return { days, items, charges };
+  const rates = {};
+  for (const r of o?.rates ?? []) rates[r.group] = { vat: r.vat ?? 100, tax: r.tax ?? 100, at: r.at ?? 0 };
+  return { days, items, charges, rates };
 }
 export const toJson = (b) => ({
   version: 1,
   days: Object.values(b.days).sort((x, y) => x.date.localeCompare(y.date)),
   charges: Object.values(b.charges).sort((x, y) => x.date.localeCompare(y.date)),
+  rates: Object.entries(b.rates ?? {}).map(([group, r]) => ({ group, vat: r.vat, tax: r.tax, at: r.at })),
   items: Object.values(b.items).sort((x, y) => x.sort - y.sort),
 });
 
@@ -35,7 +38,9 @@ export function merge(a, b) {
   const days = {}, items = {};
   for (const k of new Set([...Object.keys(a.days), ...Object.keys(b.days)])) days[k] = newest(a.days[k], b.days[k]);
   for (const k of new Set([...Object.keys(a.items), ...Object.keys(b.items)])) items[k] = newest(a.items[k], b.items[k]);
-  return { days, items, charges: { ...a.charges, ...b.charges } };
+  const rates = {};
+  for (const k of new Set([...Object.keys(a.rates ?? {}), ...Object.keys(b.rates ?? {})])) rates[k] = newest(a.rates?.[k], b.rates?.[k]);
+  return { days, items, charges: { ...a.charges, ...b.charges }, rates };
 }
 
 export const liveDays = (b) => Object.values(b.days).filter((d) => !d.deleted && (d.register != null || d.debts != null || d.note)).sort((x, y) => x.date.localeCompare(y.date));
@@ -84,17 +89,84 @@ export function cycle(item, today) {
   const first = Math.floor((m - 1) / 2) * 2 + 1;
   return [`${y}-${String(first).padStart(2, '0')}-01`, monthEnd(`${y}-${String(first + 1).padStart(2, '0')}`)];
 }
-export const cycleKey = (item, today) => cycle(item, today)[0].slice(0, 7);
+/** How far ahead the balance looks: every charge of the next 30 days comes off, each once (owner, 2026-11-28). */
+export const HORIZON_DAYS = 30;
+/** A payment's next charge from today on (today included); every two months in Jan, Mar, ...; null without a day. */
+export function nextDue(item, today) {
+  if (!item.dueDay) return null;
+  let y = +today.slice(0, 4), m = +today.slice(5, 7);
+  for (let k = 0; k < 26; k++) {
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const date = `${y}-${String(m).padStart(2, '0')}-${String(Math.min(Math.max(item.dueDay, 1), last)).padStart(2, '0')}`;
+    if (((item.every ?? 1) < 2 || (m - 1) % 2 === 0) && date >= today) return date;
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  return null;
+}
+/** The charge "paid" refers to: the next charge's date, or this month without a charge day. */
+export const cycleKey = (item, today) => nextDue(item, today) ?? today.slice(0, 7);
 export const chargedByCard = (b, link, from, to) => Object.values(b.charges).some((c) => c.link === link && c.date >= from && c.date <= to);
 
 /** 'hand' | 'invoice' | 'card' | null. paid(link, from, to): an invoice of the fixed expense in the cycle. */
 export function isPaid(b, item, today, paid) {
   if (item.paidFor && item.paidFor === cycleKey(item, today)) return 'hand';
   if (!item.link) return null;
-  const [from, to] = cycle(item, today);
+  const [from, to] = cycle(item, nextDue(item, today) ?? today);
   if (paid(item.link, from, to)) return 'invoice';
   return chargedByCard(b, item.link, from, to) ? 'card' : null;
 }
-export const remaining = (b, item, today, paid) => (isPaid(b, item, today, paid) ? 0 : item.amount ?? 0);
-export const outgoing = (b, scope, today, paid) => liveItems(b).filter((i) => section(i.section)?.scope === scope && !section(i.section).incoming).map((i) => [i, remaining(b, i, today, paid)]);
-export const balance = (b, scope, today, paid) => incoming(b, scope) - outgoing(b, scope, today, paid).reduce((s, [, r]) => s + r, 0);
+/** What the next charge comes to: computed for an auto payment (VAT), else its amount. auto(item, due) -> number | null. */
+export function amountDue(item, today, auto) {
+  if (!item.auto) return item.amount;
+  const next = nextDue(item, today);
+  const v = next && auto ? auto(item, next) : null;
+  return v == null ? item.amount : Math.max(0, v);
+}
+export function remaining(b, item, today, paid, auto) {
+  const next = nextDue(item, today);
+  if (next && next > addDays(today, HORIZON_DAYS)) return 0;
+  return isPaid(b, item, today, paid) ? 0 : amountDue(item, today, auto) ?? 0;
+}
+export const outgoing = (b, scope, today, paid, auto) => liveItems(b).filter((i) => section(i.section)?.scope === scope && !section(i.section).incoming).map((i) => [i, remaining(b, i, today, paid, auto)]);
+export const balance = (b, scope, today, paid, auto) => incoming(b, scope) - outgoing(b, scope, today, paid, auto).reduce((s, [, r]) => s + r, 0);
+
+// --- VAT (same as Money.kt) ----------------------------------------------------------------
+export const AUTO_VAT = 'vat';
+export const AUTO_INCOME_TAX = 'income_tax';
+/** Kept with the rates: the income tax advance rate (percent, in .vat). */
+export const ADVANCE_KEY = '__income_tax_advance';
+export const advanceRate = (b) => b.rates?.[ADVANCE_KEY]?.vat ?? null;
+/** [turnover without VAT of two months from 'YYYY-MM' (קופה only), forecast while running; complete]. */
+export function turnover(b, from, today) {
+  const y = +from.slice(0, 4), m = +from.slice(5, 7);
+  const to = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  const start = `${from}-01`, end = monthEnd(to);
+  const net = liveDays(b).filter((d) => d.date >= start && d.date <= end && d.date <= today)
+    .reduce((s, d) => { const r = +d.date.slice(0, 4) < 2025 ? 17 : 18; return s + (d.register ?? 0) * 100 / (100 + r); }, 0);
+  return [net, today > end]; // so far only, no forecast
+}
+export const advance = (b, from, today) => { const r = advanceRate(b); return r == null ? null : turnover(b, from, today)[0] * r / 100; };
+const VEHICLE = ['דלק', 'כביש 6', 'מנהרות הכרמל', 'איתוראן', 'ituran', 'חוצה ישראל', 'דרך ארץ', 'כרמלטון', 'חניה', 'מוסך', 'צמיגים'];
+/** Common rates, to be checked with the accountant: a private car used for the business 2/3 VAT, 45% tax; the rest in full. */
+export const defaultRate = (title, kind) => (kind === 'running' || (title && VEHICLE.some((v) => title.toLowerCase().includes(v.toLowerCase()))) ? { vat: 200 / 3, tax: 45 } : { vat: 100, tax: 100 });
+export const rate = (b, title, kind) => (title && b.rates?.[title]) || defaultRate(title, kind);
+/** The two months a VAT payment on due is for: the two before its month. Returns 'YYYY-MM' of the first. */
+export function vatPeriodFor(due) {
+  let y = +due.slice(0, 4), m = +due.slice(5, 7) - 2;
+  if (m < 1) { m += 12; y--; }
+  return `${y}-${String(m).padStart(2, '0')}`;
+}
+const vatRate = (date) => (+date.slice(0, 4) < 2025 ? 17 : 18);
+/** {from, to, sales, salesForecast, purchases, complete, payable}; purchases: [{groupTitle, kind, vat}] of the period's report. */
+export function vat(b, from, purchases, today) {
+  const y = +from.slice(0, 4), m = +from.slice(5, 7);
+  const to = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  const start = `${from}-01`, end = monthEnd(to);
+  const days = liveDays(b).filter((d) => d.date >= start && d.date <= end && d.date <= today);
+  const sales = days.reduce((s, d) => { const r = vatRate(d.date); return s + (d.register ?? 0) * r / (100 + r); }, 0);
+  const complete = today > end;
+  const salesForecast = sales; // so far only (owner, 2026-11-28): no forecast
+  const input = purchases.reduce((s, p) => s + (p.vat ?? 0) * rate(b, p.groupTitle, p.kind).vat / 100, 0);
+  const inputForecast = input;
+  return { from, to, sales, salesForecast, purchasesSoFar: input, purchases: inputForecast, complete, payable: salesForecast - inputForecast };
+}
