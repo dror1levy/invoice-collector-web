@@ -1,15 +1,15 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=26';
-import { Data } from './data.js?v=26';
-import { timeChart } from './charts.js?v=26';
-import * as M from './money.js?v=26';
-import { account, matchAll, merge, parseStatement } from './card.js?v=26';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=26';
+import { CONFIG } from './config.js?v=28';
+import { Data } from './data.js?v=28';
+import { timeChart } from './charts.js?v=28';
+import * as M from './money.js?v=28';
+import { account, matchAll, merge, parseStatement } from './card.js?v=28';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=28';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, cumulative, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=26';
+} from './logic.js?v=28';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1246,63 +1246,90 @@ async function saveMoney(change) {
 
 function moneyView(query) {
   const m = state.money;
-  if (!m) { loadMoney(); return page('money', 'כסף', null, null, h('p', { class: 'muted' }, 'טוען…')); }
-  if (!m.book) return page('money', 'כסף', null, null, m.loading ? h('p', { class: 'muted' }, 'טוען…') : h('p', { class: 'error' }, m.error ?? ''));
+  if (!m) { loadMoney(); return page('money', null, null, null, h('p', { class: 'muted' }, 'טוען…')); }
+  if (!m.book) return page('money', null, null, null, m.loading ? h('p', { class: 'muted' }, 'טוען…') : h('p', { class: 'error' }, m.error ?? ''));
   const b = m.book, today = M.todayIso(), paid = invoicePaid();
   const day = /^\d{4}-\d{2}-\d{2}$/.test(query.get('d') ?? '') ? query.get('d') : today;
-  const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : day.slice(0, 7);
-  const go = (d, mm = ym) => { location.hash = `#/money?m=${mm}&d=${d}`; };
-  // Today's takings.
+  const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : today.slice(0, 7);
+  const go = (d) => { location.hash = `#/money?m=${ym}&d=${d}`; };
+
+  // 1. The day: two big fields and save; the note on demand; the date opens a calendar.
   const ex = b.days[day] && !b.days[day].deleted ? b.days[day] : null;
-  const reg = h('input', { class: 'search', inputmode: 'decimal', value: ex?.register ?? '', placeholder: 'קופה' });
-  const debt = h('input', { class: 'search', inputmode: 'decimal', value: ex?.debts ?? '', placeholder: 'חובות' });
-  const note = h('input', { class: 'search', value: ex?.note ?? '', placeholder: 'הערה (חג, מלחמה…)' });
-  const sum = h('div', { class: 'big' }, money(M.dayTotal(ex ?? {})));
+  const field = (label, value) => {
+    const input = h('input', { class: 'money-input', inputmode: 'decimal', value: value ?? '', placeholder: '0' });
+    return [input, h('label', { class: 'money-field' }, h('span', {}, label), input)];
+  };
+  const [reg, regBox] = field('קופה', ex?.register);
+  const [debt, debtBox] = field('חובות', ex?.debts);
+  const note = h('input', { class: 'search', value: ex?.note ?? '', placeholder: 'הערה: חג, מלחמה…' });
+  const noteBox = h('div', { class: 'money-note', hidden: !ex?.note || null }, note);
+  const noteToggle = ex?.note ? null : h('button', { class: 'text', onclick: () => { noteBox.hidden = false; noteToggle.remove(); note.focus(); } }, '+ הערה');
+  const sum = h('span', { class: 'money-sum' }, money(M.dayTotal(ex ?? {})));
   const upd = () => { sum.textContent = money((num(reg.value) || 0) + (num(debt.value) || 0)); };
   reg.oninput = upd; debt.oninput = upd;
+  const err = h('span', { class: 'error' }, m.error ?? '');
   const save = () => {
     const r = num(reg.value), dd = num(debt.value);
-    if (Number.isNaN(r) || Number.isNaN(dd)) { alertBox.textContent = 'סכום לא תקין'; return; }
+    if (Number.isNaN(r) || Number.isNaN(dd)) { err.textContent = 'סכום לא תקין'; return; }
     const empty = r == null && dd == null && !note.value.trim();
     saveMoney((bk) => ({ ...bk, days: { ...bk.days, [day]: { date: day, register: r, debts: dd, note: note.value.trim() || null, at: Date.now(), ...(empty ? { deleted: true } : {}) } } }));
   };
-  const alertBox = h('p', { class: 'error' }, m.error ?? '');
-  const entry = h('section', { class: 'card hero' },
-    h('div', { class: 'period-head' },
-      h('button', { class: 'text', onclick: () => go(M.addDays(day, -1)) }, '‹ קודם'),
-      h('h2', {}, `${day === today ? 'היום' : 'יום'} ${dayLetter(day)}' · `, ltr(`${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`)),
-      h('button', { class: 'text', disabled: day >= today || null, onclick: () => go(M.addDays(day, 1)) }, 'הבא ›')),
-    h('div', { class: 'review-form' },
-      h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'קופה'), reg),
-      h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'חובות'), debt),
-      h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'הערה'), note)),
-    h('div', { class: 'period-head' }, sum, h('button', { class: 'button', disabled: m.saving || null, onclick: save }, m.saving ? 'שומר…' : 'שמור')),
-    alertBox);
-  // Balance.
-  const bus = M.balance(b, M.BUSINESS, today, paid), prv = M.balance(b, M.PRIVATE, today, paid);
-  const due = M.outgoing(b, M.BUSINESS, today, paid).reduce((s, [, r]) => s + r, 0);
-  const bal = h('a', { class: 'card link', href: '#/balances' },
-    h('div', { class: 'period-head' }, h('h2', {}, 'מאזן עסק'), h('span', { class: 'muted' }, 'יתרות ותשלומים ‹')),
-    h('div', { class: 'big' + (bus < 0 ? ' error' : '') }, money(bus)),
-    h('div', { class: 'muted' }, `נזיל ${money(M.incoming(b, M.BUSINESS))} · עוד ירד ${money(due)}`),
-    h('div', { class: 'muted' }, `פרטי ${money(prv)} · סה"כ ${money(bus + prv)}`));
-  // Chart of the last weeks.
-  const box = h('div', { class: 'chart' });
-  const weeks = M.recentWeeks(b, today, 26);
+  [reg, debt, note].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); }));
+  const date = h('input', { type: 'date', class: 'money-date', value: day, max: today, onchange: (e) => e.target.value && go(e.target.value) });
+  const entry = h('section', { class: 'card money-entry' },
+    h('div', { class: 'money-entry-head' },
+      h('span', { class: 'money-day' }, day === today ? 'היום' : `יום ${dayLetter(day)}'`), date,
+      ex ? h('span', { class: 'pill success' }, 'נרשם') : null),
+    h('div', { class: 'money-fields' }, regBox, debtBox),
+    noteBox,
+    h('div', { class: 'money-entry-foot' }, sum, noteToggle, err,
+      h('button', { class: 'primary', disabled: m.saving || null, onclick: save }, m.saving ? 'שומר…' : 'שמור')));
+
+  // 2. Three numbers: this week, this month, the balance.
+  const week = M.recentWeeks(b, today, 1)[0].totals.total;
+  const bus = M.balance(b, M.BUSINESS, today, paid);
+  const tile = (label, value, extra) => h('div', { class: 'money-tile' }, h('span', {}, label), h('strong', {}, value), extra);
+  const tiles = h('div', { class: 'money-tiles' },
+    tile('השבוע', money(week)),
+    tile('החודש', money(M.month(b, today.slice(0, 7)).total)),
+    h('a', { class: 'money-tile link', href: '#/balances' }, h('span', {}, 'מאזן עסק ‹'), h('strong', { class: bus < 0 ? 'error' : '' }, money(bus))));
+
+  // 3. A small chart of the last 12 weeks.
+  const box = h('div', { class: 'chart money-chart' });
+  const weeks = M.recentWeeks(b, today, 12);
   queueMicrotask(() => timeChart(box, weeks.map((w) => ({ date: w.start, value: w.totals.total, detail: `שבוע ${shortDate(w.start)}–${shortDate(M.addDays(w.start, 6))}` })), { mark: 'bars', format: money }));
-  // The month, by weeks.
+
+  // 4. History: the month as a table, as in the Excel: a row a day, the week's total in one cell
+  //    beside its days (the whole week, Sunday to Saturday), the month's totals at the bottom.
   const t = M.month(b, ym);
-  const monthsNav = h('nav', { class: 'period-tabs' }, M.months(b, today).map((x) => h('a', { class: 'period-tab' + (x === ym ? ' current' : ''), href: `#/money?m=${x}&d=${day}` }, monthName(x))));
-  const weekCards = M.weeksOf(b, ym).filter((w) => w.days.length).map((w) => h('details', { class: 'card section', open: true },
-    h('summary', {}, h('span', {}, `שבוע ${shortDate(w.start)}–${shortDate(M.addDays(w.start, 6))}`), h('span', { class: 'amount' }, money(w.totals.total))),
-    [...w.days].sort((x, y) => y.date.localeCompare(x.date)).map((d) => h('a', { class: 'row', href: `#/money?m=${ym}&d=${d.date}` },
-      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, `${dayLetter(d.date)}' ${shortDate(d.date)}`),
-        h('div', { class: 'muted' }, [d.register != null ? `קופה ${money(d.register)}` : null, d.debts ? `חובות ${money(d.debts)}` : null, d.note].filter(Boolean).join(' · '))),
-      h('div', { class: 'amount' }, money(M.dayTotal(d)))))));
-  return page('money', 'כסף', m.dev ? 'עותק בדיקה מקומי (לא נשמר)' : null, null,
-    entry, bal, card('הכנסות לפי שבוע · 26 שבועות אחרונים', box), monthsNav,
-    h('section', { class: 'card' }, h('h2', {}, monthName(ym)), kpis([['סה"כ', money(t.total)], ['קופה', money(t.register)], ['חובות', money(t.debts)]])),
-    weekCards);
+  const pick = h('select', { class: 'select', onchange: (e) => { location.hash = `#/money?m=${e.target.value}&d=${day}`; } },
+    M.months(b, today).map((x) => h('option', { value: x, selected: x === ym || null }, monthName(x))));
+  const last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+  const weekTotals = new Map(M.weeksOf(b, ym).map((w) => [w.start, w.totals.total]));
+  const rows = [];
+  for (let n = 1; n <= last; n++) {
+    const date = `${ym}-${String(n).padStart(2, '0')}`;
+    if (date > today) break;
+    const d = b.days[date] && !b.days[date].deleted ? b.days[date] : null;
+    const ws = M.weekStart(date);
+    const firstOfWeek = n === 1 || dayLetter(date) === 'א';
+    let span = 0;
+    if (firstOfWeek) for (let k = n; k <= last && `${ym}-${String(k).padStart(2, '0')}` <= today && (k === n || dayLetter(`${ym}-${String(k).padStart(2, '0')}`) !== 'א'); k++) span++;
+    const cell = (v) => h('td', { class: 'num' }, v == null || v === 0 ? '' : money(v));
+    rows.push(h('tr', { class: [dayLetter(date) === 'ש' ? 'sat' : '', date === day ? 'on' : '', firstOfWeek && n > 1 ? 'week-start' : ''].join(' '), onclick: () => go(date) },
+      h('td', {}, n), h('td', {}, dayLetter(date)), cell(d?.register), cell(d?.debts), h('td', { class: 'num strong' }, d ? money(M.dayTotal(d)) : ''),
+      firstOfWeek ? h('td', { class: 'num week', rowspan: span }, money(weekTotals.get(ws) ?? 0)) : null,
+      h('td', { class: 'note' }, d?.note ?? '')));
+  }
+  const history = h('section', { class: 'card' },
+    h('div', { class: 'period-head' }, h('h2', {}, 'היסטוריה'), pick),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
+      h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'קופה', 'חובות', 'יומי', 'שבועי', 'הערה'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, rows),
+      h('tfoot', {}, h('tr', {}, h('td', { colspan: 2 }, 'סה"כ'), h('td', { class: 'num' }, money(t.register)), h('td', { class: 'num' }, money(t.debts)), h('td', { class: 'num strong' }, money(t.total)), h('td', {}), h('td', {}))))));
+
+  return page('money', null, null, null, m.dev ? h('p', { class: 'muted' }, 'עותק בדיקה מקומי (לא נשמר)') : null, entry, tiles,
+    h('section', { class: 'card' }, h('span', { class: 'muted' }, '12 שבועות אחרונים'), box), history);
 }
 
 function balancesView() {
@@ -1333,32 +1360,39 @@ function balancesView() {
       h('div', { class: 'toolbar' }, h('button', { class: 'button', onclick: save }, 'שמור'),
         item.title ? h('button', { class: 'button tonal', onclick: () => saveMoney((bk) => ({ ...bk, items: { ...bk.items, [item.id]: { ...item, deleted: true, at: Date.now() } } })) }, 'מחק') : null, err));
   };
-  const scopeCards = [[M.BUSINESS, 'מאזן עסק'], [M.PRIVATE, 'מאזן פרטי']].map(([scope, label]) => [
-    h('section', { class: 'card hero' }, h('h2', {}, label), h('div', { class: 'big' }, money(M.balance(b, scope, today, paid)))),
+  const scopeCards = [[M.BUSINESS, 'עסק'], [M.PRIVATE, 'פרטי']].map(([scope, label]) => [
+    h('h2', { class: 'money-scope' }, label),
     M.SECTIONS.filter((s) => s.scope === scope).map((sec) => {
       const items = M.liveItems(b).filter((i) => i.section === sec.id);
       const total = sec.incoming ? items.reduce((s, i) => s + (i.amount ?? 0), 0) : items.reduce((s, i) => s + M.remaining(b, i, today, paid), 0);
-      return h('section', { class: 'card' }, h('div', { class: 'period-head' }, h('h2', {}, sec.title), h('span', { class: 'amount' }, money(total))),
+      // Folded: the section's total; open for its lines.
+      return h('details', { class: 'card money-section' }, h('summary', {}, h('span', {}, sec.title, h('span', { class: 'muted' }, ` · ${items.length}`)),
+        h('span', { class: 'amount' }, sec.incoming ? money(total) : `${money(total)} ${total ? 'עוד ירד' : ''}`)),
         items.map((i) => {
           const p = sec.incoming ? null : M.isPaid(b, i, today, paid);
           const box = sec.incoming ? null : h('input', { type: 'checkbox', checked: p || null, disabled: (p === 'invoice' || p === 'card' || i.amount == null) || null, title: 'שולם החודש',
             onclick: (e) => { e.stopPropagation(); const key = M.cycleKey(i, today); put({ ...i, paidFor: i.paidFor === key ? null : key }); } });
-          return h('details', { class: 'fixed' },
-            h('summary', {}, box, h('span', { class: 'row-title' }, i.title,
-              h('span', { class: 'months' }, [i.dueDay ? `יורד ב-${i.dueDay} לחודש` : null, i.link ? `לפי חשבוניות ${i.link}${i.every >= 2 ? ', כל חודשיים' : ''}` : null,
-                p === 'invoice' ? 'שולם (יש חשבונית)' : p === 'card' ? 'שולם (חיוב באשראי)' : p === 'hand' ? 'שולם' : null, i.note].filter(Boolean).join(' · '))),
-              h('span', { class: 'amount' + (p ? ' paid' : '') }, money(i.amount))),
+          const sub = [i.dueDay ? `ב-${i.dueDay} לחודש` : null, i.link ? `לפי חשבוניות ${i.link}${i.every >= 2 ? ', כל חודשיים' : ''}` : null,
+            p === 'invoice' ? 'שולם, יש חשבונית' : p === 'card' ? 'שולם, חיוב באשראי' : p === 'hand' ? 'שולם' : null, i.note].filter(Boolean).join(' · ');
+          return h('details', { class: 'money-item' },
+            h('summary', {}, box ?? h('span'), h('div', { class: 'money-item-text' }, h('div', { class: 'money-item-title' }, i.title), sub ? h('div', { class: 'money-item-sub' + (p ? ' ok' : '') }, sub) : null),
+              h('span', { class: 'amount' + (p ? ' paid' : '') }, money(i.amount)), h('span', { class: 'money-edit', title: 'עריכה' }, '✎')),
             editor(i, sec));
         }),
-        h('details', { class: 'fixed' }, h('summary', {}, h('span', { class: 'row-title' }, '+ הוסף שורה')),
+        h('details', { class: 'money-item' }, h('summary', {}, h('span'), h('span', { class: 'money-add' }, '+ הוסף שורה')),
           editor({ id: `w-${Date.now()}`, section: sec.id, title: '', amount: null, dueDay: null, note: null, link: null, every: 1, paidFor: null,
             sort: Math.max(0, ...Object.values(b.items).map((x) => x.sort)) + 1 }, sec)));
     }),
   ]);
-  const both = M.balance(b, M.BUSINESS, today, paid) + M.balance(b, M.PRIVATE, today, paid);
-  return page('money', 'יתרות ותשלומים', m.error ?? (m.dev ? 'עותק בדיקה מקומי (לא נשמר)' : null), null,
-    h('div', { class: 'toolbar' }, h('a', { class: 'button tonal', href: '#/money' }, '‹ חזרה לכסף')),
-    scopeCards, card('סה"כ, עסק ופרטי', h('div', { class: 'big' }, money(both))));
+  const bus = M.balance(b, M.BUSINESS, today, paid), prv = M.balance(b, M.PRIVATE, today, paid);
+  const due = M.outgoing(b, M.BUSINESS, today, paid).reduce((x, [, r]) => x + r, 0);
+  const tile = (label, value, sub) => h('div', { class: 'money-tile' }, h('span', {}, label), h('strong', { class: value < 0 ? 'error' : '' }, money(value)), sub ? h('span', {}, sub) : null);
+  return page('money', null, null, null,
+    h('div', { class: 'period-head' }, h('a', { class: 'text', href: '#/money' }, '‹ כסף'), h('span', { class: 'muted' }, m.error ?? (m.dev ? 'עותק בדיקה מקומי (לא נשמר)' : ''))),
+    h('div', { class: 'money-tiles' },
+      tile('מאזן עסק', bus, `נזיל ${money(M.incoming(b, M.BUSINESS))} · עוד ירד ${money(due)}`),
+      tile('מאזן פרטי', prv), tile('סה"כ', bus + prv)),
+    scopeCards);
 }
 
 // --- router ---------------------------------------------------------------------------------

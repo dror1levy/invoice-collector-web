@@ -184,3 +184,63 @@ button.primary:disabled { opacity: .5; cursor: default; }
 /* Money: a payment marked paid this month. */
 .amount.paid { text-decoration: line-through; opacity: .5; }
 details.fixed > summary input[type=checkbox] { margin-inline-end: 8px; }
+
+/* Money page: the day's entry, three numbers, a small chart, folded history. */
+.money-entry { gap: 12px; }
+.money-entry-head { display: flex; align-items: center; gap: 10px; }
+.money-day { font-weight: 700; font-size: 18px; }
+.money-date { border: 1px solid var(--grid); border-radius: 10px; padding: 6px 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.money-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.money-field { display: flex; flex-direction: column; gap: 4px; background: var(--surface-2); border-radius: 14px; padding: 10px 14px; }
+.money-field span { color: var(--ink-2); font-size: 13px; }
+.money-input { border: 0; background: transparent; font-size: 28px; font-weight: 700; color: var(--ink); width: 100%; outline: none; direction: ltr; text-align: right; }
+.money-field:focus-within { outline: 2px solid var(--primary); }
+.money-note .search { width: 100%; box-sizing: border-box; }
+.money-entry-foot { display: flex; align-items: center; gap: 12px; }
+.money-sum { font-size: 20px; font-weight: 700; margin-inline-end: auto; }
+.money-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.money-tile { display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--grid); border-radius: 14px; padding: 12px 14px; color: var(--ink); }
+.money-tile span { color: var(--ink-2); font-size: 13px; }
+.money-tile strong { font-size: 20px; }
+.money-tile.link:hover { border-color: var(--primary); }
+.money-input::placeholder { color: var(--ink-2); opacity: .35; }
+.money-week { border-top: 1px solid var(--grid); padding: 6px 0; }
+.money-week > summary { display: flex; justify-content: space-between; cursor: pointer; font-weight: 600; list-style: none; padding: 4px 0; }
+.money-row { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; padding: 6px 8px; border-radius: 8px; color: var(--ink); }
+.money-row:hover, .money-row.on { background: var(--surface-2); }
+.money-row-note { color: var(--info); font-size: 13px; }
+@media (max-width: 560px) { .money-tiles { grid-template-columns: 1fr 1fr; } .money-tiles .link { grid-column: span 2; } .money-input { font-size: 24px; } }
+
+/* Balances: folded sections, each line with "paid" at its start. */
+.money-scope { font-size: 15px; color: var(--ink-2); margin: 8px 4px 0; }
+.money-section > summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 600; list-style: none; }
+.money-section > summary::-webkit-details-marker { display: none; }
+.money-section[open] > summary { padding-bottom: 6px; border-bottom: 1px solid var(--grid); }
+.money-tile > span:last-child:not(:first-child) { font-size: 12px; }
+
+.money-item { border-bottom: 1px solid var(--grid); }
+.money-item:last-child { border-bottom: 0; }
+.money-item > summary { display: grid; grid-template-columns: 28px 1fr auto 24px; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; list-style: none; }
+.money-item > summary::-webkit-details-marker { display: none; }
+.money-item > summary input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.money-item-title { font-weight: 500; }
+.money-item-sub { color: var(--ink-2); font-size: 12px; }
+.money-item-sub.ok { color: var(--success); }
+.money-edit { color: var(--ink-2); font-size: 14px; text-align: center; }
+.money-add { color: var(--primary); font-weight: 600; }
+.money-item[open] > .review-form { padding: 4px 36px 12px; }
+
+/* Money history: the month as a table, as in the owner's Excel. */
+.table-wrap { overflow-x: auto; }
+.money-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.money-table th { text-align: start; color: var(--ink-2); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 2px solid var(--grid); background: var(--surface-2); }
+.money-table td { padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+.money-table td.num { text-align: left; direction: ltr; white-space: nowrap; }
+.money-table td.strong { font-weight: 600; }
+.money-table td.week { background: var(--primary-bg); color: var(--primary-ink); font-weight: 700; text-align: center; border-inline: 1px solid var(--grid); }
+.money-table td.note { color: var(--info); font-size: 13px; }
+.money-table tr.sat td:not(.week) { color: var(--ink-2); background: var(--surface-2); }
+.money-table tr.week-start td { border-top: 2px solid var(--outline); }
+.money-table tbody tr { cursor: pointer; }
+.money-table tbody tr:hover td:not(.week), .money-table tr.on td:not(.week) { background: var(--primary-container); }
+.money-table tfoot td { font-weight: 700; border-top: 2px solid var(--outline); border-bottom: 0; padding-top: 8px; }
