@@ -1,14 +1,14 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=23';
-import { Data } from './data.js?v=23';
-import { timeChart } from './charts.js?v=23';
-import { account, matchAll, merge, parseStatement } from './card.js?v=23';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=23';
+import { CONFIG } from './config.js?v=25';
+import { Data } from './data.js?v=25';
+import { timeChart } from './charts.js?v=25';
+import { account, matchAll, merge, parseStatement } from './card.js?v=25';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=25';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, cumulative, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=23';
+} from './logic.js?v=25';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -249,6 +249,43 @@ function outsidePill(d) {
   return pill(d.issues.includes('not_reported_before') ? 'מחוץ לתקופה · לא דווחה קודם' : 'מחוץ לתקופה', 'warning');
 }
 
+// Where a document came from, as a small icon (same as the phone); nothing when unknown.
+const SOURCE_ICON = {
+  camera: ['צולם באפליקציה', 'M12,15.2A3.2,3.2 0,1 0,12 8.8A3.2,3.2 0,1 0,12 15.2zM9,2L7.17,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z'],
+  file: ['קובץ מהטלפון', 'M6,2c-1.1,0 -1.99,0.9 -1.99,2L4,20c0,1.1 0.89,2 1.99,2H18c1.1,0 2,-0.9 2,-2V8l-6,-6H6zM13,9V3.5L18.5,9H13z'],
+  share: ['שותף מאפליקציה אחרת', 'M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92s2.92,-1.31 2.92,-2.92 -1.31,-2.92 -2.92,-2.92z'],
+  whatsapp: ['מוואטסאפ', 'M20,2H4c-1.1,0 -1.99,0.9 -1.99,2L2,22l4,-4h14c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zM6,9h12v2H6V9zM14,14H6v-2h8v2zM18,8H6V6h12v2z', '#1FA855'],
+  gmail: ['מהמייל', 'M20,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM20,8l-8,5 -8,-5V6l8,5 8,-5v2z', '#D93025'],
+  web: ['הועלה מהאתר', 'M20,18c1.1,0 1.99,-0.9 1.99,-2L22,6c0,-1.1 -0.9,-2 -2,-2H4c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2H0v2h24v-2h-4zM4,6h16v10H4V6z'],
+};
+function sourceIcon(source) {
+  const s = SOURCE_ICON[source];
+  if (!s) return null;
+  const span = document.createElement('span');
+  span.className = 'source-icon';
+  span.title = s[0];
+  span.setAttribute('aria-label', s[0]);
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="${s[2] ?? 'currentColor'}" d="${s[1]}"/></svg>`;
+  return span;
+}
+
+/** A duplicate's original: {id (when known), folder}, from what the phone wrote on it. */
+function originOf(d) {
+  if (d.status !== 'duplicate' || !d.error) return null;
+  const reported = /reported in (\S+)/.exec(d.error);
+  if (reported) return { id: null, folder: reported[1] };
+  const id = +(/#(\d+)/.exec(d.error)?.[1] ?? 0);
+  const folder = id ? state.data.document(id)?.folder_name : null;
+  return folder ? { id, folder } : null;
+}
+const originText = (o) => `המקור בדיווח ${parsePeriod(o.folder)?.label ?? o.folder}`;
+function originCard(d) {
+  const o = originOf(d);
+  if (!o) return null;
+  return card('חשבונית כפולה', h('p', {}, `${originText(o)}. העותק הזה לא נספר.`),
+    h('a', { class: 'button tonal', href: o.id ? `#/doc/${o.id}` : `#/period/${o.folder}` }, o.id ? 'פתח את המקור' : 'פתח את הדיווח'));
+}
+
 // One period.
 function periodView(folder) {
   const p = state.data.periods().find((x) => x.folder_name === folder);
@@ -259,8 +296,9 @@ function periodView(folder) {
   const docs = p.documents;
   const row = (d) => h('a', { class: 'row', href: `#/doc/${d.id}` },
     h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, d.supplier_name ?? ltr(d.file_name)),
-      h('div', { class: 'muted' }, [d.invoice_date ? displayDate(d.invoice_date) : null, d.invoice_number ? '#' + d.invoice_number : null].filter(Boolean).join(' · '))),
-    h('div', { class: 'row-end' }, h('div', { class: 'amount' }, money(d.total)), outsidePill(d),
+      h('div', { class: 'muted' }, [d.invoice_date ? displayDate(d.invoice_date) : null, d.invoice_number ? '#' + d.invoice_number : null,
+        originOf(d) ? originText(originOf(d)) : null].filter(Boolean).join(' · '))),
+    h('div', { class: 'row-end' }, h('div', { class: 'amount' }, sourceIcon(d.source), money(d.total)), outsidePill(d),
       commandPill(d.drive_file_id) ?? (d.invoice_id != null && !['not_invoice', 'duplicate'].includes(d.status) ? kindPill(d.group) : pill(STATUS[d.status] ?? d.status))));
   const section = (title, list, tone, bySupplier) => list.length ? h('details', { class: 'card section', open: tone === 'danger' },
     h('summary', {}, h('span', {}, title), pill(String(list.length), tone ?? 'neutral')),
@@ -281,7 +319,7 @@ function periodView(folder) {
       mine.map((d) => h('a', { class: 'row sub', href: `#/doc/${d.id}` },
         h('div', { class: 'row-main' }, ltr(displayPeriod(d.billing_start, d.billing_end) ?? displayDate(d.invoice_date) ?? d.file_name),
           h('div', { class: 'muted' }, displayPeriod(d.billing_start, d.billing_end) ? 'תקופת חשבון' : 'תאריך חשבונית'), outsidePill(d)),
-        h('div', { class: 'amount' }, money(d.total)))));
+        h('div', { class: 'amount' }, sourceIcon(d.source), money(d.total)))));
   })));
 
   return page('invoices', `תקופה ${p.period?.label ?? folder}`, String(p.period?.year ?? ''), null,
@@ -318,6 +356,7 @@ function docView(id) {
     h('tbody', {}, d.lines.map((l) => h('tr', {}, h('td', {}, l.description), h('td', {}, l.quantity == null ? '' : qty(l.quantity)), h('td', {}, money(l.unit_price_before_vat)), h('td', {}, money(l.line_total_before_vat))))))) : null;
   return page('invoices', d.supplier_name ?? d.file_name, [STATUS[d.status], d.folder_name ? `תקופה ${parsePeriod(d.folder_name)?.label ?? d.folder_name}` : null].filter(Boolean).join(' · '), null,
     h('div', { class: 'split' }, preview, h('div', {},
+      originCard(d),
       card('פרטי החשבונית',
         field('ספק', d.supplier_name), field('ח.פ / עוסק', d.supplier_tax_id && ltr(d.supplier_tax_id)), field('סוג מסמך', DOC_TYPE[d.doc_type] ?? d.doc_type),
         field('מספר', d.invoice_number && ltr(d.invoice_number)), field('תאריך', displayDate(d.invoice_date)), field('תקופת חשבון', billing(d)),
@@ -795,11 +834,15 @@ const bytesToBase64 = (bytes) => {
   return btoa(bin);
 };
 
+/** The reading server's error, said carefully when Google refused for billing. */
+const BILLING_TEXT = 'גוגל לא מאשרת את הקריאה בגלל בעיית חיוב. כנראה נגמר הקרדיט של Gemini (אם יש יתרה, ייתכן שזה עיכוב בסנכרון אצל גוגל). בדיקת היתרה: console.cloud.google.com/billing';
+const readerError = (body, r) => new Error(body.error === 'billing' ? BILLING_TEXT : body.error ?? `שגיאה ${r.status}`);
+
 async function readBeforeUpload(name, type, bytes) {
   const r = await fetch(CONFIG.reader, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, mimeType: type, data: bytesToBase64(bytes) }) });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error ?? `שגיאה ${r.status}`);
+  if (!r.ok) throw readerError(body, r);
   return body;
 }
 
@@ -881,7 +924,7 @@ async function uploadFiles(entries, periodKey) {
       target.taken.add(stem);
       const ext = (f.name.match(/\.([^.]+)$/)?.[1] ?? (f.type === 'application/pdf' ? 'pdf' : 'jpg')).toLowerCase();
       const name = `${stem}.${ext}`;
-      const meta = { name, parents: [target.id], description: `הועלה מהאתר: ${f.name}`, appProperties: { app: 'invoice-collector', sha256: hash, period: key } };
+      const meta = { name, parents: [target.id], description: `הועלה מהאתר: ${f.name}`, appProperties: { app: 'invoice-collector', sha256: hash, period: key, source: u.source ?? 'web' } };
       const body = new FormData();
       body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
       body.append('file', new Blob([buf], { type: f.type }));
@@ -1013,7 +1056,7 @@ function gmailView(chosen) {
   const section = (title, list, tone, check, explain) => list.length ? card(null, h('div', { class: 'period-head' }, h('h2', {}, title), pill(String(list.length), tone)),
     explain ? h('p', { class: 'note' }, explain) : null, list.map((i) => row(i, check))) : null;
   const doImport = () => {
-    const entries = [...g.picked].map((i) => ({ file: new File([i.bytes], i.name, { type: i.type }), reading: i.reading }));
+    const entries = [...g.picked].map((i) => ({ file: new File([i.bytes], i.name, { type: i.type }), reading: i.reading, source: 'gmail' }));
     g.result = null;
     location.hash = `#/upload?period=${period}`;
     uploadFiles(entries, period);
@@ -1081,7 +1124,7 @@ async function readPending(ids) {
     try {
       const r = await fetch(CONFIG.reader, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ fileId: id }) });
       const body = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(body.error ?? `שגיאה ${r.status}`);
+      if (!r.ok) throw readerError(body, r);
       state.pending?.readings.set(id, body);
       state.reading.delete(id);
       await placeByDate(id, body).catch((e) => console.warn('move', e));

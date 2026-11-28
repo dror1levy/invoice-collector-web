@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, parsePeriod, vatRateFor } from './logic.js?v=23';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, parsePeriod, vatRateFor } from './logic.js?v=25';
 
 const SEPARATOR = '\n';
 
@@ -20,6 +20,7 @@ export class Data {
   constructor(db) {
     this.db = db;
     this.invoiceCols = columns(db, 'invoices');
+    this.hasSource = columns(db, 'documents').has('source');
     this.groupCols = columns(db, 'recurring_items');
     this.hasNotes = rows(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='delivery_notes'").length > 0;
     this.groups = this.loadGroups();
@@ -45,6 +46,7 @@ export class Data {
     const where = periodId == null ? '' : 'WHERE d.period_id = ?';
     return rows(this.db, `
       SELECT d.id, d.period_id, d.drive_file_id, d.file_name, d.mime_type, d.status, d.error, p.folder_name,
+             ${this.hasSource ? 'd.source' : 'NULL'} AS source,
              i.id AS invoice_id, i.doc_type, i.invoice_number, i.invoice_date, i.amount_before_vat, i.vat_amount, i.total,
              i.issues, i.confirmed_at, i.raw_extraction, s.name AS supplier_name, s.tax_id AS supplier_tax_id,
              ${this.col('billing_start')} AS billing_start, ${this.col('billing_end')} AS billing_end,
@@ -83,7 +85,10 @@ export class Data {
 
   /** Content hashes of every file the app ever took in (duplicates and non-invoices too). */
   knownHashes() {
-    return new Set(rows(this.db, 'SELECT sha256 FROM documents WHERE sha256 IS NOT NULL').map((r) => r.sha256));
+    // Removed as not the business's (phone): never taken in again either.
+    const removed = rows(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name='removed_files'").length
+      ? rows(this.db, 'SELECT sha256 FROM removed_files').map((r) => r.sha256) : [];
+    return new Set([...rows(this.db, 'SELECT sha256 FROM documents WHERE sha256 IS NOT NULL').map((r) => r.sha256), ...removed]);
   }
 
   document(id) {
