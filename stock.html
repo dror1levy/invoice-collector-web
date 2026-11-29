@@ -80,6 +80,28 @@
     .primary:disabled { opacity: .5; }
     .ghost { background: none; border: 1px solid var(--outline); border-radius: 14px; padding: 12px; font-weight: 600; }
     .danger-text { color: var(--danger); }
+    .searchrow { display: flex; gap: 8px; }
+    .searchrow input { flex: 1; }
+    .scan { flex: none; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 16px; padding: 0 16px; background: var(--primary); color: var(--on-primary); font-weight: 700; }
+    .scan svg { width: 22px; height: 22px; fill: currentColor; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tile { background: var(--surface); border: 0; border-radius: 14px; padding: 14px 12px; text-align: start; display: flex; flex-direction: column; gap: 2px; min-height: 64px; }
+    .tile b { font-size: 16px; overflow-wrap: anywhere; }
+    .tile span { font-size: 12px; color: var(--ink-2); }
+    .tile.all { background: var(--info-bg); color: var(--info); }
+    .tile.all span { color: inherit; opacity: .8; }
+    .crumbs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 15px; }
+    .crumbs button { background: none; border: 0; color: var(--primary); font-weight: 600; padding: 4px 2px; }
+    .crumbs b { padding: 4px 2px; }
+    .banner { background: var(--info-bg); color: var(--info); border-radius: 14px; padding: 12px 14px; display: flex; gap: 8px; align-items: center; }
+    .banner .t { flex: 1; }
+    .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
+    .reader { position: fixed; inset: 0; z-index: 6; background: #000; display: flex; flex-direction: column; }
+    .reader #cam { flex: 1; }
+    .reader #cam video { object-fit: cover; }
+    .reader .bar { padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; color: #fff; }
+    .reader .bar span { flex: 1; font-size: 15px; }
+    .reader .bar button { background: #fff; color: #000; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -87,7 +109,10 @@
   <script type="module">
     // The employees' page: report a product running low or out. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
+    // A product is found by scanning its barcode, by category and sub-category, or by a search that
+    // also knows other spellings (Hebrew / English, from Gemini and from what people typed before).
     const API = 'https://me-west1-invoice-collector-515710.cloudfunctions.net/stock';
+    const SCANNER = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
     const app = document.getElementById('app');
 
     // The personal key: from the link, remembered for the home-screen icon.
@@ -95,7 +120,17 @@
     let key = fromLink;
     try { if (fromLink) localStorage.setItem('stock-key', fromLink); else key = localStorage.getItem('stock-key'); } catch {}
 
-    const s = { data: null, query: '', open: null, error: null, busy: false };
+    const s = {
+      data: null, query: '', error: null, busy: false,
+      /** The open product sheet: {pid} | {report} | {text}. */
+      open: null,
+      /** Browsing: {cat, sub}; cat null = all categories. */
+      cat: null, sub: null,
+      /** A scanned barcode no product has yet: the next product opened gets it. */
+      linking: null,
+      /** A search that found nothing useful; if the product is then found by browsing, it learns these words. */
+      miss: null,
+    };
 
     function h(tag, attrs, ...kids) {
       const el = document.createElement(tag);
@@ -103,6 +138,7 @@
         if (v == null || v === false) continue;
         if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
         else if (k === 'value') el.value = v;
+        else if (k === 'html') el.innerHTML = v;
         else el.setAttribute(k, v === true ? '' : v);
       }
       for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k instanceof Node ? k : String(k));
@@ -116,18 +152,121 @@
       return j;
     }
 
+    /**
+     * The same product bought from several suppliers or on several invoices shows once: the one
+     * bought last (a report goes to its supplier), with the others' barcodes and names to find it by.
+     */
+    function dedupe(data) {
+      const groups = new Map();
+      for (const p of data.products) {
+        const k = norm(p.nick || p.name);
+        const g = groups.get(k);
+        if (!g) { groups.set(k, [p]); continue; }
+        g.push(p);
+      }
+      const products = [];
+      for (const g of groups.values()) {
+        g.sort((a, b) => (b.last ?? '').localeCompare(a.last ?? '') || (b.count ?? 0) - (a.count ?? 0));
+        const [keep, ...rest] = g;
+        if (rest.length) {
+          keep.codes = [...new Set([...(keep.codes ?? []), ...rest.flatMap((x) => [...(x.codes ?? []), ...(digits(x.sku).length >= 6 ? [digits(x.sku)] : [])])])];
+          keep.aliases = [...new Set([...(keep.aliases ?? []), ...rest.flatMap((x) => [...(x.aliases ?? []), ...(x.learned ?? [])])])];
+          keep.count = g.reduce((n, x) => n + (x.count ?? 0), 0);
+          keep.cat ||= rest.find((x) => x.cat)?.cat ?? ''; keep.sub ||= rest.find((x) => x.cat === keep.cat)?.sub ?? '';
+          keep.same = rest.map((x) => x.id);
+        }
+        products.push(keep);
+      }
+      return { ...data, products };
+    }
+
     async function load() {
-      try { s.data = await call('init'); s.error = null; }
+      try { s.data = dedupe(await call('init')); s.error = null; }
       catch (e) { s.error = e.message; }
       render();
     }
 
-    const norm = (t) => (t ?? '').toLowerCase().replace(/["'׳״`.,()\-]/g, '').replace(/\s+/g, ' ').trim();
+    // --- finding a product -------------------------------------------------------------------
+    const FINAL = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+    const norm = (t) => String(t ?? '').toLowerCase().replace(/[֑-ׇ]/g, '').replace(/[ךםןףץ]/g, (c) => FINAL[c])
+      .replace(/["'׳״`.,()\-_/+]/g, ' ').replace(/\s+/g, ' ').trim();
     const shown = (p) => p.nick || p.name;
     const supplier = (sid) => s.data.suppliers.find((x) => x.id === sid)?.title ?? '';
-    const product = (pid) => s.data.products.find((p) => p.id === pid);
-    const openReport = (pid) => s.data.reports.find((r) => !r.closed && r.pid === pid);
+    const product = (pid) => s.data.products.find((p) => p.id === pid || p.same?.includes(pid));
+    const openReport = (pid) => { const p = product(pid); const ids = p ? [p.id, ...(p.same ?? [])] : [pid]; return s.data.reports.find((r) => !r.closed && ids.includes(r.pid)); };
     const levelText = (l) => (l === 'out' ? 'נגמר' : 'לקראת סיום');
+    const digits = (t) => String(t ?? '').replace(/\D/g, '');
+    const noZeros = (t) => t.replace(/^0+/, '');
+
+    /** The product with this barcode: learned on the page, or its catalog number on the invoices. */
+    function byCode(code) {
+      const c = noZeros(digits(code));
+      if (c.length < 6) return null;
+      return s.data.products.find((p) => (p.codes ?? []).some((x) => noZeros(x) === c)) ??
+        s.data.products.find((p) => noZeros(digits(p.sku)) === c && digits(p.sku).length >= 6);
+    }
+
+    function lev1(a, b) {
+      // Whether a and b differ by at most one letter (added, removed or replaced).
+      if (Math.abs(a.length - b.length) > 1) return false;
+      let i = 0, j = 0, diff = 0;
+      while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) { i++; j++; continue; }
+        if (++diff > 1) return false;
+        if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+      }
+      return diff + (a.length - i) + (b.length - j) <= 1;
+    }
+
+    const hayCache = new Map();
+    function hay(p) {
+      let v = hayCache.get(p);
+      if (!v) {
+        const all = norm([p.nick, p.name, ...(p.aliases ?? []), ...(p.learned ?? []), p.sku, ...(p.codes ?? []), supplier(p.sid), p.cat, p.sub].join(' '));
+        v = { all, words: [...new Set(all.split(' '))] };
+        hayCache.set(p, v);
+      }
+      return v;
+    }
+
+    /** Products matching every word: in a name, other name or code; a word of 4+ letters may have one typo. */
+    function search(query) {
+      const words = norm(query).split(' ').filter(Boolean);
+      if (!words.length) return [];
+      const out = [];
+      for (const p of s.data.products) {
+        const hv = hay(p);
+        let score = 0, fuzzy = false;
+        for (const w of words) {
+          if (hv.all.includes(w)) score += hv.words.includes(w) ? 4 : hv.words.some((x) => x.startsWith(w)) ? 3 : 2;
+          else if (w.length >= 4 && hv.words.some((x) => lev1(w, x) || (x.length > w.length && lev1(w, x.slice(0, w.length))))) { score += 1; fuzzy = true; }
+          else { score = -1; break; }
+        }
+        if (score > 0) out.push({ p, score, fuzzy });
+      }
+      return out.sort((a, b) => b.score - a.score || (b.p.count ?? 0) - (a.p.count ?? 0)).slice(0, 60);
+    }
+
+    // --- opening a product -------------------------------------------------------------------
+    /** Opens a product; a pending scanned barcode is tied to it, and a missed search teaches it. */
+    async function openProduct(p, how) {
+      s.open = { pid: p.id };
+      if (s.linking) {
+        const code = s.linking;
+        s.linking = null;
+        call('link', { pid: p.id, code }).then(() => { p.codes = [...(p.codes ?? []), code]; hayCache.delete(p); toast('הברקוד נשמר — בפעם הבאה הסריקה תמצא אותו'); }).catch(() => {});
+      }
+      const learn = how === 'fuzzy' ? s.query : how === 'browse' && s.miss && Date.now() - s.miss.at < 5 * 60e3 ? s.miss.q : null;
+      if (learn) { call('alias', { pid: p.id, text: learn.trim() }).catch(() => {}); s.miss = null; }
+      render();
+    }
+
+    function toast(text) {
+      const t = h('div', { class: 'toast' }, text);
+      document.body.append(t);
+      setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 2200);
+    }
+
     function when(ms) {
       if (!ms) return '';
       const d = new Date(ms), now = new Date();
@@ -139,25 +278,58 @@
       return `${d.getDate()}.${d.getMonth() + 1}`;
     }
 
-    function toast(text) {
-      const t = h('div', { class: 'toast' }, text);
-      document.body.append(t);
-      setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 1800);
+    // --- scanning ----------------------------------------------------------------------------
+    let scannerLoaded = null;
+    function loadScanner() {
+      scannerLoaded ??= new Promise((ok, fail) => {
+        const sc = h('script', { src: SCANNER });
+        sc.onload = ok; sc.onerror = () => { scannerLoaded = null; fail(new Error('לא הצלחתי לטעון את הסורק')); };
+        document.head.append(sc);
+      });
+      return scannerLoaded;
     }
 
-    function matches() {
-      const words = norm(s.query).split(' ').filter(Boolean);
-      if (!words.length) return [];
-      return s.data.products.filter((p) => {
-        const hay = norm(`${p.nick} ${p.name} ${p.sku} ${supplier(p.sid)}`);
-        return words.every((w) => hay.includes(w));
-      }).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 60);
+    async function scan() {
+      const overlay = h('div', { class: 'reader' }, h('div', { id: 'cam' }),
+        h('div', { class: 'bar' }, h('span', {}, 'כוון את המצלמה לברקוד'), h('button', { onclick: () => stop() }, 'סגור')));
+      document.body.append(overlay);
+      let cam = null, done = false;
+      async function stop(code) {
+        if (done) return;
+        done = true;
+        try { await cam?.stop(); } catch {}
+        overlay.remove();
+        if (code) found(code);
+      }
+      try {
+        await loadScanner();
+        const F = window.Html5QrcodeSupportedFormats;
+        cam = new window.Html5Qrcode('cam', {
+          formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF],
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false,
+        });
+        await cam.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, hh) => ({ width: Math.min(300, w * 0.85), height: Math.min(160, hh * 0.35) }) },
+          (text) => { navigator.vibrate?.(60); stop(text); }, () => {});
+      } catch (e) {
+        await stop();
+        alert(e?.message?.includes('Permission') || e?.name === 'NotAllowedError' ? 'צריך לאשר גישה למצלמה בדפדפן.' : `הסריקה לא עובדת כאן: ${e?.message ?? e}`);
+      }
     }
 
-    function productRow(p) {
+    function found(code) {
+      const p = byCode(code);
+      if (p) { s.query = ''; openProduct(p, 'scan'); return; }
+      // Unknown: find the product once, and it is known from now on.
+      s.linking = digits(code) || code;
+      s.query = '';
+      render();
+    }
+
+    // --- the page ----------------------------------------------------------------------------
+    function productRow(p, how) {
       const r = openReport(p.id);
-      return h('button', { class: 'item', onclick: () => { s.open = { pid: p.id }; render(); } },
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p)), h('div', { class: 'meta' }, supplier(p.sid))),
+      return h('button', { class: 'item', onclick: () => openProduct(p, how) },
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
     }
 
@@ -168,6 +340,54 @@
           h('div', { class: 'name' }, p ? shown(p) : r.text),
           h('div', { class: 'meta' }, [r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)].filter(Boolean).join(' · '))),
         h('span', { class: `pill ${r.level}` }, levelText(r.level)));
+    }
+
+    const visible = () => s.data.products;
+    const OTHER = 'לא מסווג';
+    const catOf = (p) => p.cat || OTHER;
+
+    /** Categories → sub-categories → products. */
+    function browse() {
+      const cats = [...(s.data.categories ?? []).map((c) => c.name)];
+      const counts = new Map();
+      for (const p of visible()) counts.set(catOf(p), (counts.get(catOf(p)) ?? 0) + 1);
+      if (counts.has(OTHER)) cats.push(OTHER);
+      const back = (label, fn) => h('button', { onclick: fn }, label);
+      if (!s.cat) {
+        return h('div', { class: 'card' }, h('h2', {}, 'לפי קטגוריה'),
+          h('div', { class: 'grid' }, cats.filter((c) => counts.get(c)).map((c) =>
+            h('button', { class: 'tile', onclick: () => { s.cat = c; s.sub = null; render(); scrollTo(0, 0); } }, h('b', {}, c), h('span', {}, `${counts.get(c)} מוצרים`)))));
+      }
+      const def = (s.data.categories ?? []).find((c) => c.name === s.cat);
+      const inCat = visible().filter((p) => catOf(p) === s.cat);
+      const subs = (def?.subs ?? []).filter((x) => inCat.some((p) => p.sub === x));
+      const crumbs = h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; render(); }), '›',
+        s.sub ? [back(s.cat, () => { s.sub = null; render(); }), '›', h('b', {}, s.sub)] : h('b', {}, s.cat));
+      if (subs.length && s.sub == null) {
+        const noSub = inCat.filter((p) => !p.sub).length;
+        return h('div', { class: 'card' }, crumbs,
+          h('div', { class: 'grid' },
+            subs.map((x) => h('button', { class: 'tile', onclick: () => { s.sub = x; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`))),
+            noSub ? h('button', { class: 'tile', onclick: () => { s.sub = ''; render(); } }, h('b', {}, 'אחר'), h('span', {}, `${noSub} מוצרים`)) : null,
+            h('button', { class: 'tile all', onclick: () => { s.sub = '*'; render(); } }, h('b', {}, 'הכל'), h('span', {}, `${inCat.length} מוצרים`))));
+      }
+      const list = inCat.filter((p) => s.sub == null || s.sub === '*' || (p.sub ?? '') === s.sub)
+        .sort((a, b) => shown(a).localeCompare(shown(b), 'he'));
+      return h('div', { class: 'card' }, s.sub === '*' ? h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; render(); }), '›',
+        back(s.cat, () => { s.sub = null; render(); }), '›', h('b', {}, 'הכל')) : crumbs, list.map((p) => productRow(p, 'browse')));
+    }
+
+    function results() {
+      const q = s.query.trim();
+      const code = byCode(q);
+      const list = search(q);
+      return [
+        code && !list.some((x) => x.p === code) ? productRow(code, 'scan') : null,
+        ...list.map((x) => productRow(x.p, x.fuzzy ? 'fuzzy' : 'search')),
+        !list.length && !code ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת, סרוק את הברקוד או חפש בקטגוריות.') : null,
+        h('button', { class: 'link', onclick: () => { s.miss = { q, at: Date.now() }; s.query = ''; s.cat = null; render(); } }, 'חפש בקטגוריות'),
+        h('button', { class: 'link', onclick: () => { s.open = { text: q }; render(); } }, `דווח על "${q}" בשם חופשי`),
+      ];
     }
 
     function sheet() {
@@ -191,8 +411,8 @@
         try {
           const left = leftIn.value === '' ? null : Math.max(0, +leftIn.value);
           if (existing && free) await call('cancel', { id: existing.id }).catch(() => {});
-          await call('report', { pid: p?.id, text: free ? text : undefined, level, left, note: noteIn.value.trim() });
-          s.open = null; s.query = '';
+          await call('report', { pid: existing?.pid ?? p?.id, text: free ? text : undefined, level, left, note: noteIn.value.trim() });
+          s.open = null; s.query = ''; s.linking = null;
           toast('הדיווח נשלח, תודה!');
           await load();
         } catch (e) { alert(e.message); }
@@ -206,7 +426,7 @@
         h('div', { class: 'scrim', onclick: close }),
         h('div', { class: 'sheet', role: 'dialog' },
           h('h3', {}, p ? shown(p) : existing ? existing.text : 'מוצר שלא ברשימה'),
-          p ? h('div', { class: 'sub' }, [supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
+          p ? h('div', { class: 'sub' }, [p.sub || p.cat, supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
           existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
           h('div', { class: 'levels' }, btn('low'), btn('out')),
@@ -218,44 +438,52 @@
       ];
     }
 
+    const CAMERA = '<svg viewBox="0 0 24 24"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/></svg>';
+
     function render() {
-      const keep = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
+      const focus = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
       app.replaceChildren();
       document.querySelectorAll('.scrim, .sheet').forEach((e) => e.remove());
       if (!key) { app.append(h('div', { class: 'error' }, 'צריך להיכנס מהקישור האישי ששלחו לך.')); return; }
       if (!s.data) { app.append(s.error ? h('div', { class: 'error' }, s.error) : h('p', { class: 'muted' }, 'טוען…')); return; }
       const open = s.data.reports.filter((r) => !r.closed).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
       const q = h('input', { id: 'q', type: 'search', placeholder: 'חפש מוצר…', value: s.query, autocomplete: 'off', enterkeyhint: 'search',
-        oninput: (e) => { s.query = e.target.value; renderResults(); } });
-      const results = h('div', { id: 'results', class: 'card' });
+        oninput: (e) => {
+          const before = s.query;
+          s.query = e.target.value;
+          if (!s.query.trim() && before.trim()) s.miss = { q: before, at: Date.now() };
+          renderMain();
+        } });
+      const searching = () => !!s.query.trim();
+      const main = h('div', { id: 'main', style: 'display:flex;flex-direction:column;gap:14px' });
+      function renderMain() {
+        hayCache.clear();
+        main.replaceChildren(...[
+          searching() ? h('div', { class: 'card' }, results()) : browse(),
+          !searching() && !s.cat ? h('div', { class: 'card' },
+            h('h2', {}, open.length ? `כבר דווחו (${open.length})` : 'עוד לא דווחו מוצרים'),
+            open.length ? open.map(reportRow) : h('p', { class: 'muted' }, 'מוצר שנגמר או לקראת סיום? סרוק אותו, חפש או בחר קטגוריה.')) : null,
+        ].filter(Boolean));
+      }
+      window.renderMain = renderMain;
       app.append(...[
         h('header', {}, h('h1', {}, 'דיווח מלאי'), h('span', { class: 'hello' }, `שלום ${s.data.me.name}`)),
         s.error ? h('div', { class: 'error' }, s.error) : null,
-        h('div', { class: 'search' }, q),
-        results,
-        h('div', { class: 'card' },
-          h('h2', {}, open.length ? `כבר דווחו (${open.length})` : 'עוד לא דווחו מוצרים'),
-          open.length ? open.map(reportRow) : h('p', { class: 'muted' }, 'מוצר שנגמר או לקראת סיום? חפש אותו למעלה ודווח.'))].filter(Boolean));
-      renderResults();
-      if (keep != null) { q.focus(); q.setSelectionRange(keep, keep); }
+        s.linking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר. מצא את המוצר פעם אחת (בחיפוש או בקטגוריות) והוא יישמר.`),
+          h('button', { onclick: () => { s.linking = null; render(); } }, 'ביטול')) : null,
+        h('div', { class: 'search' }, h('div', { class: 'searchrow' }, q, h('button', { class: 'scan', onclick: scan, 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
+        main,
+      ].filter(Boolean));
+      renderMain();
+      if (focus != null) { q.focus(); q.setSelectionRange(focus, focus); }
       if (s.open) document.body.append(...sheet().filter(Boolean));
-    }
-
-    function renderResults() {
-      const box = document.getElementById('results');
-      if (!box) return;
-      const list = matches();
-      box.hidden = !s.query.trim();
-      box.replaceChildren(...[
-        ...list.map(productRow),
-        !list.length ? h('p', { class: 'muted' }, 'לא נמצא ברשימה') : null,
-        h('button', { class: 'link', onclick: () => { s.open = { text: s.query.trim() }; render(); } }, `לא מצאת? דווח על "${s.query.trim()}" בשם חופשי`)].filter(Boolean));
     }
 
     load();
     // Others' reports, while the page is open.
-    setInterval(() => { if (document.visibilityState === 'visible' && !s.open && key) load(); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !s.open && key) load(); });
+    const idle = () => document.visibilityState === 'visible' && !s.open && key && !document.querySelector('.reader') && document.activeElement?.id !== 'q';
+    setInterval(() => { if (idle()) load(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (idle()) load(); });
   </script>
 </body>
 </html>
