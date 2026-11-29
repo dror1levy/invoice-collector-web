@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>דיווח מלאי</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#3F5B2E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="דיווח מלאי">
+  <link rel="apple-touch-icon" href="stock-icon.png">
+  <link rel="icon" href="stock-icon.png">
+  <style>
+    /* The app's olive / sand palette (ui/Theme.kt), light and dark. */
+    :root {
+      --primary: #3F5B2E; --on-primary: #fff; --bg: #F8F9F3; --surface: #FFFFFF; --surface-2: #F2F4EC;
+      --ink: #1A1C17; --ink-2: #5A5E52; --outline: #C5C8BA;
+      --success-bg: #D7EFD3; --success: #1E5B1E; --warning-bg: #FCE7B8; --warning: #6A4A00;
+      --danger-bg: #F9DEDC; --danger: #8C1D18; --info-bg: #D6E6F5; --info: #1D4A73;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --primary: #BBD0A6; --on-primary: #223510; --bg: #121410; --surface: #1E201B; --surface-2: #282B25;
+        --ink: #E2E3DB; --ink-2: #B5B8AA; --outline: #44483E;
+        --success-bg: #214A22; --success: #B7E3B0; --warning-bg: #4F3A00; --warning: #F7D98A;
+        --danger-bg: #6B1A16; --danger: #F9DEDC; --info-bg: #1B3A57; --info: #B9D6F2;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --primary: #BBD0A6; --on-primary: #223510; --bg: #121410; --surface: #1E201B; --surface-2: #282B25;
+      --ink: #E2E3DB; --ink-2: #B5B8AA; --outline: #44483E;
+      --success-bg: #214A22; --success: #B7E3B0; --warning-bg: #4F3A00; --warning: #F7D98A;
+      --danger-bg: #6B1A16; --danger: #F9DEDC; --info-bg: #1B3A57; --info: #B9D6F2;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; }
+    body { background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+    button, input, textarea { font: inherit; color: inherit; }
+    .wrap { max-width: 560px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; align-items: center; gap: 12px; padding-top: env(safe-area-inset-top); }
+    header h1 { font-size: 22px; margin: 0; flex: 1; }
+    header .hello { color: var(--ink-2); font-size: 14px; }
+    .search { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0 6px; }
+    .search input { width: 100%; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--outline); background: var(--surface); font-size: 17px; outline: none; }
+    .search input:focus { border-color: var(--primary); }
+    .card { background: var(--surface-2); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .card h2 { font-size: 15px; margin: 0 4px 2px; color: var(--ink-2); font-weight: 700; }
+    .item { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 12px 14px; border: 0; width: 100%; text-align: start; }
+    button.item:active { transform: scale(.99); }
+    .item .t { flex: 1; min-width: 0; }
+    .item .name { font-weight: 600; overflow-wrap: anywhere; }
+    .item .meta { font-size: 13px; color: var(--ink-2); }
+    .pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; white-space: nowrap; }
+    .pill.low { background: var(--warning-bg); color: var(--warning); }
+    .pill.out { background: var(--danger-bg); color: var(--danger); }
+    .muted { color: var(--ink-2); font-size: 14px; text-align: center; padding: 8px; }
+    .link { background: none; border: 0; color: var(--primary); font-weight: 600; padding: 8px; }
+    .error { background: var(--danger-bg); color: var(--danger); border-radius: 14px; padding: 12px 14px; }
+    .toast { position: fixed; inset-inline: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 520px; background: var(--success-bg); color: var(--success);
+      border-radius: 14px; padding: 12px 16px; font-weight: 600; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,.15); transition: opacity .3s; z-index: 5; }
+    /* The sheet for one product. */
+    .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 3; }
+    .sheet { position: fixed; inset-inline: 0; bottom: 0; z-index: 4; background: var(--surface); border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+      max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; max-height: 92vh; overflow-y: auto; }
+    .sheet h3 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+    .sheet .sub { color: var(--ink-2); font-size: 14px; margin-top: -6px; }
+    .levels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .level { border: 2px solid transparent; border-radius: 16px; padding: 16px 8px; font-weight: 700; font-size: 17px; }
+    .level.low { background: var(--warning-bg); color: var(--warning); }
+    .level.out { background: var(--danger-bg); color: var(--danger); }
+    .level.on { border-color: currentColor; }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-2); }
+    label.field input, label.field textarea { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; color: var(--ink); }
+    .primary { background: var(--primary); color: var(--on-primary); border: 0; border-radius: 14px; padding: 14px; font-weight: 700; font-size: 17px; }
+    .primary:disabled { opacity: .5; }
+    .ghost { background: none; border: 1px solid var(--outline); border-radius: 14px; padding: 12px; font-weight: 600; }
+    .danger-text { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app"><p class="muted">טוען…</p></div>
+  <script type="module">
+    // The employees' page: report a product running low or out. Each employee opens it with their
+    // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
+    const API = 'https://me-west1-invoice-collector-515710.cloudfunctions.net/stock';
+    const app = document.getElementById('app');
+
+    // The personal key: from the link, remembered for the home-screen icon.
+    const fromLink = new URLSearchParams(location.hash.slice(1)).get('k');
+    let key = fromLink;
+    try { if (fromLink) localStorage.setItem('stock-key', fromLink); else key = localStorage.getItem('stock-key'); } catch {}
+
+    const s = { data: null, query: '', open: null, error: null, busy: false };
+
+    function h(tag, attrs, ...kids) {
+      const el = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs ?? {})) {
+        if (v == null || v === false) continue;
+        if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+        else if (k === 'value') el.value = v;
+        else el.setAttribute(k, v === true ? '' : v);
+      }
+      for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k instanceof Node ? k : String(k));
+      return el;
+    }
+
+    async function call(op, body = {}) {
+      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : j.error || `שגיאה ${r.status}`);
+      return j;
+    }
+
+    async function load() {
+      try { s.data = await call('init'); s.error = null; }
+      catch (e) { s.error = e.message; }
+      render();
+    }
+
+    const norm = (t) => (t ?? '').toLowerCase().replace(/["'׳״`.,()\-]/g, '').replace(/\s+/g, ' ').trim();
+    const shown = (p) => p.nick || p.name;
+    const supplier = (sid) => s.data.suppliers.find((x) => x.id === sid)?.title ?? '';
+    const product = (pid) => s.data.products.find((p) => p.id === pid);
+    const openReport = (pid) => s.data.reports.find((r) => !r.closed && r.pid === pid);
+    const levelText = (l) => (l === 'out' ? 'נגמר' : 'לקראת סיום');
+    function when(ms) {
+      if (!ms) return '';
+      const d = new Date(ms), now = new Date();
+      const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+      const time = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+      if (days === 0) return `היום ${time}`;
+      if (days === 1) return `אתמול ${time}`;
+      if (days < 7) return `יום ${'אבגדהוש'[d.getDay()]}' ${time}`;
+      return `${d.getDate()}.${d.getMonth() + 1}`;
+    }
+
+    function toast(text) {
+      const t = h('div', { class: 'toast' }, text);
+      document.body.append(t);
+      setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 1800);
+    }
+
+    function matches() {
+      const words = norm(s.query).split(' ').filter(Boolean);
+      if (!words.length) return [];
+      return s.data.products.filter((p) => {
+        const hay = norm(`${p.nick} ${p.name} ${p.sku} ${supplier(p.sid)}`);
+        return words.every((w) => hay.includes(w));
+      }).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 60);
+    }
+
+    function productRow(p) {
+      const r = openReport(p.id);
+      return h('button', { class: 'item', onclick: () => { s.open = { pid: p.id }; render(); } },
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p)), h('div', { class: 'meta' }, supplier(p.sid))),
+        r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
+    }
+
+    function reportRow(r) {
+      const p = product(r.pid);
+      return h('button', { class: 'item', onclick: () => { s.open = r.pid ? { pid: r.pid } : { report: r.id }; render(); } },
+        h('div', { class: 't' },
+          h('div', { class: 'name' }, p ? shown(p) : r.text),
+          h('div', { class: 'meta' }, [r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)].filter(Boolean).join(' · '))),
+        h('span', { class: `pill ${r.level}` }, levelText(r.level)));
+    }
+
+    function sheet() {
+      const o = s.open;
+      const p = o.pid ? product(o.pid) : null;
+      const existing = o.pid ? openReport(o.pid) : o.report ? s.data.reports.find((r) => r.id === o.report) : null;
+      const free = !p;
+      let level = existing?.level ?? 'low';
+      const nameIn = free && !existing ? h('input', { placeholder: 'שם המוצר', value: o.text ?? '' }) : null;
+      const leftIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', placeholder: 'לא חובה', value: existing?.left ?? '' });
+      const noteIn = h('input', { placeholder: 'לא חובה (למשל טעם, צבע, מידה)', value: existing?.note ?? '' });
+      const btn = (l) => h('button', { class: `level ${l}${level === l ? ' on' : ''}`, onclick: (e) => {
+        level = l; for (const b of e.target.parentNode.children) b.classList.toggle('on', b === e.target);
+      } }, levelText(l));
+      const close = () => { s.open = null; render(); };
+      async function send() {
+        if (s.busy) return;
+        const text = nameIn ? nameIn.value.trim() : existing?.text ?? '';
+        if (free && !text) { nameIn.focus(); return; }
+        s.busy = true;
+        try {
+          const left = leftIn.value === '' ? null : Math.max(0, +leftIn.value);
+          if (existing && free) await call('cancel', { id: existing.id }).catch(() => {});
+          await call('report', { pid: p?.id, text: free ? text : undefined, level, left, note: noteIn.value.trim() });
+          s.open = null; s.query = '';
+          toast('הדיווח נשלח, תודה!');
+          await load();
+        } catch (e) { alert(e.message); }
+        finally { s.busy = false; }
+      }
+      async function cancel() {
+        try { await call('cancel', { id: existing.id }); s.open = null; toast('הדיווח בוטל'); await load(); }
+        catch (e) { alert(e.message); }
+      }
+      return [
+        h('div', { class: 'scrim', onclick: close }),
+        h('div', { class: 'sheet', role: 'dialog' },
+          h('h3', {}, p ? shown(p) : existing ? existing.text : 'מוצר שלא ברשימה'),
+          p ? h('div', { class: 'sub' }, [supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
+          existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
+          nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
+          h('div', { class: 'levels' }, btn('low'), btn('out')),
+          h('label', { class: 'field' }, 'כמה נשארו על המדף?', leftIn),
+          h('label', { class: 'field' }, 'הערה', noteIn),
+          h('button', { class: 'primary', onclick: send }, existing ? 'עדכן דיווח' : 'שלח דיווח'),
+          existing && (existing.mine || s.data.me.owner) ? h('button', { class: 'ghost danger-text', onclick: cancel }, 'בטל את הדיווח') : null,
+          h('button', { class: 'ghost', onclick: close }, 'סגור')),
+      ];
+    }
+
+    function render() {
+      const keep = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
+      app.replaceChildren();
+      document.querySelectorAll('.scrim, .sheet').forEach((e) => e.remove());
+      if (!key) { app.append(h('div', { class: 'error' }, 'צריך להיכנס מהקישור האישי ששלחו לך.')); return; }
+      if (!s.data) { app.append(s.error ? h('div', { class: 'error' }, s.error) : h('p', { class: 'muted' }, 'טוען…')); return; }
+      const open = s.data.reports.filter((r) => !r.closed).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+      const q = h('input', { id: 'q', type: 'search', placeholder: 'חפש מוצר…', value: s.query, autocomplete: 'off', enterkeyhint: 'search',
+        oninput: (e) => { s.query = e.target.value; renderResults(); } });
+      const results = h('div', { id: 'results', class: 'card' });
+      app.append(...[
+        h('header', {}, h('h1', {}, 'דיווח מלאי'), h('span', { class: 'hello' }, `שלום ${s.data.me.name}`)),
+        s.error ? h('div', { class: 'error' }, s.error) : null,
+        h('div', { class: 'search' }, q),
+        results,
+        h('div', { class: 'card' },
+          h('h2', {}, open.length ? `כבר דווחו (${open.length})` : 'עוד לא דווחו מוצרים'),
+          open.length ? open.map(reportRow) : h('p', { class: 'muted' }, 'מוצר שנגמר או לקראת סיום? חפש אותו למעלה ודווח.'))].filter(Boolean));
+      renderResults();
+      if (keep != null) { q.focus(); q.setSelectionRange(keep, keep); }
+      if (s.open) document.body.append(...sheet().filter(Boolean));
+    }
+
+    function renderResults() {
+      const box = document.getElementById('results');
+      if (!box) return;
+      const list = matches();
+      box.hidden = !s.query.trim();
+      box.replaceChildren(...[
+        ...list.map(productRow),
+        !list.length ? h('p', { class: 'muted' }, 'לא נמצא ברשימה') : null,
+        h('button', { class: 'link', onclick: () => { s.open = { text: s.query.trim() }; render(); } }, `לא מצאת? דווח על "${s.query.trim()}" בשם חופשי`)].filter(Boolean));
+    }
+
+    load();
+    // Others' reports, while the page is open.
+    setInterval(() => { if (document.visibilityState === 'visible' && !s.open && key) load(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !s.open && key) load(); });
+  </script>
+</body>
+</html>
