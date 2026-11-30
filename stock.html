@@ -221,8 +221,8 @@
       if (!p.series) return null;
       const v = p.name.match(/\((.*)\)\s*$/)?.[1]?.trim();
       if (!v) return null;
-      // Pod kits read "… Pod"; box mods (Lost Vape Centaurus) and pods don't.
-      const pod = !/pods?$/i.test(p.series) && !/^lost vape/i.test(p.series);
+      // OXVA's pod kits read "… Pod"; Vaporesso ("Vaporesso Mini"), Lost Vape's mods and pods don't.
+      const pod = /^oxva/i.test(p.series) && !/pods?$/i.test(p.series);
       return `${p.series}${pod ? ' Pod' : ''} (${v})`;
     }
     /** For the screen: the invoice's name without "Kit" and the specs (40W, 1500mAh, 3ml, 3pcs); the variant stays. */
