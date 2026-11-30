@@ -180,7 +180,8 @@
     function dedupe(data) {
       const groups = new Map();
       for (const p of data.products) {
-        const k = norm(p.nick || p.name);
+        // By the name shown: a series' colors are one product whatever the generation (NeXLIM 2 = NeXLIM).
+        const k = norm(shown(p));
         const g = groups.get(k);
         if (!g) { groups.set(k, [p]); continue; }
         g.push(p);
@@ -191,7 +192,9 @@
         const [keep, ...rest] = g;
         if (rest.length) {
           keep.codes = [...new Set([...(keep.codes ?? []), ...rest.flatMap((x) => [...(x.codes ?? []), ...(digits(x.sku).length >= 6 ? [digits(x.sku)] : [])])])];
-          keep.aliases = [...new Set([...(keep.aliases ?? []), ...rest.flatMap((x) => [...(x.aliases ?? []), ...(x.learned ?? [])])])];
+          keep.aliases = [...new Set([...(keep.aliases ?? []), ...rest.flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.learned ?? [])])])];
+          keep.image ||= rest.find((x) => x.image)?.image ?? '';
+          if (!keep.swatches?.length) keep.swatches = rest.find((x) => x.swatches?.length)?.swatches ?? [];
           keep.count = g.reduce((n, x) => n + (x.count ?? 0), 0);
           keep.cat ||= rest.find((x) => x.cat)?.cat ?? ''; keep.sub ||= rest.find((x) => x.cat === keep.cat)?.sub ?? '';
           keep.same = rest.map((x) => x.id);
@@ -211,7 +214,14 @@
     const FINAL = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
     const norm = (t) => String(t ?? '').toLowerCase().replace(/[֑-ׇ]/g, '').replace(/[ךםןףץ]/g, (c) => FINAL[c])
       .replace(/["'׳״`.,()\-_/+]/g, ' ').replace(/\s+/g, ' ').trim();
-    const shown = (p) => p.nick || shortName(p.name);
+    const shown = (p) => p.nick || seriesName(p) || shortName(p.name);
+    /** A series' product by the series and its variant: "Oxva Nexlim Pod (Black Warrior)" for NeXLIM and NeXLIM 2 alike. */
+    function seriesName(p) {
+      if (!p.series) return null;
+      const v = p.name.match(/\((.*)\)\s*$/)?.[1]?.trim();
+      if (!v) return null;
+      return `${p.series}${/pods?$/i.test(p.series) ? '' : ' Pod'} (${v})`;
+    }
     /** For the screen: the invoice's name without "Kit" and the specs (40W, 1500mAh, 3ml, 3pcs); the variant stays. */
     function shortName(name) {
       const [, base = name, variant = ''] = name.match(/^(.*?)\s*(\(.*\))?\s*$/) ?? [];
@@ -444,44 +454,79 @@
       if (!s.cat) {
         return h('div', { class: 'card' }, h('h2', {}, 'לפי קטגוריה'),
           h('div', { class: 'grid' }, cats.filter((c) => counts.get(c)).map((c) =>
-            h('button', { class: 'tile', onclick: () => { s.cat = c; s.sub = null; render(); scrollTo(0, 0); } }, h('b', {}, c), h('span', {}, `${counts.get(c)} מוצרים`), reportedTag(reportedOf(visible().filter((p) => catOf(p) === c)))))));
+            h('button', { class: 'tile', onclick: () => { s.cat = c; s.sub = null; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, c), h('span', {}, `${counts.get(c)} מוצרים`), reportedTag(reportedOf(visible().filter((p) => catOf(p) === c)))))));
       }
       const def = (s.data.categories ?? []).find((c) => c.name === s.cat);
       const inCat = visible().filter((p) => catOf(p) === s.cat);
       const subs = (def?.subs ?? []).filter((x) => inCat.some((p) => p.sub === x));
-      const crumbs = h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; render(); }), '›',
+      const crumbs = h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; s.model = null; render(); }), '›',
         s.sub ? [back(s.cat, () => { s.sub = null; render(); }), '›', h('b', {}, s.sub)] : h('b', {}, s.cat));
       if (subs.length && s.sub == null) {
         const noSub = inCat.filter((p) => !p.sub).length;
         return h('div', { class: 'card' }, crumbs,
           h('div', { class: 'grid' },
-            subs.map((x) => h('button', { class: 'tile', onclick: () => { s.sub = x; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`), reportedTag(reportedOf(inCat.filter((p) => p.sub === x))))),
-            noSub ? h('button', { class: 'tile', onclick: () => { s.sub = ''; render(); } }, h('b', {}, 'אחר'), h('span', {}, `${noSub} מוצרים`)) : null,
-            h('button', { class: 'tile all', onclick: () => { s.sub = '*'; render(); } }, h('b', {}, 'הכל'), h('span', {}, `${inCat.length} מוצרים`))));
+            subs.map((x) => h('button', { class: 'tile', onclick: () => { s.sub = x; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`), reportedTag(reportedOf(inCat.filter((p) => p.sub === x))))),
+            noSub ? h('button', { class: 'tile', onclick: () => { s.sub = ''; s.model = null; render(); } }, h('b', {}, 'אחר'), h('span', {}, `${noSub} מוצרים`)) : null,
+            h('button', { class: 'tile all', onclick: () => { s.sub = '*'; s.model = null; render(); } }, h('b', {}, 'הכל'), h('span', {}, `${inCat.length} מוצרים`))));
       }
       const list = inCat.filter((p) => s.sub == null || s.sub === '*' || (p.sub ?? '') === s.sub)
         .sort((a, b) => shown(a).localeCompare(shown(b), 'he'));
-      // Models (Nexlim, Xlim Go 2…), when there are several with more than one product (colors).
+      // Families (Xlim, Nexlim, Vprime) → series (Xlim Go, Xlim Pro…) → the products (colors).
       const groups = modelsOf(list);
-      const multi = groups.filter((g) => g.items.length > 1);
-      const here = s.model && s.model.cat === s.cat && s.model.sub === s.sub ? groups.find((g) => g.key === s.model.key) : null;
       const subLabel = s.sub === '*' ? 'הכל' : s.sub;
-      const trail = (last) => h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; render(); }), '›',
-        subs.length ? [back(s.cat, () => { s.sub = null; render(); }), '›'] : null, last);
+      const at = s.model && s.model.cat === s.cat && s.model.sub === s.sub ? s.model : null;
+      const fams = familiesOf(groups);
+      const fam = at?.family ? fams.find((f) => f.key === at.family) : null;
+      const here = at?.key ? groups.find((g) => g.key === at.key) : null;
+      const pick = (o) => { s.model = { cat: s.cat, sub: s.sub, ...o }; render(); scrollTo(0, 0); };
+      const trail = (...rest) => h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; s.model = null; render(); }), '›',
+        subs.length ? [back(s.cat, () => { s.sub = null; s.model = null; render(); }), '›'] : null, rest);
+      const famStep = fam && fam.series.length > 1 ? [back(fam.label, () => pick({ family: fam.key })), '›'] : [];
+      const toSub = back(subLabel || s.cat, () => { s.model = null; render(); });
+      const tile = (label, items, onclick) => h('button', { class: 'tile', onclick }, h('b', {}, label), h('span', {}, `${oneEach(items).length} מוצרים`), reportedTag(reportedOf(items)));
       if (here) {
-        return h('div', { class: 'card' }, trail([back(subLabel || s.cat, () => { s.model = null; render(); }), '›', h('b', {}, here.label)]),
-          here.items.map((p) => productRow(p, 'browse')));
+        return h('div', { class: 'card' }, trail(toSub, '›', famStep, h('b', {}, here.label)),
+          oneEach(here.items).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
       }
-      const head = s.sub === '*' ? trail(h('b', {}, 'הכל')) : subs.length ? crumbs : trail(null);
+      if (fam) {
+        return h('div', { class: 'card' }, trail(toSub, '›', h('b', {}, fam.label)),
+          h('div', { class: 'grid' }, fam.series.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))));
+      }
+      const head = s.sub === '*' ? trail(h('b', {}, 'הכל')) : subs.length ? crumbs : trail();
+      const multi = groups.filter((g) => g.items.length > 1);
+      if (fams.length >= 2 && fams.some((f) => f.series.length > 1)) {
+        // A family of one series opens its products at once.
+        return h('div', { class: 'card' }, head, h('div', { class: 'grid' }, fams.map((f) =>
+          tile(f.label, f.series.flatMap((g) => g.items), () => pick(f.series.length > 1 ? { family: f.key } : { key: f.series[0].key })))));
+      }
       if (multi.length >= 2) {
         const singles = groups.filter((g) => g.items.length === 1).flatMap((g) => g.items);
         return h('div', { class: 'card' }, head,
-          h('div', { class: 'grid' }, multi.map((g) => h('button', { class: 'tile', onclick: () => { s.model = { cat: s.cat, sub: s.sub, key: g.key }; render(); scrollTo(0, 0); } },
-            h('b', {}, g.label), h('span', {}, `${g.items.length} מוצרים`), reportedTag(reportedOf(g.items))))),
+          h('div', { class: 'grid' }, multi.map((g) => tile(g.label, g.items, () => pick({ key: g.key })))),
           singles.map((p) => productRow(p, 'browse')));
       }
-      return h('div', { class: 'card' }, head, list.map((p) => productRow(p, 'browse')));
+      return h('div', { class: 'card' }, head, oneEach(list).map((p) => productRow(p, 'browse')));
     }
+
+    /** Series by family: the first word of their label ("Xlim Go", "Xlim Pro" → Xlim). */
+    function familiesOf(groups) {
+      const by = new Map();
+      for (const g of groups) {
+        const f = g.label.split(' ')[0], key = f.toLowerCase();
+        if (!by.has(key)) by.set(key, { key, label: f, series: [] });
+        by.get(key).series.push(g);
+      }
+      return [...by.values()].sort((a, b) => a.label.localeCompare(b.label, 'en'));
+    }
+
+    /** One product per name shown (already one after loading; a guard for lists built here). */
+    function oneEach(list) {
+      const seen = new Set();
+      return list.filter((p) => { const k = norm(shown(p)); if (seen.has(k)) return false; seen.add(k); return true; });
+    }
+
+
+
 
     /** A product's model: its invoice name without the variant in parentheses, "Pod Kit" and the specs. */
     function modelOf(p) {
@@ -620,7 +665,7 @@
       if (leaving) { leaving = false; return; }
       // One level back: the product, the model, the sub-category, the category, then the search.
       if (s.open) s.open = null;
-      else if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) s.model = null;
+      else if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) s.model = s.model.key && s.model.family ? { cat: s.cat, sub: s.sub, family: s.model.family } : null;
       else if (s.cat && s.sub != null) s.sub = null;
       else if (s.cat) s.cat = null;
       else { s.query = ''; s.linking = null; }
