@@ -102,6 +102,12 @@
     .banner { background: var(--info-bg); color: var(--info); border-radius: 14px; padding: 12px 14px; display: flex; gap: 8px; align-items: center; }
     .banner .t { flex: 1; }
     .spec { background: var(--surface-2, rgba(0,0,0,.04)); border-radius: 12px; padding: 10px 12px; white-space: pre-line; font-size: 14px; }
+    .facts { background: var(--surface-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .facts .ft { font-size: 13px; font-weight: 700; color: var(--primary); }
+    .facts .fg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .facts .fi { background: var(--surface); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+    .facts .fi span { font-size: 11px; color: var(--ink-2); }
+    .facts .fi b { font-size: 14px; direction: ltr; unicode-bidi: plaintext; text-align: start; }
     .thumb { width: 44px; height: 44px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
     .photo { width: 100%; max-height: 240px; object-fit: contain; background: #fff; border-radius: 14px; }
     .dots { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
@@ -205,7 +211,14 @@
     const FINAL = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
     const norm = (t) => String(t ?? '').toLowerCase().replace(/[֑-ׇ]/g, '').replace(/[ךםןףץ]/g, (c) => FINAL[c])
       .replace(/["'׳״`.,()\-_/+]/g, ' ').replace(/\s+/g, ' ').trim();
-    const shown = (p) => p.nick || p.name;
+    const shown = (p) => p.nick || shortName(p.name);
+    /** For the screen: the invoice's name without "Kit" and the specs (40W, 1500mAh, 3ml, 3pcs); the variant stays. */
+    function shortName(name) {
+      const [, base = name, variant = ''] = name.match(/^(.*?)\s*(\(.*\))?\s*$/) ?? [];
+      const b = base.replace(/\b(full kit|vape kit|kit)\b/gi, ' ').split(/\s+/)
+        .filter((w) => w && !/^\d+(\.\d+)?(w|mah|ml|pcs)$/i.test(w)).join(' ');
+      return (b + (variant ? ' ' + variant.replace(/\(\s+/, '(').replace(/\s+\)/, ')') : '')).trim() || name;
+    }
     const supplier = (sid) => s.data.suppliers.find((x) => x.id === sid)?.title ?? '';
     const product = (pid) => s.data.products.find((p) => p.id === pid || p.same?.includes(pid));
     const openReport = (pid) => { const p = product(pid); const ids = p ? [p.id, ...(p.same ?? [])] : [pid]; return s.data.reports.find((r) => !r.closed && ids.includes(r.pid)); };
@@ -480,7 +493,7 @@
     function modelsOf(list) {
       const by = new Map();
       for (const p of list) {
-        const m = modelOf(p), key = m.toLowerCase();
+        const m = p.series || modelOf(p), key = m.toLowerCase();
         if (!by.has(key)) by.set(key, { key, label: m, items: [] });
         by.get(key).items.push(p);
       }
@@ -544,6 +557,8 @@
           h('h3', {}, p ? shown(p) : existing ? existing.text : 'מוצר שלא ברשימה'),
           p ? h('div', { class: 'sub' }, [p.sub || p.cat, supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
           p?.image ? h('img', { class: 'photo', src: p.image, alt: shown(p) }) : null,
+          p?.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
+            h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
           p?.spec ? h('div', { class: 'spec' }, p.spec) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
           existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
