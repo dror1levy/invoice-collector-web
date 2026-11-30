@@ -221,7 +221,9 @@
       if (!p.series) return null;
       const v = p.name.match(/\((.*)\)\s*$/)?.[1]?.trim();
       if (!v) return null;
-      return `${p.series}${/pods?$/i.test(p.series) ? '' : ' Pod'} (${v})`;
+      // Pod kits read "… Pod"; box mods (Lost Vape Centaurus) and pods don't.
+      const pod = !/pods?$/i.test(p.series) && !/^lost vape/i.test(p.series);
+      return `${p.series}${pod ? ' Pod' : ''} (${v})`;
     }
     /** For the screen: the invoice's name without "Kit" and the specs (40W, 1500mAh, 3ml, 3pcs); the variant stays. */
     function shortName(name) {
@@ -467,7 +469,7 @@
         return h('div', { class: 'card' }, crumbs,
           h('div', { class: 'grid' },
             subs.map((x) => h('button', { class: 'tile', onclick: () => { s.sub = x; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`), reportedTag(reportedOf(inCat.filter((p) => p.sub === x))))),
-            h('button', { class: 'tile all', onclick: () => { s.sub = '*'; s.model = null; render(); } }, h('b', {}, 'הכל'), h('span', {}, `${inCat.length} מוצרים`))),
+          ),
           // Products with no sub-category show right here, beside the sub-categories.
           noSub ? oneEach(inCat.filter((p) => !p.sub)).map((p) => productRow(p, 'browse')) : null);
       }
@@ -519,8 +521,15 @@
         by.get(key).series.push(g);
       }
       const fams = [...by.values()].sort((a, b) => a.label.localeCompare(b.label, 'en'));
+      // A family of several series is named by the words they share: "Lost Vape", not "Lost".
+      for (const f of fams) if (f.series.length > 1) {
+        const words = f.series.map((g) => g.label.split(' '));
+        let n = 1;
+        while (words.every((w) => w.length > n && w[n].toLowerCase() === words[0][n].toLowerCase())) n++;
+        f.label = words[0].slice(0, n).join(' ');
+      }
       // The family's own series ("Nexlim" under Nexlim) reads "Nexlim Pod" beside Nexlim Go and Nexlim 2 Mini.
-      for (const f of fams) if (f.series.length > 1) for (const g of f.series) if (g.label.toLowerCase() === f.key) g.label += ' Pod';
+      for (const f of fams) if (f.series.length > 1) for (const g of f.series) if (g.label.toLowerCase() === f.label.toLowerCase()) g.label += ' Pod';
       return fams;
     }
 
