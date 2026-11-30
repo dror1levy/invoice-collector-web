@@ -84,6 +84,10 @@
     .searchrow input { flex: 1; }
     .scan { flex: none; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 16px; padding: 0 16px; background: var(--primary); color: var(--on-primary); font-weight: 700; }
     .scan svg { width: 22px; height: 22px; fill: currentColor; }
+    .mic { flex: none; width: 52px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--primary); display: flex; align-items: center; justify-content: center; }
+    .mic svg { width: 24px; height: 24px; fill: currentColor; }
+    .mic.on { background: var(--danger-bg); color: var(--danger); animation: pulse 1s infinite alternate; }
+    @keyframes pulse { to { opacity: .55; } }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .tile { background: var(--surface); border: 0; border-radius: 14px; padding: 14px 12px; text-align: start; display: flex; flex-direction: column; gap: 2px; min-height: 64px; }
     .tile b { font-size: 16px; overflow-wrap: anywhere; }
@@ -471,6 +475,38 @@
       ];
     }
 
+    // --- voice search -------------------------------------------------------------------------
+    // The phone's speech recognition (Chrome on Android, Safari on iPhone). Of the few things it
+    // may have heard, the one that finds the best products is searched.
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const MIC = '<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg>';
+    let listening = null;
+    function listen(btn) {
+      if (listening) { listening.stop(); return; }
+      const rec = new Speech();
+      rec.lang = 'he-IL'; rec.interimResults = false; rec.maxAlternatives = 5;
+      rec.onresult = (e) => {
+        const heard = [...e.results[0]].map((a) => a.transcript.trim()).filter(Boolean);
+        const best = heard.map((t) => ({ t, score: search(t).reduce((m, x) => Math.max(m, x.score), 0) }))
+          .sort((a, b) => b.score - a.score)[0];
+        if (!best) return;
+        if (!best.score) s.miss = null;
+        s.query = best.t; s.cat = null;
+        render();
+      };
+      rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('צריך לאשר גישה למיקרופון בדפדפן.');
+        else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('לא הצלחתי לשמוע, נסה שוב');
+      };
+      const done = () => { listening = null; btn.classList.remove('on'); clearTimeout(btn.timer); };
+      rec.onend = done;
+      listening = rec;
+      btn.classList.add('on');
+      // Safari sometimes never says it ended: stop listening after a while anyway.
+      btn.timer = setTimeout(() => { try { rec.stop(); } catch {} done(); }, 12000);
+      try { rec.start(); } catch { done(); }
+    }
+
     const CAMERA = '<svg viewBox="0 0 24 24"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/></svg>';
 
     // --- the back button ------------------------------------------------------------------------
@@ -524,7 +560,9 @@
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.open = { text: '' }; render(); } }, 'לא ברשימה'),
             h('button', { onclick: () => { s.linking = null; render(); } }, 'ביטול'))) : null,
-        h('div', { class: 'search' }, h('div', { class: 'searchrow' }, q, h('button', { class: 'scan', onclick: scan, 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
+        h('div', { class: 'search' }, h('div', { class: 'searchrow' }, q,
+          Speech ? h('button', { class: 'mic', 'aria-label': 'חיפוש קולי', html: MIC, onclick: (e) => listen(e.currentTarget) }) : null,
+          h('button', { class: 'scan', onclick: scan, 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
         main,
       ].filter(Boolean));
       renderMain();
