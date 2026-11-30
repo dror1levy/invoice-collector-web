@@ -102,6 +102,11 @@
     .banner { background: var(--info-bg); color: var(--info); border-radius: 14px; padding: 12px 14px; display: flex; gap: 8px; align-items: center; }
     .banner .t { flex: 1; }
     .spec { background: var(--surface-2, rgba(0,0,0,.04)); border-radius: 12px; padding: 10px 12px; white-space: pre-line; font-size: 14px; }
+    .thumb { width: 44px; height: 44px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
+    .photo { width: 100%; max-height: 240px; object-fit: contain; background: #fff; border-radius: 14px; }
+    .dots { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
+    .dots i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--outline); display: inline-block; }
+    .dots i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
     .banner .acts { display: flex; flex-direction: column; gap: 6px; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
     .reader { position: fixed; inset: 0; z-index: 6; background: #000; display: flex; flex-direction: column; }
@@ -255,6 +260,38 @@
       return out.sort((a, b) => b.score - a.score || (b.p.count ?? 0) - (a.p.count ?? 0)).slice(0, 60);
     }
 
+    // --- colors in names -----------------------------------------------------------------------
+    // "חולצה שחורה", "Coyote" → small round swatches next to the name (as in the app).
+    const COLORS = {
+      'שחור': '#1A1A1A', black: '#1A1A1A', 'לבנ': '#FFFFFF', white: '#FFFFFF', 'אדומ': '#C62828', red: '#C62828',
+      'כחול': '#1E5AA8', blue: '#1E5AA8', 'נייבי': '#1B2A4A', navy: '#1B2A4A', 'תכלת': '#6EC1E4', 'טורקיז': '#1AA6A6', turquoise: '#1AA6A6',
+      'ירוק': '#2E7D32', green: '#2E7D32', 'זית': '#5B6236', olive: '#5B6236', 'חאקי': '#B5A36A', khaki: '#B5A36A',
+      'קויוט': '#81613C', coyote: '#81613C', 'טאנ': '#C8A878', tan: '#C8A878', 'בז': '#D9C7A3', beige: '#D9C7A3',
+      'חומ': '#6D4C2F', brown: '#6D4C2F', 'אפור': '#8A8A8A', grey: '#8A8A8A', gray: '#8A8A8A', 'צהוב': '#F2C200', yellow: '#F2C200',
+      'כתומ': '#EF7D1A', orange: '#EF7D1A', 'ורוד': '#E88BB0', pink: '#E88BB0', 'סגול': '#7B3FA0', purple: '#7B3FA0',
+      'זהב': '#C9A227', gold: '#C9A227', 'כספ': '#BFC4C8', 'כסופ': '#BFC4C8', silver: '#BFC4C8', 'בורדו': '#6E1A2B',
+      'מולטיקאמ': 'camo', 'מולטיקמ': 'camo', multicam: 'camo', camo: 'camo', 'הסוואה': 'camo',
+    };
+    const ENDINGS = ['', 'ה', 'ימ', 'ות', 'י', 's'];
+    function colorsOf(text) {
+      const out = new Map();
+      for (const word of norm(text).split(' ').map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))) {
+        const forms = word.length > 3 && 'ובה'.includes(word[0]) ? [word, word.slice(1)] : [word];
+        const hit = forms.map((w) => Object.keys(COLORS).find((c) => ENDINGS.some((e) => w === c + e))).find(Boolean);
+        if (hit && !out.has(COLORS[hit])) out.set(COLORS[hit], hit);
+      }
+      return [...out].slice(0, 3);
+    }
+    /** Categories where a color word is a flavor or a brand ("Black Cuba"), not a color. */
+    const NO_COLORS = ['קיוסק', 'טבק', 'עישון'];
+    const productDots = (p) => (p.swatches?.length
+      ? h('span', { class: 'dots' }, p.swatches.map((c) => h('i', { style: `background:${c}` })))
+      : NO_COLORS.some((c) => (p.cat ?? '').includes(c)) ? null : dots(`${p.name} ${p.nick ?? ''}`));
+    const dots = (text) => {
+      const cs = colorsOf(text);
+      return cs.length ? h('span', { class: 'dots' }, cs.map(([c, w]) => h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}`, title: w }))) : null;
+    };
+
     // --- opening a product -------------------------------------------------------------------
     /** Opens a product; a pending scanned barcode is tied to it, and a missed search teaches it. */
     async function openProduct(p, how) {
@@ -341,15 +378,17 @@
     function productRow(p, how) {
       const r = openReport(p.id);
       return h('button', { class: 'item', onclick: () => openProduct(p, how) },
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+        p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
     }
 
     function reportRow(r) {
       const p = product(r.pid);
       return h('button', { class: 'item', onclick: () => { s.open = r.pid ? { pid: r.pid } : { report: r.id }; render(); } },
+        p?.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' },
-          h('div', { class: 'name' }, p ? shown(p) : r.text),
+          h('div', { class: 'name' }, p ? shown(p) : r.text, p ? productDots(p) : dots(r.text)),
           h('div', { class: 'meta' }, [r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)].filter(Boolean).join(' · '))),
         h('span', { class: `pill ${r.level}` }, levelText(r.level)));
     }
@@ -462,6 +501,7 @@
         h('div', { class: 'sheet', role: 'dialog' },
           h('h3', {}, p ? shown(p) : existing ? existing.text : 'מוצר שלא ברשימה'),
           p ? h('div', { class: 'sub' }, [p.sub || p.cat, supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
+          p?.image ? h('img', { class: 'photo', src: p.image, alt: shown(p) }) : null,
           p?.spec ? h('div', { class: 'spec' }, p.spec) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
           existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
