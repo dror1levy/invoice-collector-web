@@ -139,6 +139,8 @@
       open: null,
       /** Browsing: {cat, sub}; cat null = all categories. */
       cat: null, sub: null,
+      /** A model chosen in that category / sub-category: {cat, sub, key}. */
+      model: null,
       /** A scanned barcode no product has yet: the next product opened gets it. */
       linking: null,
       /** A search that found nothing useful; if the product is then found by browsing, it learns these words. */
@@ -446,8 +448,48 @@
       }
       const list = inCat.filter((p) => s.sub == null || s.sub === '*' || (p.sub ?? '') === s.sub)
         .sort((a, b) => shown(a).localeCompare(shown(b), 'he'));
-      return h('div', { class: 'card' }, s.sub === '*' ? h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; render(); }), '›',
-        back(s.cat, () => { s.sub = null; render(); }), '›', h('b', {}, 'הכל')) : crumbs, list.map((p) => productRow(p, 'browse')));
+      // Models (Nexlim, Xlim Go 2…), when there are several with more than one product (colors).
+      const groups = modelsOf(list);
+      const multi = groups.filter((g) => g.items.length > 1);
+      const here = s.model && s.model.cat === s.cat && s.model.sub === s.sub ? groups.find((g) => g.key === s.model.key) : null;
+      const subLabel = s.sub === '*' ? 'הכל' : s.sub;
+      const trail = (last) => h('div', { class: 'crumbs' }, back('כל הקטגוריות', () => { s.cat = null; s.sub = null; render(); }), '›',
+        subs.length ? [back(s.cat, () => { s.sub = null; render(); }), '›'] : null, last);
+      if (here) {
+        return h('div', { class: 'card' }, trail([back(subLabel || s.cat, () => { s.model = null; render(); }), '›', h('b', {}, here.label)]),
+          here.items.map((p) => productRow(p, 'browse')));
+      }
+      const head = s.sub === '*' ? trail(h('b', {}, 'הכל')) : subs.length ? crumbs : trail(null);
+      if (multi.length >= 2) {
+        const singles = groups.filter((g) => g.items.length === 1).flatMap((g) => g.items);
+        return h('div', { class: 'card' }, head,
+          h('div', { class: 'grid' }, multi.map((g) => h('button', { class: 'tile', onclick: () => { s.model = { cat: s.cat, sub: s.sub, key: g.key }; render(); scrollTo(0, 0); } },
+            h('b', {}, g.label), h('span', {}, `${g.items.length} מוצרים`), reportedTag(reportedOf(g.items))))),
+          singles.map((p) => productRow(p, 'browse')));
+      }
+      return h('div', { class: 'card' }, head, list.map((p) => productRow(p, 'browse')));
+    }
+
+    /** A product's model: its invoice name without the variant in parentheses, "Pod Kit" and the specs. */
+    function modelOf(p) {
+      return p.name.replace(/\(.*$/, '').replace(/\b(pod kit|vape kit|full kit|kit)\b/gi, ' ')
+        .split(/\s+/).filter((w) => w && !/^\d+(\.\d+)?(w|mah|ml|pcs|ohm)$/i.test(w)).join(' ').trim();
+    }
+
+    /** [list] by model, each with a short label (the words all models start with, like the brand, left out). */
+    function modelsOf(list) {
+      const by = new Map();
+      for (const p of list) {
+        const m = modelOf(p), key = m.toLowerCase();
+        if (!by.has(key)) by.set(key, { key, label: m, items: [] });
+        by.get(key).items.push(p);
+      }
+      const groups = [...by.values()];
+      const words = groups.map((g) => g.label.split(' '));
+      let n = 0;
+      while (groups.length > 1 && words.every((w) => w.length > n + 1 && w[n].toLowerCase() === words[0][n].toLowerCase())) n++;
+      for (const g of groups) g.label = g.label.split(' ').slice(n).join(' ') || g.label;
+      return groups.sort((a, b) => a.label.localeCompare(b.label, 'en'));
     }
 
     function results() {
@@ -561,8 +603,12 @@
     }
     addEventListener('popstate', () => {
       if (leaving) { leaving = false; return; }
-      if (s.open) s.open = null;               // a product: back to the list under it
-      else { s.cat = null; s.sub = null; s.query = ''; s.linking = null; }
+      // One level back: the product, the model, the sub-category, the category, then the search.
+      if (s.open) s.open = null;
+      else if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) s.model = null;
+      else if (s.cat && s.sub != null) s.sub = null;
+      else if (s.cat) s.cat = null;
+      else { s.query = ''; s.linking = null; }
       render();
     });
 
