@@ -104,10 +104,11 @@
     .spec { background: var(--surface-2, rgba(0,0,0,.04)); border-radius: 12px; padding: 10px 12px; white-space: pre-line; font-size: 14px; }
     .facts { background: var(--surface-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
     .facts .ft { font-size: 13px; font-weight: 700; color: var(--primary); }
-    .facts .fg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .facts .fi { background: var(--surface); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
-    .facts .fi span { font-size: 11px; color: var(--ink-2); }
-    .facts .fi b { font-size: 14px; direction: ltr; unicode-bidi: plaintext; text-align: start; }
+    .facts .fg { background: var(--surface); border-radius: 12px; display: flex; flex-direction: column; }
+    .facts .fi { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; }
+    .facts .fi + .fi { border-top: 1px solid var(--outline); }
+    .facts .fi span { font-size: 13px; color: var(--ink-2); flex: none; }
+    .facts .fi b { font-size: 14px; white-space: nowrap; unicode-bidi: plaintext; }
     .thumb { width: 44px; height: 44px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
     .photo { width: 100%; max-height: 240px; object-fit: contain; background: #fff; border-radius: 14px; }
     .dots { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
@@ -466,8 +467,9 @@
         return h('div', { class: 'card' }, crumbs,
           h('div', { class: 'grid' },
             subs.map((x) => h('button', { class: 'tile', onclick: () => { s.sub = x; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`), reportedTag(reportedOf(inCat.filter((p) => p.sub === x))))),
-            noSub ? h('button', { class: 'tile', onclick: () => { s.sub = ''; s.model = null; render(); } }, h('b', {}, 'אחר'), h('span', {}, `${noSub} מוצרים`)) : null,
-            h('button', { class: 'tile all', onclick: () => { s.sub = '*'; s.model = null; render(); } }, h('b', {}, 'הכל'), h('span', {}, `${inCat.length} מוצרים`))));
+            h('button', { class: 'tile all', onclick: () => { s.sub = '*'; s.model = null; render(); } }, h('b', {}, 'הכל'), h('span', {}, `${inCat.length} מוצרים`))),
+          // Products with no sub-category show right here, beside the sub-categories.
+          noSub ? oneEach(inCat.filter((p) => !p.sub)).map((p) => productRow(p, 'browse')) : null);
       }
       const list = inCat.filter((p) => s.sub == null || s.sub === '*' || (p.sub ?? '') === s.sub)
         .sort((a, b) => shown(a).localeCompare(shown(b), 'he'));
@@ -516,7 +518,10 @@
         if (!by.has(key)) by.set(key, { key, label: f, series: [] });
         by.get(key).series.push(g);
       }
-      return [...by.values()].sort((a, b) => a.label.localeCompare(b.label, 'en'));
+      const fams = [...by.values()].sort((a, b) => a.label.localeCompare(b.label, 'en'));
+      // The family's own series ("Nexlim" under Nexlim) reads "Nexlim Pod" beside Nexlim Go and Nexlim 2 Mini.
+      for (const f of fams) if (f.series.length > 1) for (const g of f.series) if (g.label.toLowerCase() === f.key) g.label += ' Pod';
+      return fams;
     }
 
     /** One product per name shown (already one after loading; a guard for lists built here). */
