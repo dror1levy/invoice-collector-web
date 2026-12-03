@@ -126,6 +126,67 @@ export function productKey(description, sku) {
 }
 
 /**
+ * Products a supplier renumbered (as ProductCatalog.mergeRenumbered on the phone): the same name
+ * under an old catalog number and then a new one are one product when they never share an invoice
+ * and one stopped before the other started. [lines]: "group\0key" → rows. Returns
+ * "group\0newest key" → {list, former: older keys}.
+ */
+function mergeRenumbered(lines) {
+  const groups = [...lines].map(([k, rows]) => {
+    const dates = rows.map((r) => r.invoiceDate).filter(Boolean).sort();
+    const latest = [...rows].sort((a, b) => (a.invoiceDate ?? '').localeCompare(b.invoiceDate ?? '') || a.documentId - b.documentId).at(-1);
+    const [g, key] = k.split('\u0000');
+    return { g, keys: [key], rows, first: dates[0] ?? '', last: dates.at(-1) ?? '', docs: new Set(rows.map((r) => r.documentId)), name: g + '\u0000' + normalizeProduct(latest.description) };
+  });
+  const byName = new Map();
+  for (const x of groups) { if (!byName.has(x.name)) byName.set(x.name, []); byName.get(x.name).push(x); }
+  const out = new Map();
+  for (const same of byName.values()) {
+    let merged = same;
+    if (same.length > 1 && same.every((x) => x.keys[0].startsWith('sku:'))) {
+      merged = [];
+      for (const x of [...same].sort((a, b) => a.first.localeCompare(b.first))) {
+        const prev = merged.at(-1);
+        if (prev && prev.last <= x.first && ![...x.docs].some((d) => prev.docs.has(d))) {
+          merged[merged.length - 1] = { ...x, keys: [...x.keys, ...prev.keys], rows: [...prev.rows, ...x.rows], first: prev.first, docs: new Set([...prev.docs, ...x.docs]) };
+        } else merged.push(x);
+      }
+    }
+    for (const x of merged) out.set(x.g + '\u0000' + x.keys[0], { list: x.rows, former: x.keys.slice(1) });
+  }
+  return out;
+}
+
+/** Units in a pack the line names ("(10 יח)", "מארז 10 יח'", "מארז*24"); null for none. Not "3pcs". As on the phone. */
+export function packSize(description) {
+  const m = /(\d+)\s*יח(?:ידות|'|׳)?(?![א-ת])/.exec(description) ?? /מארז\s*\*?\s*(\d+)/.exec(description);
+  const n = m ? parseInt(m[1], 10) : NaN;
+  return n >= 2 && n <= 1000 ? n : null;
+}
+
+/**
+ * Prices and quantities per unit, whatever the invoice counted (owner, 2026-12-03), as on the
+ * phone: not a whole number of packs is of packs; a whole number is of units unless priced as a pack.
+ */
+export function perUnit(purchases, packs) {
+  const ofPacks = (b, n) => b.quantity == null || b.quantity < n || b.quantity % n !== 0;
+  const sure = purchases.map((b, i) => {
+    const n = packs[i];
+    if (b.unitPrice == null || b.unitPrice <= 0) return null;
+    if (n == null) return b.unitPrice;
+    return ofPacks(b, n) ? b.unitPrice / n : null;
+  }).filter((x) => x != null).sort((a, b) => a - b);
+  const unit = sure.length ? sure[Math.floor(sure.length / 2)] : null;
+  return purchases.map((b, i) => {
+    const n = packs[i];
+    if (n == null) return b;
+    const pack = ofPacks(b, n) ||
+      (unit != null && b.unitPrice != null && Math.abs(b.unitPrice / n - unit) <= unit * 0.3 && b.unitPrice > unit * 3);
+    return pack ? { ...b, quantity: b.quantity == null ? null : b.quantity * n, unitPrice: b.unitPrice == null ? null : b.unitPrice / n, pack: n } : b;
+  });
+}
+
+/**
  * Suppliers (product groups) with their products and invoices.
  * rows: product lines {groupId, groupTitle, documentId, invoiceDate, invoiceNumber, description, sku, quantity, unitPrice, lineTotal}
  * invoices: {groupId, groupTitle, documentId, date, number, amountBeforeVat, total}
@@ -144,18 +205,19 @@ export function buildCatalog(rows, invoices) {
     if (!lines.has(k)) lines.set(k, []);
     lines.get(k).push(r);
   }
-  for (const [k, list] of lines) {
+  for (const [k, { list, former }] of mergeRenumbered(lines)) {
     list.sort((a, b) => (a.invoiceDate ?? '').localeCompare(b.invoiceDate ?? '') || a.documentId - b.documentId);
     const last = list[list.length - 1];
-    const purchases = list.map((r) => ({
+    const purchases = perUnit(list.map((r) => ({
       date: r.invoiceDate, quantity: r.quantity, unitPrice: r.unitPrice, documentId: r.documentId, invoiceNumber: r.invoiceNumber, orderNumber: r.orderNumber ?? null,
       amount: r.lineTotal ?? (r.quantity != null && r.unitPrice != null ? round2(r.quantity * r.unitPrice) : null),
-    }));
+    })), list.map((r) => packSize(r.description)));
     const priced = purchases.filter((p) => p.unitPrice != null);
     const before = priced.length >= 2 ? priced[priced.length - 2].unitPrice : null;
     const lastPrice = priced.length ? priced[priced.length - 1].unitPrice : null;
     byGroup.get(last.groupId).products.push({
       key: k.split('\u0000')[1],
+      formerKeys: former,
       name: last.description.trim(),
       sku: [...list].reverse().find((r) => r.sku)?.sku ?? null,
       purchases,

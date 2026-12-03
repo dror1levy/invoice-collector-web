@@ -19,7 +19,7 @@ export const section = (id) => SECTIONS.find((s) => s.id === id);
 export function fromJson(o) {
   const days = {}, items = {}, charges = {};
   for (const d of o?.days ?? []) days[d.date] = { register: null, debts: null, note: null, at: 0, ...d };
-  for (const i of o?.items ?? []) items[i.id] = { amount: null, dueDay: null, note: null, link: null, every: 1, paidFor: null, sort: 0, at: 0, ...i };
+  for (const i of o?.items ?? []) items[i.id] = { amount: null, dueDay: null, note: null, link: null, every: 1, paidFor: null, quick: false, sort: 0, at: 0, ...i };
   for (const c of o?.charges ?? []) charges[`${c.link}|${c.date}|${c.amount}`] = c;
   const rates = {};
   for (const r of o?.rates ?? []) rates[r.group] = { vat: r.vat ?? 100, tax: r.tax ?? 100, at: r.at ?? 0 };

@@ -320,6 +320,19 @@
       return cs.length ? h('span', { class: 'dots' }, cs.map(([c, w]) => h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}`, title: w }))) : null;
     };
 
+    /** The owner's spec: its "name: value" lines as a grid like the maker's specs, the other lines as text. */
+    function specView(spec) {
+      const lines = spec.split('\n');
+      const field = (l) => { const i = l.indexOf(':'); const k = i > 0 && i <= 40 ? l.slice(0, i).trim() : ''; const v = k ? l.slice(i + 1).trim() : ''; return k && v ? { k, v } : null; };
+      const fields = lines.map(field).filter(Boolean);
+      const notes = lines.filter((l) => !field(l)).join('\n').trim();
+      return [
+        fields.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, 'מפרט'),
+          h('div', { class: 'fg' }, fields.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
+        notes ? h('div', { class: 'spec' }, notes) : null,
+      ];
+    }
+
     // --- opening a product -------------------------------------------------------------------
     /** Opens a product; a pending scanned barcode is tied to it, and a missed search teaches it. */
     async function openProduct(p, how) {
@@ -607,6 +620,8 @@
         finally { s.busy = false; }
       }
       async function cancel() {
+        // Someone else's report: asked first (owner, 2026-12-03).
+        if (!existing.mine && !s.data.me.owner && !confirm(`לבטל את הדיווח של ${existing.by}? (למשל אם התברר שהמוצר לא נגמר)`)) return;
         try { await call('cancel', { id: existing.id }); s.open = null; toast('הדיווח בוטל'); await load(); }
         catch (e) { alert(e.message); }
       }
@@ -618,7 +633,8 @@
           p?.image ? h('img', { class: 'photo', src: p.image, alt: shown(p) }) : null,
           p?.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
             h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
-          p?.spec ? h('div', { class: 'spec' }, p.spec) : null,
+          // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).
+          ...(p?.spec ? specView(p.spec) : []),
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
           existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
@@ -626,7 +642,8 @@
           h('label', { class: 'field' }, 'כמה נשארו על המדף?', leftIn),
           h('label', { class: 'field' }, 'הערה', noteIn),
           h('button', { class: 'primary', onclick: send }, existing ? 'עדכן דיווח' : 'שלח דיווח'),
-          existing && (existing.mine || s.data.me.owner) ? h('button', { class: 'ghost danger-text', onclick: cancel }, 'בטל את הדיווח') : null,
+          // Anyone can take back a report not ordered yet: it turned out not to be running out.
+          existing && (existing.mine || s.data.me.owner || !existing.orderedAt) ? h('button', { class: 'ghost danger-text', onclick: cancel }, 'לא נגמר – בטל את הדיווח') : null,
           h('button', { class: 'ghost', onclick: close }, 'סגור')),
       ];
     }
