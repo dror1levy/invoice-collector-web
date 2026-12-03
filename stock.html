@@ -677,6 +677,13 @@
     }
     addEventListener('popstate', () => {
       if (leaving) { leaving = false; return; }
+      // Typing in the search (keyboard open): back only closes the keyboard, the text stays
+      // (Android sent it to the page, which went back and cleared the search, 2026-12-03).
+      if (document.activeElement?.id === 'q') {
+        document.activeElement.blur();
+        history.pushState({ inner: true }, '');
+        return;
+      }
       // One level back: the product, the model, the sub-category, the category, then the search.
       if (s.open) s.open = null;
       else if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) s.model = s.model.key && s.model.family ? { cat: s.cat, sub: s.sub, family: s.model.family } : null;
