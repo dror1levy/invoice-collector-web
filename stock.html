@@ -424,11 +424,13 @@
     }
 
     // --- the page ----------------------------------------------------------------------------
-    function productRow(p, how) {
+    function productRow(p, how, series = '') {
       const r = openReport(p.id);
+      // Inside a series its name is left out: "שחור", "מוזהב" under סיכת כומתה חי"ר (owner, 2026-12-05).
+      const left = series && shown(p).startsWith(series) ? shown(p).slice(series.length).trim() : '';
       return h('button', { class: 'item', onclick: () => openProduct(p, how) },
         p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('div', { class: 't' }, h('div', { class: 'name' }, left || shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
     }
 
@@ -543,7 +545,7 @@
       const tile = (label, items, onclick) => h('button', { class: 'tile', onclick }, h('b', {}, label), h('span', {}, `${oneEach(items).length} מוצרים`), reportedTag(reportedOf(items)));
       if (here) {
         return h('div', { class: 'card' }, trail(toSub, '›', famStep, h('b', {}, here.label)),
-          oneEach(here.items).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
+          oneEach(here.items).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse', here.label)));
       }
       if (fam) {
         return h('div', { class: 'card' }, trail(toSub, '›', h('b', {}, fam.label)),
@@ -567,13 +569,17 @@
       const by = new Map();
       for (const g of groups) {
         // A maker's name only (Latin letters): Hebrew first words are kinds of product ("כיסוי"; owner, 2026-12-05).
-        const first = g.label.split(' ')[0], f = /[a-z]/i.test(first) ? first : g.label, key = f.toLowerCase();
+        // "סיכות כומתה / סיכת כומתה חי"ר": a family named by hand, before the slash (owner, 2026-12-05).
+        const [named, own] = g.label.includes(' / ') ? g.label.split(' / ') : [null, null];
+        if (named) g.label = own;
+        const first = g.label.split(' ')[0], f = named ?? (/[a-z]/i.test(first) ? first : g.label), key = f.toLowerCase();
+        if (named) { if (!by.has(key)) by.set(key, { key, label: f, series: [], named: true }); by.get(key).series.push(g); continue; }
         if (!by.has(key)) by.set(key, { key, label: f, series: [] });
         by.get(key).series.push(g);
       }
       const fams = [...by.values()].sort((a, b) => a.label.localeCompare(b.label, 'en'));
       // A family of several series is named by the words they share: "Lost Vape", not "Lost".
-      for (const f of fams) if (f.series.length > 1) {
+      for (const f of fams) if (f.series.length > 1 && !f.named) {
         const words = f.series.map((g) => g.label.split(' '));
         let n = 1;
         while (words.every((w) => w.length > n && w[n].toLowerCase() === words[0][n].toLowerCase())) n++;
