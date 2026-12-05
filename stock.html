@@ -440,7 +440,7 @@
       const img = p.image && p.image !== folderImg ? p.image : '';
       const r = openReport(p.id);
       // Inside a series its name is left out: "שחור", "מוזהב" under סיכת כומתה חי"ר (owner, 2026-12-05).
-      const left = series && shown(p).startsWith(series) ? shown(p).slice(series.length).trim() : '';
+      const left = series && shown(p).startsWith(series) ? shown(p).slice(series.length).replace(/^[\s\-–]+/, '').trim() : '';
       return h('button', { class: 'item', onclick: () => openProduct(p, how) },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' }, h('div', { class: 'name' }, left || shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
