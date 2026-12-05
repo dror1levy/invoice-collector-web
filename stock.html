@@ -566,7 +566,8 @@
     function familiesOf(groups) {
       const by = new Map();
       for (const g of groups) {
-        const f = g.label.split(' ')[0], key = f.toLowerCase();
+        // A maker's name only (Latin letters): Hebrew first words are kinds of product ("כיסוי"; owner, 2026-12-05).
+        const first = g.label.split(' ')[0], f = /[a-z]/i.test(first) ? first : g.label, key = f.toLowerCase();
         if (!by.has(key)) by.set(key, { key, label: f, series: [] });
         by.get(key).series.push(g);
       }
@@ -609,7 +610,7 @@
       const groups = [...by.values()];
       const words = groups.map((g) => g.label.split(' '));
       let n = 0;
-      while (groups.length > 1 && words.every((w) => w.length > n + 1 && w[n].toLowerCase() === words[0][n].toLowerCase())) n++;
+      while (groups.length > 1 && words.every((w) => w.length > n + 1 && w[n].toLowerCase() === words[0][n].toLowerCase()) && /[a-z]/i.test(words[0][n])) n++;
       for (const g of groups) g.label = g.label.split(' ').slice(n).join(' ') || g.label;
       return groups.sort((a, b) => a.label.localeCompare(b.label, 'en'));
     }
