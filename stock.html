@@ -543,7 +543,9 @@
       // Families (Xlim, Nexlim, Vprime) → series (Xlim Go, Xlim Pro…) → the products (colors).
       // Groups only for a real series (the devices, the flavors) holding several products (owner,
       // 2026-12-05): no levels made from a name's first word ("שמן", "אצבעון" with one product each).
-      const groups = modelsOf(list.filter((p) => p.series)).filter((g) => oneEach(g.items).length > 1);
+      // A family's own product ("חולצה תרמית" in series "חולצות") stays in the family, even alone (owner, 2026-12-05).
+      const famNames = new Set(list.filter((p) => p.series?.includes(' / ')).map((p) => p.series.split(' / ')[0].toLowerCase()));
+      const groups = modelsOf(list.filter((p) => p.series)).filter((g) => oneEach(g.items).length > 1 || famNames.has(g.key));
       const grouped = new Set(groups.flatMap((g) => g.items));
       const loose = oneEach(list.filter((p) => !grouped.has(p))).map((p) => productRow(p, 'browse'));
       const subLabel = s.sub === '*' ? 'הכל' : s.sub;
