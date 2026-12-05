@@ -23,13 +23,17 @@ export function fromJson(o) {
   for (const c of o?.charges ?? []) charges[`${c.link}|${c.date}|${c.amount}`] = c;
   const rates = {};
   for (const r of o?.rates ?? []) rates[r.group] = { vat: r.vat ?? 100, tax: r.tax ?? 100, at: r.at ?? 0 };
-  return { days, items, charges, rates };
+  // The phone's daily balances (its history): kept as they are (owner, 2026-12-05).
+  const balances = {};
+  for (const b of o?.balances ?? []) balances[b.date] = b;
+  return { days, items, charges, rates, balances };
 }
 export const toJson = (b) => ({
   version: 1,
   days: Object.values(b.days).sort((x, y) => x.date.localeCompare(y.date)),
   charges: Object.values(b.charges).sort((x, y) => x.date.localeCompare(y.date)),
   rates: Object.entries(b.rates ?? {}).map(([group, r]) => ({ group, vat: r.vat, tax: r.tax, at: r.at })),
+  balances: Object.values(b.balances ?? {}).sort((x, y) => x.date.localeCompare(y.date)),
   items: Object.values(b.items).sort((x, y) => x.sort - y.sort),
 });
 
@@ -40,7 +44,9 @@ export function merge(a, b) {
   for (const k of new Set([...Object.keys(a.items), ...Object.keys(b.items)])) items[k] = newest(a.items[k], b.items[k]);
   const rates = {};
   for (const k of new Set([...Object.keys(a.rates ?? {}), ...Object.keys(b.rates ?? {})])) rates[k] = newest(a.rates?.[k], b.rates?.[k]);
-  return { days, items, charges: { ...a.charges, ...b.charges }, rates };
+  const balances = {};
+  for (const k of new Set([...Object.keys(a.balances ?? {}), ...Object.keys(b.balances ?? {})])) balances[k] = newest(a.balances?.[k], b.balances?.[k]);
+  return { days, items, charges: { ...a.charges, ...b.charges }, rates, balances };
 }
 
 export const liveDays = (b) => Object.values(b.days).filter((d) => !d.deleted && (d.register != null || d.debts != null || d.note)).sort((x, y) => x.date.localeCompare(y.date));

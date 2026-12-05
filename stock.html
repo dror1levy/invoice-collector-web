@@ -95,6 +95,14 @@
     .tile .rep { display: inline-block; align-self: flex-start; margin-top: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--warning-bg); color: var(--warning); }
     .card h3.group { font-size: 13px; margin: 6px 4px 0; color: var(--primary); font-weight: 700; }
     .tile.all { background: var(--info-bg); color: var(--info); }
+    /* As the app (owner, 2026-12-05): kinds as tabs on a green strip, categories as pastel tiles. */
+    .kinds { display: flex; overflow-x: auto; gap: 2px; background: var(--primary); border-radius: 16px; padding: 4px 6px; scrollbar-width: none; }
+    .kinds::-webkit-scrollbar { display: none; }
+    .kinds button { flex: none; background: none; border: 0; color: var(--on-primary); opacity: .72; font-weight: 600; font-size: 15px; padding: 10px 12px; position: relative; }
+    .kinds button.on { opacity: 1; font-weight: 800; }
+    .kinds button.on::after { content: ""; position: absolute; inset-inline: 12px; bottom: 4px; height: 3px; border-radius: 3px; background: currentColor; }
+    .tile.pastel b { color: var(--fg); }
+    .tile.pastel span { color: var(--fg); opacity: .75; }
     .tile.all span { color: inherit; opacity: .8; }
     .crumbs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 15px; }
     .crumbs button { background: none; border: 0; color: var(--primary); font-weight: 600; padding: 4px 2px; }
@@ -461,6 +469,30 @@
     const reportedTag = (n) => (n ? h('span', { class: 'rep' }, `${n} דווחו`) : null);
 
     /** Categories → sub-categories → products. */
+    // The kinds of the app's suppliers tab, by the categories' words (owner, 2026-12-05).
+    const KINDS = [
+      ['הכל', []],
+      ['ציוד טקטי', ['ציוד', 'ביגוד', 'דרגות', 'כומתות', 'שפצור', 'נשק', 'טקטי', 'שטח']],
+      ['עישון', ['עישון', 'טבק']],
+      ['אידוי', ['פעמיות', 'נוזל', 'אידוי']],
+      ['סנוס', ['סנוס', 'ניקוטין']],
+      ['הגנה עצמית', ['הגנה עצמית']],
+      ['שתייה', ['שתייה', 'קיוסק']],
+    ];
+    const inKind = (cat) => { const words = KINDS[s.kind ?? 0][1]; return !words.length || words.some((w) => cat.includes(w)); };
+    // The app's pastels, the same color for a name as there (Java's String.hashCode).
+    const PASTELS = [['#E1EFE2', '#2E5B39'], ['#DDEBF7', '#23507A'], ['#FCE6D4', '#8A4A1B'], ['#EBE3F6', '#5A4286'],
+      ['#F8DFE5', '#8A2E47'], ['#F7EECB', '#6B5A12'], ['#DAF0EC', '#1E5E58'], ['#F1E7D8', '#6B5333']];
+    const DARK_PASTELS = [['#223B27', '#BFE3C5'], ['#1C3249', '#BBD7F2'], ['#47301C', '#F7D2B4'], ['#342A49', '#D9CBF2'],
+      ['#47232D', '#F4C4D0'], ['#423A15', '#EFE0A3'], ['#173B37', '#B3E6DE'], ['#3B3022', '#E6D5BC']];
+    function pastel(name) {
+      let x = 0;
+      for (let i = 0; i < name.length; i++) x = (Math.imul(31, x) + name.charCodeAt(i)) | 0;
+      const list = matchMedia('(prefers-color-scheme: dark)').matches ? DARK_PASTELS : PASTELS;
+      const [bg, fg] = list[((x % list.length) + list.length) % list.length];
+      return `background:${bg};--fg:${fg}`;
+    }
+
     function browse() {
       const cats = [...(s.data.categories ?? []).map((c) => c.name)];
       const counts = new Map();
@@ -468,9 +500,13 @@
       if (counts.has(OTHER)) cats.push(OTHER);
       const back = (label, fn) => h('button', { onclick: fn }, label);
       if (!s.cat) {
-        return h('div', { class: 'card' }, h('h2', {}, 'לפי קטגוריה'),
-          h('div', { class: 'grid' }, cats.filter((c) => counts.get(c)).map((c) =>
-            h('button', { class: 'tile', onclick: () => { s.cat = c; s.sub = null; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, c), h('span', {}, `${counts.get(c)} מוצרים`), reportedTag(reportedOf(visible().filter((p) => catOf(p) === c)))))));
+        const kinds = h('div', { class: 'kinds' }, KINDS.map(([label], i) =>
+          h('button', { class: (s.kind ?? 0) === i ? 'on' : null, onclick: () => { s.kind = i; render(); } }, label)));
+        const shown = cats.filter((c) => counts.get(c) && inKind(c));
+        return h('div', { class: 'card' }, kinds,
+          shown.length ? h('div', { class: 'grid' }, shown.map((c) =>
+            h('button', { class: 'tile pastel', style: pastel(c), onclick: () => { s.cat = c; s.sub = null; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, c), h('span', {}, `${counts.get(c)} מוצרים`), reportedTag(reportedOf(visible().filter((p) => catOf(p) === c))))))
+            : h('p', { class: 'muted' }, 'אין קטגוריות מהסוג הזה.'));
       }
       const def = (s.data.categories ?? []).find((c) => c.name === s.cat);
       const inCat = visible().filter((p) => catOf(p) === s.cat);
@@ -481,7 +517,7 @@
         const noSub = inCat.filter((p) => !p.sub).length;
         return h('div', { class: 'card' }, crumbs,
           h('div', { class: 'grid' },
-            subs.map((x) => h('button', { class: 'tile', onclick: () => { s.sub = x; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`), reportedTag(reportedOf(inCat.filter((p) => p.sub === x))))),
+            subs.map((x) => h('button', { class: 'tile pastel', style: pastel(x), onclick: () => { s.sub = x; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`), reportedTag(reportedOf(inCat.filter((p) => p.sub === x))))),
           ),
           // Products with no sub-category show right here, beside the sub-categories.
           noSub ? oneEach(inCat.filter((p) => !p.sub)).map((p) => productRow(p, 'browse')) : null);
