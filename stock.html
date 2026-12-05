@@ -90,6 +90,10 @@
     @keyframes pulse { to { opacity: .55; } }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .tile { background: var(--surface); border: 0; border-radius: 14px; padding: 14px 12px; text-align: start; display: flex; flex-direction: column; gap: 2px; min-height: 64px; }
+    /* A folder's picture beside its name (owner, 2026-12-05). */
+    .tile.pic { display: grid; grid-template-columns: 44px 1fr; column-gap: 10px; align-items: center; }
+    .tile.pic .thumb { grid-row: span 3; width: 44px; height: 44px; }
+    .tile.pic > :not(.thumb) { grid-column: 2; }
     .tile b { font-size: 16px; overflow-wrap: anywhere; }
     .tile span { font-size: 12px; color: var(--ink-2); }
     .tile .rep { display: inline-block; align-self: flex-start; margin-top: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--warning-bg); color: var(--warning); }
@@ -271,7 +275,8 @@
     function hay(p) {
       let v = hayCache.get(p);
       if (!v) {
-        const all = norm([p.nick, p.name, ...(p.aliases ?? []), ...(p.learned ?? []), p.sku, ...(p.codes ?? []), supplier(p.sid), p.cat, p.sub, p.spec].join(' '));
+        // Not by its category: "דרגות" found the berets too, all in "דרגות, כומתות וסיכות" (owner, 2026-12-05).
+        const all = norm([p.nick, p.name, ...(p.aliases ?? []), ...(p.learned ?? []), p.sku, ...(p.codes ?? []), supplier(p.sid), p.spec].join(' '));
         v = { all, words: [...new Set(all.split(' '))] };
         hayCache.set(p, v);
       }
@@ -319,7 +324,7 @@
       return [...out].slice(0, 3);
     }
     /** Categories where a color word is a flavor or a brand ("Black Cuba"), not a color. */
-    const NO_COLORS = ['קיוסק', 'טבק', 'עישון'];
+    const NO_COLORS = ['קיוסק', 'טבק', 'עישון', 'שתייה'];
     const productDots = (p) => (p.swatches?.length
       ? h('span', { class: 'dots' }, p.swatches.map((c) => h('i', { style: `background:${c}` })))
       : NO_COLORS.some((c) => (p.cat ?? '').includes(c)) ? null : dots(`${p.name} ${p.nick ?? ''}`));
@@ -424,12 +429,20 @@
     }
 
     // --- the page ----------------------------------------------------------------------------
-    function productRow(p, how, series = '') {
+    /** A folder's picture: the one its products share, else none (owner, 2026-12-05). */
+    function folderImage(items) {
+      const imgs = [...new Set(items.map((p) => p.image).filter(Boolean))];
+      return imgs.length === 1 ? imgs[0] : '';
+    }
+
+    function productRow(p, how, series = '', folderImg = '') {
+      // The folder's picture is on the folder, not again on each of its rows.
+      const img = p.image && p.image !== folderImg ? p.image : '';
       const r = openReport(p.id);
       // Inside a series its name is left out: "שחור", "מוזהב" under סיכת כומתה חי"ר (owner, 2026-12-05).
       const left = series && shown(p).startsWith(series) ? shown(p).slice(series.length).trim() : '';
       return h('button', { class: 'item', onclick: () => openProduct(p, how) },
-        p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+        img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' }, h('div', { class: 'name' }, left || shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
     }
@@ -542,10 +555,14 @@
         subs.length ? [back(s.cat, () => { s.sub = null; s.model = null; render(); }), '›'] : null, rest);
       const famStep = fam && fam.series.length > 1 ? [back(fam.label, () => pick({ family: fam.key })), '›'] : [];
       const toSub = back(subLabel || s.cat, () => { s.model = null; render(); });
-      const tile = (label, items, onclick) => h('button', { class: 'tile', onclick }, h('b', {}, label), h('span', {}, `${oneEach(items).length} מוצרים`), reportedTag(reportedOf(items)));
+      const tile = (label, items, onclick) => {
+        const img = folderImage(items);
+        return h('button', { class: 'tile' + (img ? ' pic' : ''), onclick }, img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
+          h('b', {}, label), h('span', {}, `${oneEach(items).length} מוצרים`), reportedTag(reportedOf(items)));
+      };
       if (here) {
         return h('div', { class: 'card' }, trail(toSub, '›', famStep, h('b', {}, here.label)),
-          oneEach(here.items).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse', here.label)));
+          oneEach(here.items).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse', here.label, folderImage(here.items))));
       }
       if (fam) {
         return h('div', { class: 'card' }, trail(toSub, '›', h('b', {}, fam.label)),
