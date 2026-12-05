@@ -565,8 +565,11 @@
           oneEach(here.items).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse', here.label, folderImage(here.items))));
       }
       if (fam) {
+        // Products whose series is the family's own name ("רצועות לנשק") sit loose under its folders (owner, 2026-12-05).
+        const own = fam.series.filter((g) => g.label === fam.label), folders = fam.series.filter((g) => g.label !== fam.label);
         return h('div', { class: 'card' }, trail(toSub, '›', h('b', {}, fam.label)),
-          h('div', { class: 'grid' }, fam.series.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))));
+          h('div', { class: 'grid' }, folders.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))),
+          oneEach(own.flatMap((g) => g.items)).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse', fam.label)));
       }
       const head = s.sub === '*' ? trail(h('b', {}, 'הכל')) : subs.length ? crumbs : trail();
       if (fams.length >= 2 && fams.some((f) => f.series.length > 1)) {
@@ -590,7 +593,7 @@
         const [named, own] = g.label.includes(' / ') ? g.label.split(' / ') : [null, null];
         if (named) g.label = own;
         const first = g.label.split(' ')[0], f = named ?? (/[a-z]/i.test(first) ? first : g.label), key = f.toLowerCase();
-        if (named) { if (!by.has(key)) by.set(key, { key, label: f, series: [], named: true }); by.get(key).series.push(g); continue; }
+        if (named) { if (!by.has(key)) by.set(key, { key, label: f, series: [] }); Object.assign(by.get(key), { label: f, named: true }).series.push(g); continue; }
         if (!by.has(key)) by.set(key, { key, label: f, series: [] });
         by.get(key).series.push(g);
       }
@@ -603,7 +606,7 @@
         f.label = words[0].slice(0, n).join(' ');
       }
       // The family's own series ("Nexlim" under Nexlim) reads "Nexlim Pod" beside Nexlim Go and Nexlim 2 Mini.
-      for (const f of fams) if (f.series.length > 1) for (const g of f.series) if (g.label.toLowerCase() === f.label.toLowerCase()) g.label += ' Pod';
+      for (const f of fams) if (f.series.length > 1 && !f.named) for (const g of f.series) if (g.label.toLowerCase() === f.label.toLowerCase()) g.label += ' Pod';
       return fams;
     }
 
