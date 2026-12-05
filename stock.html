@@ -525,7 +525,11 @@
       const list = inCat.filter((p) => s.sub == null || s.sub === '*' || (p.sub ?? '') === s.sub)
         .sort((a, b) => shown(a).localeCompare(shown(b), 'he'));
       // Families (Xlim, Nexlim, Vprime) → series (Xlim Go, Xlim Pro…) → the products (colors).
-      const groups = modelsOf(list);
+      // Groups only for a real series (the devices, the flavors) holding several products (owner,
+      // 2026-12-05): no levels made from a name's first word ("שמן", "אצבעון" with one product each).
+      const groups = modelsOf(list.filter((p) => p.series)).filter((g) => oneEach(g.items).length > 1);
+      const grouped = new Set(groups.flatMap((g) => g.items));
+      const loose = oneEach(list.filter((p) => !grouped.has(p))).map((p) => productRow(p, 'browse'));
       const subLabel = s.sub === '*' ? 'הכל' : s.sub;
       const at = s.model && s.model.cat === s.cat && s.model.sub === s.sub ? s.model : null;
       const fams = familiesOf(groups);
@@ -546,19 +550,16 @@
           h('div', { class: 'grid' }, fam.series.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))));
       }
       const head = s.sub === '*' ? trail(h('b', {}, 'הכל')) : subs.length ? crumbs : trail();
-      const multi = groups.filter((g) => g.items.length > 1);
       if (fams.length >= 2 && fams.some((f) => f.series.length > 1)) {
-        // A family of one series opens its products at once.
+        // A family of one series opens its products at once; products of no series right under.
         return h('div', { class: 'card' }, head, h('div', { class: 'grid' }, fams.map((f) =>
-          tile(f.label, f.series.flatMap((g) => g.items), () => pick(f.series.length > 1 ? { family: f.key } : { key: f.series[0].key })))));
+          tile(f.label, f.series.flatMap((g) => g.items), () => pick(f.series.length > 1 ? { family: f.key } : { key: f.series[0].key })))), loose);
       }
-      if (multi.length >= 2) {
-        const singles = groups.filter((g) => g.items.length === 1).flatMap((g) => g.items);
+      if (groups.length && (groups.length > 1 || loose.length)) {
         return h('div', { class: 'card' }, head,
-          h('div', { class: 'grid' }, multi.map((g) => tile(g.label, g.items, () => pick({ key: g.key })))),
-          singles.map((p) => productRow(p, 'browse')));
+          h('div', { class: 'grid' }, groups.map((g) => tile(g.label, g.items, () => pick({ key: g.key })))), loose);
       }
-      return h('div', { class: 'card' }, head, oneEach(list).map((p) => productRow(p, 'browse')));
+      return h('div', { class: 'card' }, head, oneEach(list).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
     }
 
     /** Series by family: the first word of their label ("Xlim Go", "Xlim Pro" → Xlim). */
