@@ -436,14 +436,12 @@
     }
 
     function productRow(p, how, series = '', folderImg = '') {
-      // The folder's picture is on the folder, not again on each of its rows.
-      const img = p.image && p.image !== folderImg ? p.image : '';
+      // Full names and pictures inside folders too: a bare "כחול" read as a bug (owner, 2026-12-05).
+      const img = p.image || '';
       const r = openReport(p.id);
-      // Inside a series its name is left out: "שחור", "מוזהב" under סיכת כומתה חי"ר (owner, 2026-12-05).
-      const left = series && shown(p).startsWith(series) ? shown(p).slice(series.length).replace(/^[\s\-–]+/, '').trim() : '';
       return h('button', { class: 'item', onclick: () => openProduct(p, how) },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
-        h('div', { class: 't' }, h('div', { class: 'name' }, left || shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
     }
 
