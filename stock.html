@@ -472,7 +472,8 @@
       return names.flatMap((g) => [names.length > 1 ? h('h3', { class: 'group' }, `${g} (${groups.get(g).length})`) : null, ...groups.get(g).map(reportRow)]).filter(Boolean);
     }
 
-    const visible = () => s.data.products;
+    // The owner too sees what the employees see: no hidden, linked or versions-only products (owner, 2026-12-05).
+    const visible = () => s.data.products.filter((p) => !p.hidden && !p.sameAs && !p.byVariants);
     const OTHER = 'לא מסווג';
     const catOf = (p) => p.cat || OTHER;
 
