@@ -563,14 +563,14 @@
       };
       if (here) {
         return h('div', { class: 'card' }, trail(toSub, '›', famStep, h('b', {}, here.label)),
-          oneEach(here.items).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse', here.label, folderImage(here.items))));
+          oneEach(here.items).sort(bySize).map((p) => productRow(p, 'browse', here.label, folderImage(here.items))));
       }
       if (fam) {
         // Products whose series is the family's own name ("רצועות לנשק") sit loose under its folders (owner, 2026-12-05).
         const own = fam.series.filter((g) => g.label === fam.label), folders = fam.series.filter((g) => g.label !== fam.label);
         return h('div', { class: 'card' }, trail(toSub, '›', h('b', {}, fam.label)),
           h('div', { class: 'grid' }, folders.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))),
-          oneEach(own.flatMap((g) => g.items)).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse', fam.label)));
+          oneEach(own.flatMap((g) => g.items)).sort(bySize).map((p) => productRow(p, 'browse', fam.label)));
       }
       const head = s.sub === '*' ? trail(h('b', {}, 'הכל')) : subs.length ? crumbs : trail();
       if (fams.length >= 2 && fams.some((f) => f.series.length > 1)) {
@@ -610,6 +610,17 @@
       for (const f of fams) if (f.series.length > 1 && !f.named) for (const g of f.series) if (g.label.toLowerCase() === f.label.toLowerCase()) g.label += ' Pod';
       return fams;
     }
+
+    /** Where a name's clothing size stands, smallest first ("- S" before "- 2XL"); 0 for no size (owner, 2026-12-05). */
+    function sizeRank(name) {
+      const m = name.trim().match(/(?:^|[\s\-–(])(\d?X*[SML]|\d?XL)\)?\s*$/i);
+      if (!m) return 0;
+      const size = m[1].toUpperCase(), letter = size.at(-1);
+      const x = [...size].filter((c) => c === 'X').length + (/^\d/.test(size) ? Number(size[0]) - 1 : 0);
+      return letter === 'S' ? 10 - x : letter === 'M' ? 20 : 30 + x;
+    }
+    /** By size, then by name: a folder of sizes reads from the small to the big (owner, 2026-12-05). */
+    function bySize(a, b) { return sizeRank(shown(a)) - sizeRank(shown(b)) || shown(a).localeCompare(shown(b), 'he'); }
 
     /** One product per name shown (already one after loading; a guard for lists built here). */
     function oneEach(list) {
