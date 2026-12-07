@@ -80,6 +80,15 @@
     .primary:disabled { opacity: .5; }
     .ghost { background: none; border: 1px solid var(--outline); border-radius: 14px; padding: 12px; font-weight: 600; }
     .danger-text { color: var(--danger); }
+    .codes { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+    .codes .ct { font-size: 13px; color: var(--ink-2); }
+    .codes .code { display: flex; align-items: center; gap: 8px; }
+    .codes .code b { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+    .codes .code button { margin-inline-start: auto; padding: 6px 12px; font-size: 13px; }
+    .codes .confirm { border: 1px solid var(--danger); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .codes .confirm .row { display: flex; gap: 8px; }
+    .codes .confirm .row button { flex: 1; padding: 10px; font-weight: 700; border-radius: 12px; }
+    .codes .confirm .danger { background: var(--danger); color: var(--danger-bg); border: none; }
     .searchrow { display: flex; gap: 8px; }
     .searchrow input { flex: 1; }
     .scan { flex: none; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 16px; padding: 0 16px; background: var(--primary); color: var(--on-primary); font-weight: 700; }
@@ -125,6 +134,9 @@
     .photo { width: 100%; max-height: 240px; object-fit: contain; background: #fff; border-radius: 14px; }
     .dots { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
     .dots i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--outline); display: inline-block; }
+    .has-code { display: inline-flex; align-items: center; justify-content: center; margin-inline-start: 6px; vertical-align: middle;
+      padding: 2px 6px; border-radius: 6px; background: var(--primary); color: var(--on-primary); }
+    .has-code svg { width: 15px; height: 15px; fill: currentColor; }
     .dots i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
     .banner .acts { display: flex; flex-direction: column; gap: 6px; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
@@ -325,6 +337,9 @@
     }
     /** Categories where a color word is a flavor or a brand ("Black Cuba"), not a color. */
     const NO_COLORS = ['קיוסק', 'טבק', 'עישון', 'שתייה'];
+    /** A barcode mark in the list: a scan finds this product; no mark, scan it once to teach it (owner, 2026-12-07). */
+    const hasCode = (p) => (p.codes ?? []).length > 0 || digits(p.sku).length >= 6;
+    const codeMark = (p) => hasCode(p) ? h('span', { class: 'has-code', title: 'יש ברקוד', 'aria-label': 'יש ברקוד', html: '<svg viewBox="0 0 24 24"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/></svg>' }) : null;
     const productDots = (p) => (p.swatches?.length
       ? h('span', { class: 'dots' }, p.swatches.map((c) => h('i', { style: `background:${c}` })))
       : NO_COLORS.some((c) => (p.cat ?? '').includes(c)) ? null : dots(`${p.name} ${p.nick ?? ''}`));
@@ -441,7 +456,7 @@
       const r = openReport(p.id);
       return h('button', { class: 'item', onclick: () => openProduct(p, how) },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
     }
 
@@ -678,7 +693,7 @@
       const btn = (l) => h('button', { class: `level ${l}${level === l ? ' on' : ''}`, onclick: (e) => {
         level = l; for (const b of e.target.parentNode.children) b.classList.toggle('on', b === e.target);
       } }, levelText(l));
-      const close = () => { s.open = null; render(); };
+      const close = () => { s.open = null; s.unlinking = null; render(); };
       async function send() {
         if (s.busy) return;
         const text = nameIn ? nameIn.value.trim() : existing?.text ?? '';
@@ -694,6 +709,14 @@
           await load();
         } catch (e) { alert(e.message); }
         finally { s.busy = false; }
+      }
+      // A barcode tied to the wrong product comes off only after a second, separate "yes" (owner, 2026-12-07).
+      async function unlink(code) {
+        try {
+          await call('unlink', { pid: p.id, code });
+          p.codes = (p.codes ?? []).filter((x) => x !== code); hayCache.delete(p);
+          s.unlinking = null; toast('הברקוד הוסר'); render();
+        } catch (e) { alert(e.message); }
       }
       async function cancel() {
         // Someone else's report: asked first (owner, 2026-12-03).
@@ -711,6 +734,17 @@
             h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
           // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).
           ...(p?.spec ? specView(p.spec) : []),
+          // The invoice's catalog number is the barcode: shown too, so the list's mark is explained; it is the supplier's and stays (owner, 2026-12-07).
+          p && hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
+            digits(p.sku).length >= 6 && !(p.codes ?? []).some((x) => noZeros(x) === noZeros(digits(p.sku)))
+              ? h('div', { class: 'code' }, h('b', {}, digits(p.sku)), h('span', { class: 'ct' }, 'מהחשבונית של הספק')) : null,
+            (p.codes ?? []).map((x) => s.unlinking === x
+              ? h('div', { class: 'confirm' },
+                  h('div', {}, `להסיר את הברקוד ${x}? אחרי ההסרה סריקה שלו לא תמצא את "${shown(p)}" עד שיחברו אותו שוב.`),
+                  h('div', { class: 'row' },
+                    h('button', { class: 'danger', onclick: () => unlink(x) }, 'כן, הסר'),
+                    h('button', { class: 'ghost', onclick: () => { s.unlinking = null; render(); } }, 'ביטול')))
+              : h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'נסרק בחנות'), h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר')))) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
           existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
