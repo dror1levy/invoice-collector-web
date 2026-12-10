@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, parsePeriod, vatRateFor } from './logic.js?v=57';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, parsePeriod, productKey, vatRateFor } from './logic.js?v=58';
 
 const SEPARATOR = '\n';
 
@@ -147,8 +147,44 @@ export class Data {
       }
     }
     const catalog = buildCatalog(lines, invoices);
-    for (const s of catalog) s.notes = this.noteStats(s.groupId);
+    const notesOf = this.notesByDocument();
+    for (const s of catalog) {
+      s.notes = this.noteStats(s.groupId);
+      for (const inv of s.invoices) inv.notes = notesOf.get(inv.documentId) ?? [];
+    }
     return (this._catalog = catalog);
+  }
+
+  /** Each invoice's delivery notes (by its document), to show beside it as on the phone; the files stay on the phone. */
+  notesByDocument() {
+    const out = new Map();
+    if (!this.hasNotes) return out;
+    for (const r of rows(this.db, `SELECT i.document_id, n.note_number, n.note_date, n.total FROM delivery_notes n
+         JOIN invoices i ON i.id = n.invoice_id WHERE n.invoice_id IS NOT NULL ORDER BY n.note_date, n.id`)) {
+      if (!out.has(r.document_id)) out.set(r.document_id, []);
+      out.get(r.document_id).push({ number: r.note_number, date: r.note_date, total: r.total });
+    }
+    return out;
+  }
+
+  /** The names merged into a supplier's product, newest first (as the phone's InvoiceService.mergesInto). */
+  mergesInto(groupId, targetKey) {
+    if (!rows(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name='product_merges'").length) return [];
+    const cols = columns(this.db, 'product_merges');
+    const raw = rows(this.db, `SELECT alias_key, ${cols.has('alias_name') ? 'alias_name' : 'NULL AS alias_name'}, ${cols.has('merged_at') ? 'merged_at' : 'NULL AS merged_at'}
+      FROM product_merges WHERE group_id = ? AND target_key = ? AND alias_key != target_key`, [groupId, targetKey]);
+    if (!raw.length) return [];
+    // Names not kept (older merges): as on the latest invoice line with that key.
+    const missing = new Set(raw.filter((r) => r.alias_name == null).map((r) => r.alias_key));
+    const fromLines = new Map();
+    if (missing.size) {
+      for (const l of rows(this.db, "SELECT description, sku FROM invoice_lines WHERE kind = 'product' ORDER BY id DESC")) {
+        const k = productKey(l.description, l.sku);
+        if (missing.has(k) && !fromLines.has(k)) fromLines.set(k, String(l.description).trim());
+      }
+    }
+    return raw.map((r) => ({ aliasKey: r.alias_key, name: r.alias_name ?? fromLines.get(r.alias_key) ?? r.alias_key.slice(r.alias_key.indexOf(':') + 1), mergedAt: r.merged_at }))
+      .sort((a, b) => (b.mergedAt ?? 0) - (a.mergedAt ?? 0));
   }
 
   noteStats(groupId) {

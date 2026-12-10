@@ -1,15 +1,15 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=57';
-import { Data } from './data.js?v=57';
-import { timeChart } from './charts.js?v=57';
-import * as M from './money.js?v=57';
-import { account, matchAll, merge, parseStatement } from './card.js?v=57';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=57';
+import { CONFIG } from './config.js?v=58';
+import { Data } from './data.js?v=58';
+import { timeChart } from './charts.js?v=58';
+import * as M from './money.js?v=58';
+import { account, matchAll, merge, parseStatement } from './card.js?v=58';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=58';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=57';
+} from './logic.js?v=58';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -749,18 +749,173 @@ async function loadPreview(d, box) {
   }
 }
 
-// --- suppliers & products -------------------------------------------------------------------
-const matches = (p, q) => p.name.toLowerCase().includes(q.toLowerCase()) || (p.sku ?? '').includes(q);
+// --- the shared stock list (the orders' list) ------------------------------------------------
+// The list the phone shares with the employees' page (web/stock.html), from the "stock" cloud
+// function: the products' short names, kinds (category / sub-category), pictures, specs, versions,
+// suppliers and the barcodes learned by scanning in the store. Read only here: it is loaded with the
+// personal key stock.html keeps in this browser ('stock-key'); with none, the pages show what the
+// backup alone has. Kept in this browser so the next visit has it at once.
+const STOCK_API = 'https://me-west1-invoice-collector-515710.cloudfunctions.net/stock';
+const STOCK_CACHE = 'stock-cache';
+const stock = { list: null, tried: false, error: null };
 
-// The barcode mark, as on the phone (owner, 2026-12-10): a catalog number that reads as a barcode.
-// This page has no store scans, so only "מחשבונית" (the invoice's number) is shown here.
-const barcodeMark = (sku) => (/^\d{6,}$/.test(String(sku ?? '').trim()) ? h('div', { class: 'barcode-mark' }, 'ברקוד · מחשבונית') : null);
+/** The list with what the pages look up in it (as the phone's Stock.State). */
+function indexStock(raw) {
+  const all = raw.products ?? [];
+  const byId = new Map(all.map((p) => [p.id, p]));
+  const sids = new Map();
+  for (const p of all) if (!String(p.id).startsWith('m:')) { if (!sids.has(p.sid)) sids.set(p.sid, []); sids.get(p.sid).push(p); }
+  return {
+    raw, byId,
+    owner: !!raw.me?.owner,
+    suppliers: raw.suppliers ?? [],
+    /** A linked product (the same item from another supplier) stands for the one it is linked into. */
+    product: (id) => { const p = byId.get(id); return p?.sameAs ? byId.get(p.sameAs) ?? p : p; },
+    /** Suppliers whose invoices name no real items: all their products are hidden (only the owner's key sees hidden ones). */
+    generic: raw.me?.owner ? new Set([...sids].filter(([, own]) => own.every((p) => p.hidden)).map(([sid]) => sid)) : new Set(),
+  };
+}
+
+function loadStock() {
+  if (stock.tried) return;
+  stock.tried = true;
+  try { const c = JSON.parse(localGet(STOCK_CACHE) ?? 'null'); if (c?.products) stock.list = indexStock(c); } catch { /* none kept */ }
+  const fresh = (raw) => {
+    const text = JSON.stringify({ ...raw, reports: [] });
+    if (stock.list && JSON.stringify({ ...stock.list.raw, reports: [] }) === text) return;
+    stock.list = indexStock(raw);
+    localSet(STOCK_CACHE, text);
+    if (/^#\/(products|supplier|product)/.test(location.hash)) render();
+  };
+  const key = localGet('stock-key');
+  if (!key) return;
+  fetch(STOCK_API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op: 'init' }) })
+    .then(async (r) => { if (!r.ok) throw new Error(r.status === 401 ? 'הקישור לדף המלאי לא תקף' : `שגיאה ${r.status}`); return r.json(); })
+    .then(fresh)
+    .catch((e) => { stock.error = e.message; });
+}
+
+/** A product's id in the list: the supplier group and the catalog's key (Stock.productId). */
+const stockId = (groupId, key) => `${groupId}:${String(key).slice(0, 100)}`;
+const stockOf = (groupId, p) => stock.list?.product(stockId(groupId, p.key)) ?? null;
+
+// The name the orders show (Stock.Product.shown): the owner's short name, a series' name, or the
+// invoice's name without "Kit" and the specs.
+function stockShown(p) {
+  if (p.nick) return p.nick;
+  const v = p.series ? p.name.match(/\((.*)\)\s*$/)?.[1]?.trim() : null;
+  if (v) return `${p.series}${/^oxva/i.test(p.series) && !/pods?$/i.test(p.series) ? ' Pod' : ''} (${v})`;
+  const [, base = p.name, variant = ''] = p.name.match(/^(.*?)\s*(\(.*\))?\s*$/) ?? [];
+  const b = base.replace(/\b(full kit|vape kit|kit)\b/gi, ' ').split(/\s+/).filter((w) => w && !/^\d+(\.\d+)?(w|mah|ml|pcs)$/i.test(w)).join(' ');
+  return (b + (variant ? ' ' + variant.replace(/\(\s+/, '(').replace(/\s+\)/, ')') : '')).trim() || p.name;
+}
+const stockRoot = (p) => p.name.replace(/\s*\(.*\)\s*$/, '').trim();
+
+/** The product's name as the phone's supplier and product screens show it: the list's, else the invoice's. */
+function nameOf(groupId, p) { const sp = stockOf(groupId, p); return sp ? stockShown(sp) : p.name; }
+/** Its kind: the list's sub-category, else category ('' for none). */
+function kindOf(groupId, p) { const sp = stockOf(groupId, p); return sp ? sp.sub || sp.cat || '' : ''; }
+/** The barcodes learned by scanning in the store (a linked product's with its main one's). */
+function scannedOf(groupId, p) {
+  const id = stockId(groupId, p.key);
+  return [...new Set([...(stock.list?.byId.get(id)?.codes ?? []), ...(stock.list?.product(id)?.codes ?? [])])];
+}
+/** Deleted (hidden) in the list: left out of the supplier's products, as on the phone. */
+const hiddenIn = (groupId, p) => !!stock.list?.byId.get(stockId(groupId, p.key))?.hidden;
+/** A supplier whose invoices name only a generic word: no products to show. */
+const genericSupplier = (s) => !!stock.list?.generic.has(String(s.groupId));
+/** The catalog as the phone's tab shows it: generic suppliers without products. */
+const shownCatalog = () => state.data.catalog().map((s) => (genericSupplier(s) ? { ...s, products: [] } : s));
+
+// --- suppliers & products -------------------------------------------------------------------
+const matches = (p, q, name = '') => p.name.toLowerCase().includes(q.toLowerCase()) || name.toLowerCase().includes(q.toLowerCase()) || (p.sku ?? '').includes(q);
+
+// Where a product's barcode came from (Stock.barcodeFrom, owner 2026-12-10): the invoice's catalog
+// number (6+ digits, only a guess), a scan in the store (wins), or both when a scan is that number.
+const barcodeKey = (c) => String(c ?? '').replace(/\D/g, '').replace(/^0+/, '');
+function barcodeFrom(sku, scanned) {
+  const scans = scanned.map(barcodeKey).filter(Boolean);
+  const fromSku = String(sku ?? '').replace(/\D/g, '').length >= 6;
+  if (scans.length && fromSku && scans.includes(barcodeKey(sku))) return 'ברקוד · מחשבונית ומסריקה בחנות';
+  if (scans.length) return 'ברקוד · מסריקה בחנות';
+  return fromSku ? 'ברקוד · מחשבונית' : null;
+}
+const BARCODE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/></svg>';
+function barcodeMark(groupId, p) {
+  const text = barcodeFrom(p.sku, scannedOf(groupId, p));
+  if (!text) return null;
+  const mark = h('div', { class: 'barcode-mark' }, h('span', { class: 'barcode-icon' }), text);
+  mark.firstChild.innerHTML = BARCODE_SVG;
+  return mark;
+}
 
 function productRow(s, p) {
   return h('a', { class: 'row', href: `#/product/${s.groupId}/${encodeURIComponent(p.key)}` },
-    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, p.name),
-      h('div', { class: 'muted' }, `${p.purchaseCount} קניות · סה״כ ${qty(p.totalQuantity)} יח׳`), barcodeMark(p.sku)),
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, nameOf(s.groupId, p)),
+      h('div', { class: 'muted' }, `${p.purchaseCount} קניות · סה״כ ${qty(p.totalQuantity)} יח׳`), barcodeMark(s.groupId, p)),
     h('div', { class: 'row-end' }, h('div', { class: 'amount' }, money(shown(p.lastPrice, p.lastDate))), changePill(p.lastChangePercent)));
+}
+
+// The kinds of the suppliers tab's tabs (SupplierKind), by the words of the list's categories.
+const SUPPLIER_KINDS = [
+  ['הכל', []],
+  ['ציוד טקטי', ['ציוד', 'ביגוד', 'דרגות', 'כומתות', 'שפצור', 'נשק', 'טקטי', 'שטח']],
+  ['עישון', ['עישון', 'טבק']],
+  ['אידוי', ['פעמיות', 'נוזל', 'אידוי']],
+  ['סנוס', ['סנוס', 'ניקוטין']],
+  ['הגנה עצמית', ['הגנה עצמית']],
+  ['שתייה', ['שתייה']],
+];
+// The owner's list (SupplierKindPrefs.FIRST, 2026-12-05) by group id, as a phone with none set yet
+// starts with; a long press on the phone changes a supplier's kinds there only.
+const KINDS_SET = { 24: [1], 32: [3], 28: [3], 20: [3], 23: [3], 29: [4, 2], 12: [1], 15: [5], 33: [2, 4], 25: [3, 2], 27: [2, 3, 4, 5], 22: [6], 31: [1], 35: [2], 34: [3], 30: [1] };
+const productsKind = { tab: 0 };
+
+/** Each supplier's kinds: the owner's list, else from its products' categories in the shared list. */
+function supplierKinds() {
+  const out = new Map();
+  for (const p of stock.list?.raw.products ?? []) {
+    if (p.hidden || !p.cat) continue;
+    const ks = SUPPLIER_KINDS.map(([, words], i) => (i && words.some((w) => p.cat.includes(w)) ? i : 0)).filter(Boolean);
+    if (!out.has(+p.sid)) out.set(+p.sid, new Set());
+    ks.forEach((k) => out.get(+p.sid).add(k));
+  }
+  for (const [id, ks] of Object.entries(KINDS_SET)) out.set(+id, new Set(ks));
+  return out;
+}
+
+// The app's pastels (Theme.kt pastelFor): the same color for a name every time (Java's String.hashCode).
+const PASTELS = [['#E1EFE2', '#2E5B39'], ['#DDEBF7', '#23507A'], ['#FCE6D4', '#8A4A1B'], ['#EBE3F6', '#5A4286'],
+  ['#F8DFE5', '#8A2E47'], ['#F7EECB', '#6B5A12'], ['#DAF0EC', '#1E5E58'], ['#F1E7D8', '#6B5333']];
+const DARK_PASTELS = [['#223B27', '#BFE3C5'], ['#1C3249', '#BBD7F2'], ['#47301C', '#F7D2B4'], ['#342A49', '#D9CBF2'],
+  ['#47232D', '#F4C4D0'], ['#423A15', '#EFE0A3'], ['#173B37', '#B3E6DE'], ['#3B3022', '#E6D5BC']];
+function pastelVars(name) {
+  let x = 0;
+  for (let i = 0; i < name.length; i++) x = (Math.imul(31, x) + name.charCodeAt(i)) | 0;
+  const i = ((x % 8) + 8) % 8;
+  return `--pb:${PASTELS[i][0]};--pf:${PASTELS[i][1]};--pbd:${DARK_PASTELS[i][0]};--pfd:${DARK_PASTELS[i][1]}`;
+}
+
+// The bands opened on each supplier's products (closed by default; kept while the page is open).
+const openedKinds = new Map();
+
+/** The supplier's products by kind, each under a colored band, the kind with most units first, unsorted ones last. */
+function kindBands(s, items, searching, redraw) {
+  const groups = new Map();
+  for (const p of items) { const k = kindOf(s.groupId, p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  const units = (list) => list.reduce((t, p) => t + p.totalQuantity, 0);
+  const ordered = [...groups].sort((a, b) => (!a[0] - !b[0]) || units(b[1]) - units(a[1]));
+  if (!openedKinds.has(s.groupId)) openedKinds.set(s.groupId, new Set());
+  const opened = openedKinds.get(s.groupId);
+  return ordered.map(([kind, list]) => {
+    const open = searching || opened.has(kind);
+    return h('section', { class: 'kind-card' },
+      h('button', { class: 'kind-band', type: 'button', style: pastelVars(kind), 'aria-expanded': open ? 'true' : 'false',
+        onclick: () => { if (opened.has(kind)) opened.delete(kind); else opened.add(kind); redraw(); } },
+      h('span', { class: 'kind-mark' }), h('span', { class: 'kind-name' }, kind || 'שונות'), h('span', { class: 'kind-count' }, String(list.length)),
+      h('span', { class: 'kind-chev' }, open ? '▴' : '▾')),
+      open ? h('div', { class: 'kind-rows' }, list.map((p) => productRow(s, p))) : null);
+  });
 }
 
 // The starred suppliers, kept in this browser as on the phone (the stars first on the list).
@@ -861,22 +1016,29 @@ function withVoice(input, hits) {
 }
 
 function productsView(query = '') {
-  const suppliers = state.data.catalog();
+  loadStock();
+  const suppliers = shownCatalog();
+  const hitsOf = (t) => suppliers.flatMap((s) => s.products.filter((p) => matches(p, t, nameOf(s.groupId, p))).map((p) => [s, p]));
   const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ברקוד', value: query, oninput: (e) => { history.replaceState(null, '', `#/products?q=${encodeURIComponent(e.target.value)}`); renderResults(e.target.value); } });
   const results = h('div', { class: 'stack' });
   const renderResults = (q) => {
     q = q.trim();
     if (q) {
-      const hits = suppliers.flatMap((s) => s.products.filter((p) => matches(p, q)).map((p) => [s, p])).sort((a, b) => b[1].purchaseCount - a[1].purchaseCount);
+      const hits = hitsOf(q).sort((a, b) => b[1].purchaseCount - a[1].purchaseCount);
       results.replaceChildren(card(`תוצאות (${hits.length})`, hits.map(([s, p]) => [h('div', { class: 'supplier-tag' }, s.title), productRow(s, p)])));
     } else {
       results.replaceChildren(supplierTiles(suppliers));
     }
   };
   renderResults(query);
+  // The suppliers by what they sell, as tabs at the top (owner, 2026-12-05): all, tactical, smoking, ...
+  const kinds = h('nav', { class: 'text-tabs', role: 'tablist' }, SUPPLIER_KINDS.map(([label], i) => h('button', {
+    class: 'text-tab' + (i === productsKind.tab ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': i === productsKind.tab ? 'true' : 'false',
+    onclick: () => { productsKind.tab = i; render(); },
+  }, label)));
   // As on the phone: the search at the top, then the four numbers, then the suppliers (two to a row).
-  return page('products', 'ספקים ומוצרים', null, null,
-    withVoice(search, (t) => suppliers.reduce((n, s) => n + s.products.filter((p) => matches(p, t)).length, 0)),
+  return page('products', 'ספקים ומוצרים', null, kinds,
+    withVoice(search, (t) => hitsOf(t).length),
     h('section', { class: 'card hero' }, kpis([
       ['ספקים', String(suppliers.length)], ['מוצרים', String(suppliers.reduce((s, x) => s + x.products.length, 0))],
       ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
@@ -891,7 +1053,10 @@ function productsView(query = '') {
 function supplierTiles(suppliers) {
   const favorites = favoriteSuppliers();
   const starred = (s) => favorites.has(String(s.groupId));
-  const ordered = [...suppliers].sort((a, b) => (starred(b) - starred(a)) || (b.totalBeforeVat - a.totalBeforeVat));
+  const kindsOf = supplierKinds();
+  const ordered = suppliers.filter((s) => !productsKind.tab || kindsOf.get(s.groupId)?.has(productsKind.tab))
+    .sort((a, b) => (starred(b) - starred(a)) || (b.totalBeforeVat - a.totalBeforeVat));
+  if (!ordered.length) return h('p', { class: 'muted' }, 'אין ספקים מהסוג הזה.');
   return h('div', { class: 'tiles' }, ordered.map((s) => {
     const on = starred(s);
     return h('div', { class: 'supplier-tile', role: 'link', tabindex: 0, onclick: () => { location.hash = `#/supplier/${s.groupId}`; } },
@@ -923,26 +1088,46 @@ function tabRow(labels, selected, onSelect) {
   }, label)));
 }
 
+/** The supplier's name as a menu of the other suppliers (SupplierMenuItems): starred first, then by how much was bought. */
+function supplierMenu(s) {
+  const favorites = favoriteSuppliers();
+  const others = shownCatalog().filter((x) => x.groupId !== s.groupId)
+    .sort((a, b) => (favorites.has(String(b.groupId)) - favorites.has(String(a.groupId))) || (b.totalBeforeVat - a.totalBeforeVat));
+  const dlg = h('dialog', { class: 'alerts period-menu' },
+    others.map((x) => h('a', { class: 'menu-item', href: `#/supplier/${x.groupId}`, onclick: () => dlg.close() },
+      (favorites.has(String(x.groupId)) ? '★ ' : '') + x.title)),
+    h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  return h('div', { class: 'title sticky-title' },
+    h('button', { class: 'title-menu', type: 'button', onclick: () => dlg.showModal() }, h('h1', {}, s.title), h('span', { class: 'chev' }, '▾')), dlg);
+}
+
 function supplierView(groupId) {
-  const s = state.data.catalog().find((x) => x.groupId === groupId);
-  if (!s) return page('products', 'הספק לא נמצא', null, null, vatSwitch());
+  loadStock();
+  const whole = shownCatalog().find((x) => x.groupId === groupId);
+  if (!whole) return page('products', 'הספק לא נמצא', null, null, vatSwitch());
+  // Products deleted in the shared list are left out of the products tab, as on the phone.
+  const s = { ...whole, products: whole.products.filter((p) => !hiddenIn(groupId, p)) };
   const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ברקוד' });
   const list = h('div', { class: 'stack' });
-  // The products, whatever the time picked; most units bought first (as on the phone).
+  const found = (q) => s.products.filter((p) => matches(p, q, nameOf(groupId, p)));
+  // The products, whatever the time picked; most units bought first (as on the phone), by kind
+  // when the shared list is here.
   const renderList = (q) => {
-    const items = (q.trim() ? s.products.filter((p) => matches(p, q.trim())) : s.products).slice().sort((a, b) => b.totalQuantity - a.totalQuantity);
-    list.replaceChildren(s.products.length
-      ? card(`המוצרים של הספק (${items.length})`, items.map((p) => productRow(s, p)))
-      : card(null, h('p', { class: 'muted' }, 'אין פירוט מוצרים: החשבוניות של הספק לא מפרטות פריטים.')));
+    q = q.trim();
+    const items = (q ? found(q) : s.products).slice().sort((a, b) => b.totalQuantity - a.totalQuantity);
+    if (!s.products.length) list.replaceChildren(card(null, h('p', { class: 'muted' }, 'אין פירוט מוצרים: החשבוניות של הספק לא מפרטות פריטים.')));
+    else if (stock.list) list.replaceChildren(h('div', { class: 'list-title' }, `המוצרים של הספק (${items.length})`), ...kindBands(s, items, !!q, () => renderList(search.value)));
+    else list.replaceChildren(card(`המוצרים של הספק (${items.length})`, items.map((p) => productRow(s, p))));
   };
   search.addEventListener('input', (e) => renderList(e.target.value));
   renderList('');
-  const tabs = tabRow(['מוצרים', 'רכישות'], supplierTab.tab, (i) => { supplierTab.tab = i; render(); });
-  // As on the phone: the supplier's name, then the tabs, then the products' search, all staying at
-  // the top while the list scrolls.
-  const sticky = h('div', { class: 'stack' }, h('div', { class: 'title sticky-title' }, h('h1', {}, s.title)), tabs,
-    supplierTab.tab === 0 && s.products.length ? withVoice(search, (t) => s.products.filter((p) => matches(p, t)).length) : null);
-  return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [list] : purchasesTab(s)), vatSwitch());
+  const tabs = tabRow([[micon('list'), 'מוצרים'], [micon('chart'), 'רכישות']], supplierTab.tab, (i) => { supplierTab.tab = i; render(); });
+  // As on the phone: the supplier's name (a menu of the others), then the tabs, then the products'
+  // search, all staying at the top while the list scrolls.
+  const sticky = h('div', { class: 'stack' }, supplierMenu(s), tabs,
+    supplierTab.tab === 0 && s.products.length ? withVoice(search, (t) => found(t).length) : null);
+  return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [list] : purchasesTab(whole)), vatSwitch());
 }
 
 /** The purchases tab: the time choice, the three numbers, the spending, the price changes and the invoices of the time. */
@@ -1007,7 +1192,7 @@ function priceChangesCard(s, changes) {
   let all = false;
   const draw = () => {
     const rows = (all ? changes : changes.slice(0, 5)).map((c) => h('a', { class: 'row', href: `#/product/${s.groupId}/${encodeURIComponent(c.product.key)}` },
-      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, c.product.name),
+      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, nameOf(s.groupId, c.product)),
         h('div', { class: 'muted' }, [c.date ? displayDate(c.date) : null, `${money(shown(c.before, c.date))} → ${money(shown(c.after, c.date))}`].filter(Boolean).join(' · '))),
       h('div', { class: 'row-end' }, changePill(c.percent))));
     if (changes.length > 5) rows.push(h('button', { class: 'button tonal', type: 'button', onclick: () => { all = !all; draw(); } }, all ? 'הצג פחות' : `הצג את כל ${changes.length}`));
@@ -1020,17 +1205,125 @@ function priceChangesCard(s, changes) {
 /** The time's invoices, newest first; an invoice opens its page. */
 function invoicesCard(invoices) {
   if (!invoices.length) return null;
-  return card(`החשבוניות בזמן (${invoices.length})`, [...invoices].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((inv) =>
+  return card(`החשבוניות בזמן (${invoices.length})`, [...invoices].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((inv) => [
     h('a', { class: 'row', href: `#/doc/${inv.documentId}` },
       h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, 'חשבונית ', ltr(inv.number ? '#' + inv.number : '—')),
         h('div', { class: 'muted' }, displayDate(inv.date) ?? '')),
-      h('div', { class: 'amount' }, money(state.vat ? inv.total : inv.amountBeforeVat)))));
+      h('div', { class: 'amount' }, money(state.vat ? inv.total : inv.amountBeforeVat))),
+    noteRows(inv.notes)]));
 }
 
+/**
+ * An invoice's delivery notes under it, as on the phone (its number, date and total, which notes
+ * print with VAT). Their files are on the phone, so here they don't open.
+ */
+function noteRows(notes) {
+  return (notes ?? []).map((n) => h('div', { class: 'note-row' },
+    h('span', { class: 'note-arrow' }, '↳'),
+    h('div', { class: 'row-main' }, h('div', {}, 'תעודת משלוח ', ltr(n.number ?? '—')), h('div', { class: 'muted' }, displayDate(n.date) ?? '—')),
+    h('div', { class: 'muted' }, money(n.total))));
+}
+
+// The product screen's tab: 0 its spec, 1 its purchases. As on the phone the spec is first and the
+// default; with no shared list in this browser (nothing to show there) the purchases open first.
+const productTab = { tab: null };
+
 function productView(groupId, key) {
+  loadStock();
   const s = state.data.catalog().find((x) => x.groupId === groupId);
   const whole = s?.products.find((x) => x.key === key || x.formerKeys?.includes(key));
   if (!whole) return page('products', 'המוצר לא נמצא', null, null, vatSwitch());
+  const tab = productTab.tab ?? (stock.list ? 0 : 1);
+  // Its name as the orders show it, its supplier under it, then the two tabs, staying at the top.
+  const sticky = h('div', { class: 'stack' }, h('div', { class: 'title sticky-title' }, h('h1', {}, nameOf(groupId, whole)), h('p', {}, s.title)),
+    tabRow([[micon('list'), 'מפרט'], [micon('chart'), 'רכישות']], tab, (i) => { productTab.tab = i; render(); }));
+  // The VAT switch is for the numbers: on the purchases tab only.
+  if (tab === 0) return page('products', null, null, sticky, ...specTab(s, whole));
+  return page('products', null, null, sticky, ...productData(s, whole), vatSwitch());
+}
+
+/** The spec tab (ProductSpecCard, versions, suppliers, merged names), from the shared list; read only here. */
+function specTab(s, whole) {
+  const sp = stockOf(s.groupId, whole);
+  const merges = state.data.mergesInto(s.groupId, whole.key);
+  const mergesCard = merges.length ? card(`מוצרים שאוחדו לתוכו (${merges.length})`, merges.map((m) => h('div', { class: 'row' },
+    h('div', { class: 'row-main' }, h('div', {}, m.name),
+      h('div', { class: 'muted' }, m.mergedAt ? `אוחד ב-${new Date(m.mergedAt).toLocaleDateString('en-GB')}` : 'אוחד לפני שנשמרו תאריכים'))))) : null;
+  if (!sp) {
+    const why = stock.list ? 'המוצר עוד לא ברשימת ההזמנות. הוא יתווסף בעדכון הבא.'
+      : stock.error ? `לא הצלחתי לטעון את רשימת ההזמנות: ${stock.error}.`
+        : 'המפרט, התמונה והגרסאות נמצאים ברשימת ההזמנות. כדי לראות אותם כאן, פתחו פעם אחת בדפדפן הזה את הקישור האישי לדף המלאי.';
+    return [card(null, h('p', { class: 'muted' }, why)), mergesCard];
+  }
+  const list = stock.list;
+  const supplierTitle = (sid) => list.suppliers.find((x) => x.id === sid)?.title ?? s.title;
+  // Its versions (flavor, color, size), added by hand on the phone: each a product of its own in the orders.
+  const versions = stockRoot(sp) === sp.name.trim()
+    ? list.raw.products.filter((x) => x.manual && x.sid === sp.sid && x.id !== sp.id && !x.hidden && x.name.startsWith(stockRoot(sp) + ' ('))
+      .sort((a, b) => stockShown(a).toLowerCase().localeCompare(stockShown(b).toLowerCase()))
+    : [];
+  // Its suppliers: its own, those of the products linked into it, and the others named.
+  const linked = list.raw.products.filter((x) => x.sameAs === sp.id);
+  const sources = [{ sid: sp.sid, p: sp }, ...linked.map((x) => ({ sid: x.sid, p: x })), ...(sp.alsoFrom ?? []).map((sid) => ({ sid, p: null }))]
+    .filter((x, i, all) => all.findIndex((y) => y.sid === x.sid) === i);
+  const auto = [sp, ...linked].filter((x) => x.last).sort((a, b) => b.last.localeCompare(a.last))[0]?.sid ?? sp.sid;
+  return [
+    card(null, h('div', { class: 'stack tight' },
+      sp.image ? h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' }) : null,
+      // Its price per unit, the latest.
+      whole.lastPrice != null ? h('div', { class: 'unit-price' },
+        h('div', { class: 'hero-label' }, state.vat ? 'מחיר אחרון ליחידה (כולל מע״מ)' : 'מחיר אחרון ליחידה (לפני מע״מ)'),
+        h('div', { class: 'big' }, money(shown(whole.lastPrice, whole.lastDate)), ' ', changePill(whole.lastChangePercent))) : null,
+      h('p', { class: 'muted small' }, [`בחשבונית: ${sp.name}`, supplierTitle(sp.sid)].filter(Boolean).join(' · ')),
+      sp.facts?.items?.length ? factsPanel(`מפרט · ${sp.facts.title}`, sp.facts.items.map((f) => [f.k, f.v])) : null,
+      sp.spec ? ownSpec(sp.spec) : null,
+      sp.aliases?.length ? h('p', { class: 'muted small' }, `נמצא גם לפי: ${sp.aliases.join(', ')}`) : null,
+      sp.codes?.length ? [h('div', { class: 'field-label' }, 'ברקודים שנלמדו בסריקה'), sp.codes.map((c) => h('div', {}, ltr(c)))] : null)),
+    versions.length ? card(`גרסאות (${versions.length})`, versions.map((v) => h('button', { class: 'row version-row', type: 'button', onclick: () => versionDialog(v, supplierTitle(v.sid)) },
+      v.image ? h('img', { class: 'thumb', src: v.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
+      h('div', { class: 'row-main' }, stockShown(v)), h('span', { class: 'chev' }, '›'))),
+    sp.byVariants ? h('p', { class: 'muted small' }, 'בהזמנות מוצעות רק הגרסאות.') : null) : null,
+    sources.length > 1 ? card(`ספקים (${sources.length})`, sources.map((x) => h('div', { class: 'row' },
+      h('div', { class: 'row-main' }, h('div', { class: x.sid === auto ? 'strong' : null }, supplierTitle(x.sid)),
+        h('div', { class: 'muted' }, [x.p?.last ? `נקנה ${displayDate(x.p.last) ?? x.p.last}` : 'עוד לא נקנה ממנו',
+          x.p?.lastQty != null ? `× ${qty(x.p.lastQty)}` : null, x.sid === auto ? 'ההזמנה הולכת לכאן' : null].filter(Boolean).join(' · ')))))) : null,
+    mergesCard,
+  ];
+}
+
+/** The maker's specs or the owner's "name: value" lines: one line each, the name and its value at the other end. */
+function factsPanel(title, items) {
+  return h('div', { class: 'facts' }, h('div', { class: 'facts-title' }, title),
+    h('div', { class: 'facts-grid' }, items.map(([k, v]) => h('div', { class: 'facts-item' }, h('span', {}, k), h('b', {}, ltr(v))))));
+}
+
+/** The owner's spec: its "name: value" lines as facts, the other lines as text (Stock.specFields / specNotes). */
+function ownSpec(spec) {
+  const field = (l) => { const i = l.indexOf(':'); const k = i > 0 && i <= 40 ? l.slice(0, i).trim() : ''; const v = k ? l.slice(i + 1).trim() : ''; return k && v ? [k, v] : null; };
+  const lines = spec.split('\n');
+  const fields = lines.map(field).filter(Boolean);
+  const notes = lines.filter((l) => !field(l)).join('\n').trim();
+  return [fields.length ? factsPanel('מפרט', fields) : null, notes ? h('p', { class: 'spec-notes' }, notes) : null];
+}
+
+/** One version: its picture and spec (the phone's version screen, read only). */
+function versionDialog(v, supplierTitle) {
+  const dlg = h('dialog', { class: 'alerts version-dialog' },
+    h('h2', {}, stockShown(v)),
+    v.image ? h('img', { class: 'spec-picture', src: v.image, alt: '' }) : null,
+    h('p', { class: 'muted small' }, [`בחשבונית: ${v.name}`, supplierTitle].join(' · ')),
+    v.facts?.items?.length ? factsPanel(`מפרט · ${v.facts.title}`, v.facts.items.map((f) => [f.k, f.v])) : null,
+    v.spec ? ownSpec(v.spec) : null,
+    h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** The purchases tab: the time choice, the last price and numbers, the charts and every purchase. */
+function productData(s, whole) {
+  const groupId = s.groupId;
   const months = timeMonths(productTime);
   // The last price is the product's latest, whatever the time; the rest is of the time picked.
   const p = { ...whole, purchases: whole.purchases.filter((b) => inMonths(months, b.date)) };
@@ -1052,9 +1345,10 @@ function productView(groupId, key) {
   const ever = (v) => (months ? `מאז ומעולם: ${v}` : null);
   const years = yearsOf(whole.purchases.map((b) => b.date));
   // As on the phone, one column: the time choice, the last price with its numbers, the spending, the
-  // price and quantity charts, then every purchase. The product's name and its supplier stay at the
-  // top while the page scrolls, as on the supplier page.
-  return page('products', null, null, h('div', { class: 'title sticky-title' }, h('h1', {}, p.name), h('p', {}, s.title)),
+  // price and quantity charts, then every purchase.
+  // Delivery notes beside their invoice's purchases.
+  const notesOf = new Map(s.invoices.map((i) => [i.documentId, i.notes]));
+  return [
     timeChoice(productTime, years),
     h('section', { class: 'card hero' },
       h('div', { class: 'muted' }, state.vat ? 'מחיר אחרון ליחידה (כולל מע״מ)' : 'מחיר אחרון ליחידה (לפני מע״מ)'),
@@ -1066,24 +1360,25 @@ function productView(groupId, key) {
         whole.lastDate && ['קנייה אחרונה', displayDate(whole.lastDate)],
       ]),
       whole.sku ? h('p', { class: 'muted' }, 'ברקוד / מק״ט: ', ltr(whole.sku)) : null,
-      barcodeMark(whole.sku)),
+      barcodeMark(groupId, whole)),
     spendingCard('סכום כל רכישה של המוצר', spending),
     card('מחיר ליחידה לאורך זמן', prices.length ? priceBox : h('p', { class: 'muted' }, 'אין מחירים בחשבוניות של המוצר.')),
     card('כמות שהוזמנה בכל חודש', monthsQty.length ? qtyBox : h('p', { class: 'muted' }, 'אין כמויות בחשבוניות של המוצר.')),
-    historyCard(p),
-    vatSwitch());
+    historyCard(p, notesOf),
+  ];
 }
 
-/** Every purchase, newest first: a row each, tapped to its invoice (an order without one has none to open). */
-function historyCard(p) {
+/** Every purchase, newest first: a row each, tapped to its invoice (an order without one has none to open), its delivery notes under it. */
+function historyCard(p, notesOf = new Map()) {
   return card('כל הקניות', p.purchases.length
     ? [...p.purchases].reverse().map((b) => {
       const sub = [b.orderNumber ? `הזמנה #${b.orderNumber} · בלי חשבונית` : (b.invoiceNumber ? '#' + b.invoiceNumber : null),
         b.quantity == null ? null : `${qty(b.quantity)} יח׳`,
         b.unitPrice == null ? null : `מחיר ליח׳ ${money(shown(b.unitPrice, b.date))}`].filter(Boolean).join(' · ');
-      return h(b.orderNumber ? 'div' : 'a', { class: 'row', href: b.orderNumber ? null : `#/doc/${b.documentId}` },
+      return [h(b.orderNumber ? 'div' : 'a', { class: 'row', href: b.orderNumber ? null : `#/doc/${b.documentId}` },
         h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, displayDate(b.date) ?? '—'), h('div', { class: 'muted' }, sub)),
-        h('div', { class: 'amount' }, money(shown(b.amount, b.date))));
+        h('div', { class: 'amount' }, money(shown(b.amount, b.date)))),
+      b.orderNumber ? null : noteRows(notesOf.get(b.documentId))];
     })
     : h('p', { class: 'muted' }, 'אין קניות בזמן הזה.'),
   vatNote());
@@ -2246,7 +2541,7 @@ window.addEventListener('hashchange', (e) => {
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
 if (['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('dev')) {
-  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render }; // local testing only
+  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render, stock, indexStock }; // local testing only
   // The copy's own time (not "now"), so an old copy doesn't look up to date.
   fetch('dev.db', { cache: 'no-store' }).then(async (r) => {
     const time = new Date(r.headers.get('Last-Modified') ?? Date.now()).toISOString();

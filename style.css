@@ -509,3 +509,49 @@ form > .card + .card { margin-top: 14px; }
 .stack.period .row > .row-main { flex: 1; }
 .preview > p { padding: 0 16px; text-align: center; }
 .title-menu .chev { font-size: 20px; color: var(--ink); }
+
+/* Suppliers & products, from the shared stock list: the kind tabs, the kind bands, the spec tab, delivery notes. */
+.text-tabs { display: flex; overflow-x: auto; gap: 2px; scrollbar-width: none; margin: 0 -8px; }
+.text-tabs::-webkit-scrollbar { display: none; }
+.text-tab { flex: none; border: 0; background: none; padding: 10px 14px 12px; color: var(--ink-2); font-size: 14px; font-weight: 500; position: relative; border-radius: 12px; white-space: nowrap; }
+.text-tab:hover { background: var(--surface-2); }
+.text-tab.on { color: var(--primary); font-weight: 700; }
+.text-tab.on::after { content: ""; position: absolute; bottom: 2px; left: 14px; right: 14px; height: 3px; border-radius: 3px; background: var(--primary); }
+.list-title { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.kind-card { background: var(--lowest); border: 1px solid var(--outline); border-radius: 24px; overflow: hidden; }
+.kind-band { --bg-band: var(--pb); --fg-band: var(--pf); display: flex; align-items: stretch; width: 100%; border: 0; padding: 0; background: var(--bg-band); color: var(--fg-band); text-align: start; cursor: pointer; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kind-band { --bg-band: var(--pbd); --fg-band: var(--pfd); } }
+:root[data-theme="dark"] .kind-band { --bg-band: var(--pbd); --fg-band: var(--pfd); }
+.kind-mark { flex: none; width: 6px; background: var(--fg-band); }
+.kind-name { flex: 1; padding: 14px 0; padding-inline-start: 14px; font-size: 14px; font-weight: 600; }
+.kind-count { align-self: center; background: var(--fg-band); color: var(--bg-band); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; }
+.kind-chev { align-self: center; padding: 0 14px; color: var(--ink-2); font-size: 16px; }
+.kind-rows { padding: 0 12px; }
+.kind-rows .row + .row { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); border-radius: 0; }
+.barcode-mark { display: flex; align-items: center; gap: 4px; }
+.barcode-icon { display: inline-flex; }
+.note-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; padding-inline-start: 20px; font-size: 14px; background: var(--lowest); border-radius: 12px; }
+.note-row .row-main { flex: 1; }
+.note-row .muted { font-size: 12px; }
+.note-arrow { color: var(--ink-2); }
+.spec-picture { width: 100%; max-height: 220px; object-fit: contain; background: #fff; border-radius: 16px; }
+.unit-price { background: var(--primary-container); color: var(--primary-ink); border-radius: 24px; padding: 12px 16px; }
+.unit-price .hero-label { font-size: 12px; font-weight: 600; }
+.unit-price .big { font-size: 30px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+.muted.small, p.small { font-size: 12px; margin: 0; }
+.facts { background: var(--surface-3); border-radius: 24px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.facts-title { color: var(--primary); font-size: 14px; font-weight: 700; }
+.facts-grid { background: var(--surface); border-radius: 16px; display: flex; flex-direction: column; }
+.facts-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; }
+.facts-item + .facts-item { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); }
+.facts-item span { color: var(--ink-2); font-size: 12px; }
+.facts-item b { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.spec-notes { white-space: pre-line; font-size: 14px; margin: 0; }
+.version-row { width: 100%; border: 0; background: none; text-align: start; cursor: pointer; justify-content: flex-start; }
+.version-row .row-main { flex: 1; font-size: 14px; }
+.version-row:hover { background: var(--surface-2); }
+.thumb { flex: none; width: 40px; height: 40px; border-radius: 8px; object-fit: contain; background: #fff; }
+span.thumb { background: var(--surface-2); }
+.row .strong { font-weight: 600; }
+dialog.version-dialog { width: min(420px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+dialog.version-dialog:not([open]) { display: none; }
