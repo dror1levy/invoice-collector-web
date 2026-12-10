@@ -1,15 +1,15 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=56';
-import { Data } from './data.js?v=56';
-import { timeChart } from './charts.js?v=56';
-import * as M from './money.js?v=56';
-import { account, matchAll, merge, parseStatement } from './card.js?v=56';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=56';
+import { CONFIG } from './config.js?v=57';
+import { Data } from './data.js?v=57';
+import { timeChart } from './charts.js?v=57';
+import * as M from './money.js?v=57';
+import { account, matchAll, merge, parseStatement } from './card.js?v=57';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=57';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=56';
+} from './logic.js?v=57';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -33,7 +33,6 @@ function h(tag, attrs = {}, ...children) {
   return n;
 }
 const ltr = (t) => h('bdi', { dir: 'ltr' }, t);
-const billing = (d) => { const t = displayPeriod(d.billing_start, d.billing_end); return t && ltr(t); };
 const money = (v) => (v == null ? '—' : (v < 0 ? '-₪' : '₪') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const qty = (q) => (Number.isInteger(q) ? q.toLocaleString('en-US') : q.toLocaleString('en-US', { maximumFractionDigits: 2 }));
 const pct = (p) => (p > 0 ? '+' : '') + p.toFixed(1) + '%';
@@ -41,7 +40,7 @@ const pct = (p) => (p > 0 ? '+' : '') + p.toFixed(1) + '%';
 const KIND_LABEL = { [FIXED]: 'הוצאה קבועה', [PRODUCTS]: 'ספקים', [RUNNING]: 'דלק / שוטפות', [OCCASIONAL]: 'ארעי' };
 const KIND_TONE = { [FIXED]: 'info', [PRODUCTS]: 'success', [RUNNING]: 'primary', [OCCASIONAL]: 'neutral' };
 const STATUS = { pending: 'ממתין', extracted: 'נקרא', needs_review: 'לבדיקה', confirmed: 'אושר', not_invoice: 'לא חשבונית מס', failed: 'נכשל', duplicate: 'כפולה (נמחקה)' };
-const DOC_TYPE = { tax_invoice: 'חשבונית מס', tax_invoice_receipt: 'חשבונית מס קבלה', receipt: 'קבלה', credit_note: 'חשבונית זיכוי', other: 'אחר' };
+const DOC_TYPE = { tax_invoice: 'חשבונית מס', tax_invoice_receipt: 'חשבונית מס/קבלה', receipt: 'קבלה', credit_note: 'חשבונית זיכוי', other: 'אחר' };
 
 const ISSUE = {
   missing_supplier: 'חסר ספק', missing_date: 'חסר תאריך', missing_total: 'חסר סכום', vat_sum_mismatch: 'הסכומים לא מסתדרים עם המע״מ',
@@ -307,14 +306,97 @@ function originOf(d) {
   return folder ? { id, folder } : null;
 }
 const originText = (o) => `המקור בדיווח ${parsePeriod(o.folder)?.label ?? o.folder}`;
-function originCard(d) {
-  const o = originOf(d);
-  if (!o) return null;
-  return card('חשבונית כפולה', h('p', {}, `${originText(o)}. העותק הזה לא נספר.`),
-    h('a', { class: 'button tonal', href: o.id ? `#/doc/${o.id}` : `#/period/${o.folder}` }, o.id ? 'פתח את המקור' : 'פתח את הדיווח'));
+
+// --- the report and its invoices (Android ui/InvoicesUi.kt) ----------------------------------
+// Material icons of the phone's status badges and quick actions.
+const IICON = {
+  check: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
+  done: 'M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z',
+  warning: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
+  date: 'M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z',
+  close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
+  list: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
+  mail: 'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
+  add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  star: 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
+  more: 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+};
+function iicon(name, size = 18) {
+  const span = document.createElement('span');
+  span.className = 'iicon';
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path fill="currentColor" d="${IICON[name]}"/></svg>`;
+  return span;
+}
+// The Excel mark of the export tile (its own colors, as the phone's ic_excel).
+const EXCEL_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="#1D6F42"/><path fill="#fff" d="M8.2 7h2.1l1.7 3 1.7-3h2.1l-2.7 4.6L16 17h-2.1L12 13.7 10.1 17H8l2.9-5.4z"/></svg>';
+
+const STATUS_TONE = { confirmed: 'success', extracted: 'primary', needs_review: 'danger', failed: 'danger', pending: 'info' };
+const STATUS_ICON = { confirmed: 'check', extracted: 'done', needs_review: 'warning', failed: 'warning', pending: 'date' };
+const statusTone = (s) => STATUS_TONE[s] ?? 'neutral';
+/** A round badge in a tone (IconBadge). */
+const iconBadge = (icon, tone, size = 40) => h('span', { class: `badge-icon ${tone}`, style: `width:${size}px;height:${size}px` }, iicon(icon, Math.round(size * 0.55)));
+const statusBadge = (s, size) => iconBadge(STATUS_ICON[s] ?? 'close', statusTone(s), size);
+/** The status as a pill with its icon (StatusPill). */
+const statusPill = (s) => h('span', { class: `pill ${statusTone(s)} with-icon` }, iicon(STATUS_ICON[s] ?? 'close', 14), STATUS[s] ?? s);
+/** The sum that counts in the report: not duplicates or non-invoices. */
+const reportedTotal = (docs) => docs.filter((d) => !['duplicate', 'not_invoice'].includes(d.status)).reduce((s, d) => s + (d.total ?? 0), 0);
+const sectionTotal = (total) => h('div', { class: 'section-total' }, `סה״כ ${money(total)}`);
+const periodTitle = (folder) => { const p = parsePeriod(folder); return p ? `${p.label} ${p.year}` : folder; };
+
+// Sections open or closed, remembered while on other screens (rememberSaveable); closed by default.
+state.open = new Set();
+function foldCard(key, head, body, extraClass = '') {
+  const open = state.open.has(key);
+  const toggle = () => { open ? state.open.delete(key) : state.open.add(key); render(); };
+  return h('section', { class: `card fold ${extraClass}` },
+    h('button', { class: 'fold-head', type: 'button', 'aria-expanded': String(open), onclick: toggle }, head, h('span', { class: 'chev' }, open ? '▲' : '▼')),
+    body(open));
 }
 
-// One period.
+/**
+ * The reports in the title's menu, by year, newest first: each with its total and how many wait
+ * for a check (PeriodMenuItems). A sideways swipe moves to the next one.
+ */
+function periodMenu(folder) {
+  const periods = state.data.periods();
+  const p = periods.find((x) => x.folder_name === folder);
+  const dlg = h('dialog', { class: 'alerts period-menu' },
+    [...new Set(periods.map((x) => x.period?.year ?? ''))].map((year) => [
+      h('div', { class: 'menu-year' }, String(year)),
+      periods.filter((x) => (x.period?.year ?? '') === year).map((x) => {
+        const here = x.folder_name === folder;
+        return h('a', { class: 'menu-item' + (here ? ' on' : ''), href: `#/period/${x.folder_name}`, onclick: () => dlg.close() },
+          h('span', { class: 'menu-mark' }, here ? iicon('check', 18) : null),
+          h('span', { class: 'menu-label' }, ltr(x.period?.label ?? x.folder_name)),
+          h('span', { class: 'muted' }, money(x.total)),
+          x.review ? pill(`${x.review} לבדיקה`, 'danger') : null);
+      })]),
+    h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  return h('div', { class: 'title' },
+    h('button', { class: 'title-menu', type: 'button', onclick: () => dlg.showModal() }, h('h1', {}, `תקופה `, ltr(p?.period?.label ?? folder)), h('span', { class: 'chev' }, '▾')),
+    p?.period ? h('p', {}, `${p.period.year}${isCurrentPeriod(p.period) ? ' · התקופה הנוכחית' : ''}`) : null,
+    dlg);
+}
+
+// A sideways swipe moves to the next report: left to right the older one, right to left the newer one.
+function onPeriodSwipe(node, folder) {
+  let x0 = null;
+  node.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  node.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) < 72) return;
+    const all = state.data.periods().map((x) => x.folder_name), i = all.indexOf(folder);
+    const target = i < 0 ? null : dx < 0 ? all[i - 1] : all[i + 1];
+    if (target) location.hash = `#/period/${target}`;
+  }, { passive: true });
+}
+
+// One period (PeriodScreen / PeriodContent).
 function periodView(folder, ...extra) {
   const p = state.data.periods().find((x) => x.folder_name === folder);
   if (!p) {
@@ -322,86 +404,121 @@ function periodView(folder, ...extra) {
     return waiting ? page('invoices', `תקופה ${parsePeriod(folder)?.label ?? folder}`, String(parsePeriod(folder)?.year ?? ''), null, waiting) : page('invoices', 'התקופה לא נמצאה', null, null);
   }
   const docs = p.documents;
-  const row = (d) => h('a', { class: 'row', href: `#/doc/${d.id}` },
-    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, d.supplier_name ?? ltr(d.file_name)),
-      h('div', { class: 'muted' }, [d.invoice_date ? displayDate(d.invoice_date) : null, d.invoice_number ? '#' + d.invoice_number : null,
-        originOf(d) ? originText(originOf(d)) : null].filter(Boolean).join(' · '))),
-    h('div', { class: 'row-end' }, h('div', { class: 'amount' }, sourceIcon(d.source), money(d.total)), outsidePill(d),
-      commandPill(d.drive_file_id) ?? (d.invoice_id != null && !['not_invoice', 'duplicate'].includes(d.status) ? kindPill(d.group) : pill(STATUS[d.status] ?? d.status))));
-  const section = (title, list, tone, bySupplier) => list.length ? h('details', { class: 'card section', open: tone === 'danger' },
-    h('summary', {}, h('span', {}, title), pill(String(list.length), tone ?? 'neutral')),
-    bySupplier
-      ? list.sort((a, b) => (a.supplier_name ?? a.file_name).localeCompare(b.supplier_name ?? b.file_name, 'he') || (a.invoice_date ?? '').localeCompare(b.invoice_date ?? '')).map(row)
-      : list.sort((a, b) => (a.invoice_date ?? a.file_name).localeCompare(b.invoice_date ?? b.file_name)).map(row)) : null;
+  const invoices = docs.filter((d) => !['not_invoice', 'duplicate'].includes(d.status));
+  const counted = invoices.filter((d) => d.invoice_id != null && !['pending', 'failed'].includes(d.status)).length;
+  const quick = (icon, label, attrs) => h(attrs.href ? 'a' : 'button', { class: 'quick-tile', type: attrs.href ? null : 'button', ...attrs },
+    icon === 'excel' ? Object.assign(document.createElement('span'), { className: 'iicon', innerHTML: EXCEL_ICON }) : iicon(icon, 22), h('span', {}, label));
+  // The sum paid, large, with the invoices' count beside its label; one main action, then three even tiles.
+  const hero = h('section', { class: 'card tone primary period-hero' },
+    h('div', { class: 'hero-head' }, h('span', { class: 'hero-label' }, 'שולם בתקופה'), h('span', { class: 'count-chip' }, `${counted} חשבוניות`)),
+    h('div', { class: 'big' }, money(invoices.reduce((s, d) => s + (d.total ?? 0), 0))),
+    h('a', { class: 'button primary hero-main', href: `#/upload?period=${folder}` }, iicon('add', 20), 'העלאת חשבוניות'),
+    h('div', { class: 'quick-row' },
+      quick('mail', 'ייבוא מהמייל', { href: `#/gmail?period=${folder}` }),
+      quick('check', 'הצלבה מול אשראי', { href: `#/card/${folder}` }),
+      quick('excel', 'לאקסל', { onclick: () => exportPeriod(p) })));
 
+  // Each document in one place: the fixed-expenses card holds the invoices of its items; read
+  // invoices not yet approved wait in their own section; approved ones by expense category.
   const inChecklist = new Set(p.checklist.flatMap((c) => [...c.ids, ...c.outsideIds]));
   const approved = docs.filter((d) => d.status === 'confirmed' && !inChecklist.has(d.id));
-  const outsideCount = p.checklist.reduce((n, c) => n + c.outsideIds.length, 0);
-  const fixed = card(null, h('div', { class: 'period-head' }, h('h2', {}, 'הוצאות קבועות'), outsideCount ? pill(`+${outsideCount} מחוץ לתקופה`, 'info') : null),
-    h('div', { class: 'list' }, p.checklist.map((c) => {
-    const mine = [...c.ids, ...c.outsideIds].map((id) => docs.find((d) => d.id === id)).filter(Boolean);
-    return h('details', { class: 'fixed' },
-      h('summary', {}, h('span', { class: 'row-title' }, c.item.title),
-        c.outsideIds.length ? pill(`+${c.outsideIds.length} מחוץ לתקופה`, 'info') : null,
-        !c.linked ? pill('לא משויך ספק', 'warning') : c.complete ? pill(`${c.found} מתוך ${c.item.expectedPerPeriod}`, 'success') : pill(`${c.found} מתוך ${c.item.expectedPerPeriod}`, 'danger')),
-      mine.map((d) => h('a', { class: 'row sub', href: `#/doc/${d.id}` },
-        h('div', { class: 'row-main' }, ltr(displayPeriod(d.billing_start, d.billing_end) ?? displayDate(d.invoice_date) ?? d.file_name),
-          h('div', { class: 'muted' }, displayPeriod(d.billing_start, d.billing_end) ? 'תקופת חשבון' : 'תאריך חשבונית'), outsidePill(d)),
-        h('div', { class: 'amount' }, sourceIcon(d.source), money(d.total)))));
-  })));
+  const byDate = (a, b) => (a.invoice_date ?? a.file_name).localeCompare(b.invoice_date ?? b.file_name);
+  const sections = [
+    ['review', 'לבדיקה', docs.filter((d) => ['needs_review', 'failed'].includes(d.status)), 'danger'],
+    ['unapproved', 'ממתינות לאישור שלך', docs.filter((d) => d.status === 'extracted'), 'warning'],
+    ...[...ALL_KINDS, null].map((kind) => [`kind_${kind}`, kind ? KIND_LABEL[kind] : 'לא משויך',
+      approved.filter((d) => (kind == null ? !d.group || !ALL_KINDS.includes(d.group.kind) : d.group?.kind === kind)), kind ? KIND_TONE[kind] : 'warning']),
+    ['pending', 'ממתינים לקריאה', docs.filter((d) => d.status === 'pending'), 'neutral'],
+    ['not_invoice', 'לא חשבוניות מס (קבלות, תעודות משלוח…)', docs.filter((d) => d.status === 'not_invoice'), 'neutral'],
+    ['duplicate', 'כפולות (הועברו לסל המחזור ב-Drive)', docs.filter((d) => d.status === 'duplicate'), 'neutral'],
+  ].filter(([, , list]) => list.length).map(([key, title, list, tone]) => {
+    const kind = key.startsWith('kind_');
+    return foldCard(`${folder}|${key}`, [h('h2', {}, title), pill(String(list.length), tone)], (open) => [
+      // Each expense category's sum, shown also when closed.
+      kind ? sectionTotal(reportedTotal(list)) : null,
+      !open ? null : kind
+        // Categories by supplier: a supplier with several invoices is one row with their sum, opened to list them.
+        ? groupBySupplier(list)
+          .sort((a, b) => (a[0].supplier_name ?? a[0].file_name).localeCompare(b[0].supplier_name ?? b[0].file_name, 'he'))
+          .map((group) => (group.length === 1 ? documentRow(group[0]) : supplierGroupRow(`${folder}|${key}|${group[0].supplier_name}`, group.sort(byDate))))
+        : list.sort(byDate).map(documentRow),
+    ]);
+  });
 
-  // Paid in the period: the invoices that count (not pending, failed, not invoices, duplicates).
-  const counted = docs.filter((d) => d.invoice_id != null && !EXCLUDED.includes(d.status) && !['pending', 'failed'].includes(d.status)).length;
   pageAlerts = alertsBell(state.data.periods());
-  return page('invoices', `תקופה ${p.period?.label ?? folder}`, p.period ? `${p.period.year}${isCurrentPeriod(p.period) ? ' · התקופה הנוכחית' : ''}` : null, null,
-    // Every report as a button: one click switches to it.
-    h('nav', { class: 'period-tabs' }, state.data.periods().map((x) => h('a', { class: 'period-tab' + (x.folder_name === folder ? ' current' : ''), href: `#/period/${x.folder_name}` },
-      ltr(`${x.period?.label ?? x.folder_name}/${String(x.period?.year ?? '').slice(2)}`)))),
-    // The paid sum, large, with the invoices' count beside its label (the VAT split is on the money screen).
-    h('section', { class: 'card hero' },
-      h('div', { class: 'hero-head' }, h('span', { class: 'hero-label' }, 'שולם בתקופה'), h('span', { class: 'pill neutral' }, `${counted} חשבוניות`)),
-      h('div', { class: 'big' }, money(p.total))),
-    // One main action (upload), then the three quick ones as in the phone.
-    h('div', { class: 'hero-action' }, h('a', { class: 'button primary', href: `#/upload?period=${folder}` }, '⬆ העלאת חשבוניות')),
-    h('div', { class: 'toolbar quick' },
-      h('a', { class: 'button tonal', href: `#/gmail?period=${folder}` }, '✉ ייבוא מהמייל'),
-      h('a', { class: 'button tonal', href: `#/card/${folder}` }, 'הצלבה מול כרטיס אשראי'),
-      h('button', { class: 'button tonal', onclick: () => exportPeriod(p) }, '⬇ ייצוא לאקסל')),
-    pendingCard(folder),
-    fixed,
-    section('לבדיקה', docs.filter((d) => d.status === 'needs_review' || d.status === 'failed'), 'danger'),
-    section('ממתינות לאישור שלך', docs.filter((d) => d.status === 'extracted'), 'warning'),
-    // Approved invoices by expense category; the fixed-expenses card above already holds its own.
-    [...ALL_KINDS, null].map((kind) => section(kind ? KIND_LABEL[kind] : 'לא משויך',
-      approved.filter((d) => (kind == null ? !d.group || !ALL_KINDS.includes(d.group.kind) : d.group?.kind === kind)), kind ? KIND_TONE[kind] : 'warning', true)),
-    section('ממתינות לקריאה', docs.filter((d) => d.status === 'pending'), 'info'),
-    section('לא חשבוניות מס', docs.filter((d) => d.status === 'not_invoice')),
-    section('כפולות', docs.filter((d) => d.status === 'duplicate')),
-    ...extra);
+  const body = h('div', { class: 'stack period' }, hero, pendingCard(folder), recurringChecklist(p, docs), sections, ...extra);
+  onPeriodSwipe(body, folder);
+  return page('invoices', null, null, null, periodMenu(folder), body);
 }
 
-// One document: the file next to what was read from it.
-function docView(id) {
-  const d = state.data.document(id);
-  if (!d) return page('invoices', 'המסמך לא נמצא', null, null);
-  const preview = h('div', { class: 'preview' }, h('p', { class: 'muted' }, 'טוען את הקובץ…'));
-  loadPreview(d, preview);
-  const field = (label, value) => value == null || value === '' ? null : h('div', { class: 'field' }, h('div', { class: 'muted' }, label), h('div', {}, value));
-  const lines = d.lines?.length ? card('שורות', h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}, 'תיאור'), h('th', {}, 'כמות'), h('th', {}, 'מחיר ליח׳ (לפני מע״מ)'), h('th', {}, 'סה״כ (לפני מע״מ)'))),
-    h('tbody', {}, d.lines.map((l) => h('tr', {}, h('td', {}, l.description), h('td', {}, l.quantity == null ? '' : qty(l.quantity)), h('td', {}, money(l.unit_price_before_vat)), h('td', {}, money(l.line_total_before_vat))))))) : null;
-  return page('invoices', d.supplier_name ?? d.file_name, [STATUS[d.status], d.folder_name ? `תקופה ${parsePeriod(d.folder_name)?.label ?? d.folder_name}` : null].filter(Boolean).join(' · '), null,
-    h('div', { class: 'split' }, preview, h('div', {},
-      originCard(d),
-      card('פרטי החשבונית',
-        field('ספק', d.supplier_name), field('ח.פ / עוסק', d.supplier_tax_id && ltr(d.supplier_tax_id)), field('סוג מסמך', DOC_TYPE[d.doc_type] ?? d.doc_type),
-        field('מספר', d.invoice_number && ltr(d.invoice_number)), field('תאריך', displayDate(d.invoice_date)), field('תקופת חשבון', billing(d)),
-        field('תיאור', d.description), field('לפני מע״מ', d.amount_before_vat != null ? money(d.amount_before_vat) : null), field('מע״מ', d.vat_amount != null ? money(d.vat_amount) : null),
-        field('סה״כ', d.total != null ? money(d.total) : null), field('קבוצה', d.group ? `${d.group.title} (${KIND_LABEL[d.group.kind]})` : d.invoice_id != null ? 'לא משויך' : null),
-        d.issues.length ? field('הערות', d.issues.map(issueText).join(' · ')) : null, field('קובץ', ltr(d.file_name)),
-        h('a', { class: 'text', href: `https://drive.google.com/file/d/${d.drive_file_id}/view`, target: '_blank', rel: 'noopener' }, 'פתח ב-Drive ↗')),
-      reviewCard(d.drive_file_id, storedExtraction(d), d.group_id ?? null, ['needs_review', 'failed'].includes(d.status)),
-      lines)));
+/** Which fixed expenses the period has, which are missing, and their invoices (RecurringChecklist). */
+function recurringChecklist(p, docs) {
+  if (!p.checklist.length) return null;
+  const missing = p.checklist.reduce((n, c) => n + c.missing, 0);
+  const outside = p.checklist.reduce((n, c) => n + c.outsideIds.length, 0);
+  const ids = new Set(p.checklist.flatMap((c) => [...c.ids, ...c.outsideIds]));
+  return foldCard(`${p.folder_name}|recurring`,
+    [h('span', { class: 'card-icon' }, iicon('check', 22)), h('h2', {}, 'חשבוניות קבועות'),
+      outside ? pill(`+${outside} מחוץ לתקופה`, 'info') : null,
+      missing ? pill(`חסרות ${missing}`, 'warning') : pill('הכל נמצא', 'success')],
+    (open) => [sectionTotal(reportedTotal(docs.filter((d) => ids.has(d.id)))),
+      open ? p.checklist.map((c) => {
+        const [icon, tone, value] = !c.linked ? ['info', 'neutral', 'לא משויך']
+          : c.missing > 0 ? ['warning', 'warning', `${c.found}/${c.item.expectedPerPeriod}`] : ['check', 'success', `${c.found}/${c.item.expectedPerPeriod}`];
+        // The item's invoices, each named by the period the bill covers (or its date); tapped, shown.
+        const mine = [...c.ids, ...c.outsideIds].map((id) => docs.find((d) => d.id === id)).filter(Boolean)
+          .sort((a, b) => (a.billing_start ?? a.invoice_date ?? '').localeCompare(b.billing_start ?? b.invoice_date ?? ''));
+        const key = `${p.folder_name}|fixed|${c.item.id ?? c.item.title}`;
+        const itemOpen = state.open.has(key);
+        return [h('div', { class: 'check-row' + (mine.length ? ' tappable' : ''), onclick: mine.length ? () => { itemOpen ? state.open.delete(key) : state.open.add(key); render(); } : null },
+          iconBadge(icon, tone, 28), h('span', { class: 'check-title' }, c.item.title),
+          c.outsideIds.length ? pill(`+${c.outsideIds.length} מחוץ לתקופה`, 'info') : null,
+          h('span', { class: `check-value ${tone}` }, ltr(value)),
+          h('span', { class: 'chev small' }, mine.length ? (itemOpen ? '▲' : '▼') : ' ')),
+        itemOpen ? mine.map(fixedInvoiceRow) : null];
+      }) : null]);
+}
+
+/** One invoice of a fixed expense, named by its billing period, or its date when it has none (FixedInvoiceRow). */
+function fixedInvoiceRow(d) {
+  const period = displayPeriod(d.billing_start, d.billing_end);
+  return h('a', { class: 'sub-row', href: `#/doc/${d.id}` },
+    h('div', { class: 'row-main' }, h('div', {}, ltr(period ?? displayDate(d.invoice_date) ?? d.file_name)),
+      h('div', { class: 'muted' }, period ? 'תקופת חשבון' : 'תאריך חשבונית'), outsidePill(d)),
+    sourceIcon(d.source), h('span', {}, money(d.total)), h('span', { class: `status-mark ${statusTone(d.status)}`, title: STATUS[d.status] ?? d.status }, iicon(STATUS_ICON[d.status] ?? 'close', 18)));
+}
+
+/** One supplier's several invoices in a category: name, how many and their sum; tapped, each one (SupplierGroupRow). */
+function supplierGroupRow(key, list) {
+  const open = state.open.has(key);
+  return [h('div', { class: 'row tappable', onclick: () => { open ? state.open.delete(key) : state.open.add(key); render(); } },
+    iconBadge('list', KIND_TONE[list[0].group?.kind] ?? 'warning'),
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, list[0].supplier_name ?? ltr(list[0].file_name)), h('div', { class: 'muted' }, `${list.length} חשבוניות`)),
+    h('div', { class: 'row-end inline' }, h('span', { class: 'amount' }, money(reportedTotal(list))), h('span', { class: 'chev small' }, open ? '▲' : '▼'))),
+  open ? list.map((d) => h('a', { class: 'sub-row', href: `#/doc/${d.id}` },
+    h('div', { class: 'row-main' }, h('div', {}, ltr(displayDate(d.invoice_date) ?? d.file_name)),
+      d.invoice_number ? h('div', { class: 'muted' }, ltr('#' + d.invoice_number)) : null, outsidePill(d)),
+    sourceIcon(d.source), h('span', {}, money(d.total)), h('span', { class: `status-mark ${statusTone(d.status)}`, title: STATUS[d.status] ?? d.status }, iicon(STATUS_ICON[d.status] ?? 'close', 18)))) : null];
+}
+
+/** Documents by supplier name (one list each), as the phone's groupBy. */
+function groupBySupplier(list) {
+  const m = new Map();
+  for (const d of list) { const k = d.supplier_name ?? ` ${d.id}`; m.set(k, [...(m.get(k) ?? []), d]); }
+  return [...m.values()];
+}
+
+/** A document's row (DocumentRow): status badge, supplier, date and number, source, sum, its group or status. */
+function documentRow(d) {
+  const o = originOf(d);
+  return h('a', { class: 'row', href: `#/doc/${d.id}` },
+    statusBadge(d.status),
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, d.supplier_name ?? ltr(d.file_name)),
+      h('div', { class: 'muted' }, [d.invoice_date ? ltr(d.invoice_date) : null, d.invoice_number ? ltr('#' + d.invoice_number) : null, o ? originText(o) : null]
+        .filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])))),
+    h('div', { class: 'row-end' }, h('div', { class: 'amount' }, sourceIcon(d.source), money(d.total)), outsidePill(d),
+      commandPill(d.drive_file_id) ?? (d.invoice_id != null && !['not_invoice', 'duplicate'].includes(d.status)
+        ? kindPill(d.group) : h('span', { class: `status-text ${statusTone(d.status)}` }, STATUS[d.status] ?? d.status))));
 }
 
 /** The reading as stored, with the fields as they are now (the owner may have corrected them). */
@@ -410,7 +527,8 @@ function storedExtraction(d) {
   try { raw = JSON.parse(d.raw_extraction ?? '{}') ?? {}; } catch { /* none */ }
   return { ...raw, is_invoice: d.status !== 'not_invoice', supplier_name: d.supplier_name ?? raw.supplier_name ?? null, supplier_tax_id: d.supplier_tax_id ?? raw.supplier_tax_id ?? null,
     doc_type: d.doc_type ?? raw.doc_type ?? 'tax_invoice', invoice_number: d.invoice_number ?? raw.invoice_number ?? null, invoice_date: d.invoice_date ?? raw.invoice_date ?? null,
-    amount_before_vat: d.amount_before_vat ?? raw.amount_before_vat ?? null, vat_amount: d.vat_amount ?? raw.vat_amount ?? null, total: d.total ?? raw.total ?? null };
+    amount_before_vat: d.amount_before_vat ?? raw.amount_before_vat ?? null, vat_amount: d.vat_amount ?? raw.vat_amount ?? null, total: d.total ?? raw.total ?? null,
+    billing_period_start: d.billing_start ?? raw.billing_period_start ?? null, billing_period_end: d.billing_end ?? raw.billing_period_end ?? null };
 }
 
 // --- approving from the web page: requests left in Drive, applied by the phone ---------------
@@ -444,45 +562,161 @@ async function cancelCommand(fileId) {
   render();
 }
 
-/** The review form: the fields the phone's review screen edits, the group, and the three decisions. */
-function reviewCard(fileId, e, groupId, open) {
-  if (!state.token) return card('בדיקה ואישור', h('p', { class: 'muted' }, 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).'));
+// One document (ReviewScreen): the file, its status, group, warnings, then the form to check and approve.
+function docView(id) {
+  const d = state.data.document(id);
+  if (!d) return page('invoices', 'המסמך לא נמצא', null, null);
+  const e = storedExtraction(d);
+  const preview = h('div', { class: 'preview' }, h('p', { class: 'muted' }, 'טוען את הקובץ…'));
+  loadPreview(d, preview);
+  const o = originOf(d);
+  const notes = e.notes && e.notes !== 'null' ? String(e.notes) : null;
+  const driveUrl = `https://drive.google.com/file/d/${d.drive_file_id}/view`;
+  return page('invoices', null, null, null,
+    reviewTitle(d.supplier_name ?? d.file_name, d.folder_name, d.drive_file_id, driveUrl),
+    h('div', { class: 'split' }, preview, h('div', { class: 'stack' },
+      h('div', { class: 'status-line' }, statusPill(d.status), h('span', { class: 'muted' }, ltr(d.file_name))),
+      // A duplicate: where its original is, and a way to it.
+      o ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('h2', {}, 'חשבונית כפולה')),
+        h('p', {}, `המקור נמצא בדיווח ${periodTitle(o.folder)}. העותק הזה לא נספר.`),
+        h('a', { class: 'button outlined', href: o.id ? `#/doc/${o.id}` : `#/period/${o.folder}` }, o.id ? 'פתח את המקור' : 'פתח את הדיווח')) : null,
+      d.status === 'failed' || d.issues.length ? h('section', { class: 'card tone danger' }, h('div', { class: 'card-title' }, iicon('warning', 22), h('h2', {}, 'צריך לבדוק:')),
+        d.status === 'failed' && d.error ? h('p', {}, `הקריאה נכשלה: ${d.error}`) : null,
+        d.issues.map((x) => h('div', {}, `• ${issueText(x)}`))) : null,
+      notes ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('p', {}, `הערות מהקריאה: ${notes}`))) : null,
+      reviewCard(d.drive_file_id, e, d.group_id ?? null, d))));
+}
+
+/** The title row (AppScaffold): back to the report, the title and supplier, and the "more" menu. */
+function reviewTitle(subtitle, folder, fileId, driveUrl) {
+  const menu = h('div', { class: 'more-menu', hidden: true });
+  const close = () => { menu.hidden = true; };
+  const item = (icon, label, attrs) => h(attrs.href ? 'a' : 'button', { class: 'menu-item', type: attrs.href ? null : 'button', ...attrs, onclick: (ev) => { close(); attrs.onclick?.(ev); } }, iicon(icon, 18), label);
+  const signedIn = !!state.token;
+  menu.append(...[
+    item('date', 'פתח את הקובץ ב-Drive', { href: driveUrl, target: '_blank', rel: 'noopener' }),
+    signedIn ? item('close', 'זו לא חשבונית מס', { onclick: () => decide(fileId, 'not_invoice') }) : null,
+    signedIn ? item('list', 'סמן ככפולה', { onclick: () => decide(fileId, 'duplicate') }) : null,
+  ].filter(Boolean));
+  return h('div', { class: 'title review-title' },
+    folder ? h('a', { class: 'text back', href: `#/period/${folder}` }, '‹ ', `תקופה ${parsePeriod(folder)?.label ?? folder}`) : null,
+    h('div', { class: 'title-row' },
+      h('div', { class: 'grow' }, h('h1', {}, 'בדיקת חשבונית'), h('p', {}, subtitle)),
+      h('div', { class: 'more-wrap' },
+        h('button', { class: 'icon-button more-button', type: 'button', title: 'פעולות נוספות', 'aria-label': 'פעולות נוספות', onclick: () => { menu.hidden = !menu.hidden; } }, iicon('more', 22)),
+        menu)));
+}
+
+// A click outside an open "more" menu closes it.
+document.addEventListener('click', (ev) => {
+  if (ev.target.closest?.('.more-wrap')) return;
+  document.querySelectorAll('.more-menu:not([hidden])').forEach((m) => { m.hidden = true; });
+});
+
+/** A decision from the menu (not a tax invoice, a duplicate), left in Drive for the phone. */
+async function decide(fileId, action) {
+  try { await sendCommand(fileId, action, null); } catch (err) { alertBox('השמירה נכשלה: ' + err.message); }
+}
+
+/**
+ * The review (ReviewScreen's group card, details, amounts and lines, and the bottom bar): what the
+ * phone's review screen edits. Approving leaves a request in Drive that the phone applies.
+ */
+function reviewCard(fileId, e, groupId, doc = null) {
   const pending = state.commands.get(fileId);
-  const input = (label, key, type = 'text', extra = {}) => h('label', { class: 'form-row' }, h('span', { class: 'muted' }, label),
-    h('input', { class: 'search', type, name: key, value: e[key] ?? '', ...extra }));
-  const docType = h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'סוג מסמך'),
-    h('select', { class: 'select', name: 'doc_type' }, Object.entries(DOC_TYPE).map(([k, v]) => h('option', { value: k, selected: (e.doc_type ?? 'tax_invoice') === k || null }, v))));
-  const group = h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'קבוצה'),
-    h('select', { class: 'select', name: 'group' }, h('option', { value: '' }, 'לפי הכללים (אוטומטי)'),
-      state.data.groups.map((g) => h('option', { value: g.id, selected: groupId === g.id || null }, `${g.title} (${KIND_LABEL[g.kind] ?? g.kind})`))));
-  const form = h('form', { class: 'review-form', onsubmit: (ev) => ev.preventDefault() },
-    input('ספק', 'supplier_name'), input('ח.פ / עוסק', 'supplier_tax_id', 'text', { dir: 'ltr' }), docType, input('מספר חשבונית', 'invoice_number', 'text', { dir: 'ltr' }),
-    input('תאריך', 'invoice_date', 'date'), input('לפני מע״מ', 'amount_before_vat', 'number', { step: '0.01', dir: 'ltr' }),
-    input('מע״מ', 'vat_amount', 'number', { step: '0.01', dir: 'ltr' }), input('סה״כ', 'total', 'number', { step: '0.01', dir: 'ltr' }), group);
+  const signedIn = !!state.token;
+  const input = (label, key, attrs = {}) => h('label', { class: 'field-box' }, h('span', {}, label),
+    h('input', { name: key, value: e[key] ?? '', ...attrs }));
+  // The document type as chips (FilterChip).
+  let docType = e.doc_type ?? 'tax_invoice';
+  const typeChips = h('div', { class: 'chips' });
+  const drawTypes = () => typeChips.replaceChildren(...Object.entries(DOC_TYPE).map(([k, v]) => h('button', {
+    class: 'chip' + (docType === k ? ' on' : ''), type: 'button', onclick: () => { docType = k; drawTypes(); } }, v)));
+  drawTypes();
+  const form = h('form', { onsubmit: (ev) => ev.preventDefault() });
+  const details = h('section', { class: 'card' }, h('h2', {}, 'פרטי המסמך'),
+    input('ספק', 'supplier_name'), input('ח.פ / ע.מ', 'supplier_tax_id', { dir: 'ltr', inputmode: 'numeric' }),
+    h('div', { class: 'field-label' }, 'סוג מסמך'), typeChips,
+    input('מספר מסמך', 'invoice_number', { dir: 'ltr' }),
+    input('תאריך', 'invoice_date', { type: 'date' }),
+    input('תקופת חשבון: מתאריך', 'billing_period_start', { type: 'date' }),
+    input('תקופת חשבון: עד תאריך', 'billing_period_end', { type: 'date' }));
+  const invalid = h('p', { class: 'error', hidden: true }, 'יש שדה לא תקין: תאריך בפורמט 2026-11-03, סכומים כמספרים.');
+  const amounts = h('section', { class: 'card' }, h('h2', {}, 'סכומים'),
+    input('לפני מע״מ', 'amount_before_vat', { dir: 'ltr', inputmode: 'decimal' }), input('מע״מ', 'vat_amount', { dir: 'ltr', inputmode: 'decimal' }),
+    input('סה״כ', 'total', { dir: 'ltr', inputmode: 'decimal' }), invalid);
+  form.append(details, amounts);
+
+  // The lines read (collapsed): description, quantity × price, line total.
+  const lines = Array.isArray(e.lines) ? e.lines : [];
+  const linesCard = lines.length ? foldCard(`lines|${fileId}`, [h('h2', {}, `שורות (${lines.length})`)], (open) => (open ? lines.map((l) => h('div', { class: 'line-row' },
+    h('div', { class: 'grow' }, h('div', {}, l.description ?? ''),
+      l.quantity != null || l.unit_price != null ? h('div', { class: 'muted' }, [l.quantity != null ? ltr(`${qty(+l.quantity)} ×`) : null, l.unit_price != null ? money(+l.unit_price) : null].filter(Boolean).flatMap((x, i) => (i ? [' ', x] : [x]))) : null),
+    h('strong', {}, l.line_total == null ? '' : money(+l.line_total)))) : null)) : null;
+
+  const number = (v) => (String(v ?? '').trim() === '' ? null : Number(String(v).replace(/,/g, '')));
   const values = () => {
-    const f = new FormData(form), num = (k) => (f.get(k) === '' ? null : Number(f.get(k))), txt = (k) => String(f.get(k) ?? '').trim() || null;
-    return { is_invoice: true, supplier_name: txt('supplier_name'), supplier_tax_id: txt('supplier_tax_id'), doc_type: f.get('doc_type'), invoice_number: txt('invoice_number'),
-      invoice_date: txt('invoice_date'), amount_before_vat: num('amount_before_vat'), vat_amount: num('vat_amount'), total: num('total') };
+    const f = new FormData(form), txt = (k) => String(f.get(k) ?? '').trim() || null;
+    return { is_invoice: true, supplier_name: txt('supplier_name'), supplier_tax_id: txt('supplier_tax_id'), doc_type: docType, invoice_number: txt('invoice_number'),
+      invoice_date: txt('invoice_date'), billing_period_start: txt('billing_period_start'), billing_period_end: txt('billing_period_end'),
+      amount_before_vat: number(f.get('amount_before_vat')), vat_amount: number(f.get('vat_amount')), total: number(f.get('total')) };
   };
-  const msg = h('p', { class: 'note' });
-  const act = (action) => async () => {
+  const valid = () => { const v = values(); return ['amount_before_vat', 'vat_amount', 'total'].every((k) => v[k] == null || Number.isFinite(v[k])); };
+  const confirmBtn = h('button', { class: 'primary', type: 'button', disabled: !signedIn || null }, iicon('check', 18), 'שמור ואשר');
+  form.addEventListener('input', () => { const ok = valid(); invalid.hidden = ok; confirmBtn.disabled = !ok || !signedIn; });
+  const group = groupCard(groupId, doc);
+  const msg = h('span', { class: 'muted' });
+  confirmBtn.onclick = async () => {
+    if (!valid()) return;
     msg.textContent = 'שומר…';
     try {
-      const groupValue = form.querySelector('[name=group]').value;
-      const changedGroup = String(groupId ?? '') !== groupValue;
-      await sendCommand(fileId, action, action === 'confirm' ? values() : null, action === 'confirm' && changedGroup ? (groupValue ? +groupValue : null) : undefined);
+      // The group goes only when one was picked and it changed.
+      const g = group.value();
+      await sendCommand(fileId, 'confirm', values(), g != null && String(groupId ?? '') !== String(g) ? g : undefined);
     } catch (err) { msg.textContent = 'השמירה נכשלה: ' + err.message; }
   };
-  return h('details', { class: 'card section', open: open || pending || null },
-    h('summary', {}, h('span', {}, 'בדיקה ואישור'), pending ? commandPill(fileId) : null),
-    pending ? h('div', { class: 'toolbar' }, h('span', { class: 'muted' }, 'ההחלטה תבוצע כשהאפליקציה בטלפון תיפתח.'),
-      h('button', { class: 'text', onclick: () => cancelCommand(fileId) }, 'בטל')) : null,
-    form,
-    h('div', { class: 'toolbar' },
-      h('button', { class: 'primary', onclick: act('confirm') }, 'אשר ושמור'),
-      h('button', { class: 'button tonal', onclick: act('not_invoice') }, 'לא חשבונית מס'),
-      h('button', { class: 'button tonal', onclick: act('duplicate') }, 'כפולה')),
-    h('p', { class: 'note' }, 'הבדיקות של הטלפון רצות גם כאן: חשבונית שכבר קיימת עם אותו ספק, מספר וסכום תסומן ככפולה גם אם תאשר.'), msg);
+  // The bottom bar: approve, or why not (the phone applies what is decided here).
+  const bar = h('div', { class: 'action-bar' },
+    pending ? [commandPill(fileId), h('span', { class: 'muted grow' }, 'ההחלטה תבוצע כשהאפליקציה בטלפון תיפתח.'), h('button', { class: 'text', type: 'button', onclick: () => cancelCommand(fileId) }, 'בטל')]
+      : signedIn ? [confirmBtn, msg]
+        : h('span', { class: 'muted' }, 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).'));
+  return [doc?.supplier_name || e.supplier_name ? group.node : null, form, linesCard,
+    h('p', { class: 'note' }, 'הבדיקות של הטלפון רצות גם כאן: חשבונית שכבר קיימת עם אותו ספק, מספר וסכום תסומן ככפולה גם אם תאשר.'), bar];
+}
+
+/**
+ * Which group the invoice's supplier belongs to (ReviewGroupCard): a category chip, and for each
+ * category the groups in it to pick from. The choice goes with the approval.
+ */
+const KIND_HINT = {
+  [FIXED]: 'חשמל, ארנונה, קופה… בדיקה שלא חסרה חשבונית בכל דיווח',
+  [PRODUCTS]: 'נקראים מוצרים, כמויות ומחירים, ואפשר לקבל דוח חריגות',
+  [RUNNING]: 'דלק וכו׳. מעקב אחרי הסכום בכל דיווח',
+  [OCCASIONAL]: 'ללא מעקב: החשבונית נספרת רק בסיכום התקופה',
+};
+function groupCard(groupId, doc) {
+  const groups = state.data.groups;
+  let chosen = groupId;
+  let shown = groups.find((g) => g.id === groupId)?.kind ?? doc?.group?.kind ?? '';
+  const body = h('div', { class: 'stack tight' });
+  const draw = () => {
+    const inKind = groups.filter((g) => g.kind === shown);
+    body.replaceChildren(...[
+      h('div', { class: 'chips' }, ALL_KINDS.map((k) => h('button', { class: 'chip' + (shown === k ? ' on' : ''), type: 'button', onclick: () => {
+        shown = k;
+        const list = groups.filter((g) => g.kind === k);
+        // A single group of the kind: no need to ask which. Otherwise one is picked below.
+        chosen = list.length === 1 ? list[0].id : list.some((g) => g.id === groupId) ? groupId : null;
+        draw();
+      } }, KIND_LABEL[k]))),
+      shown && inKind.length > 1 ? [h('div', { class: 'field-label' }, shown === FIXED ? 'איזו הוצאה קבועה?' : 'לאיזו קבוצה?'),
+        h('div', { class: 'chips' }, inKind.map((g) => h('button', { class: 'chip' + (g.id === chosen ? ' on' : ''), type: 'button', onclick: () => { chosen = g.id; draw(); } },
+          g.id === chosen ? iicon('check', 16) : null, g.title)))] : null,
+      h('p', { class: 'muted' }, KIND_HINT[shown] ?? 'הספק עוד לא שויך לקבוצה. בחר קבוצה כדי שהאפליקציה תדע מה לעקוב.')].flat().filter(Boolean));
+  };
+  draw();
+  const node = h('section', { class: 'card' }, h('div', { class: 'card-title' }, h('span', { class: 'card-icon' }, iicon('star', 22)), h('h2', {}, 'קבוצת הוצאה')), body);
+  return { node, value: () => chosen };
 }
 
 /** A file uploaded from the web page that the phone hasn't taken yet: its server reading, to approve. */
@@ -494,7 +728,7 @@ function pendingFileView(fileId) {
   loadPreview({ drive_file_id: f.id, mime_type: f.mimeType, file_name: f.name }, preview);
   return page('invoices', e?.supplier_name ?? f.name, `ממתין לטלפון · תקופה ${parsePeriod(f.appProperties?.period)?.label ?? ''}`, null,
     h('div', { class: 'split' }, preview, h('div', {},
-      e ? reviewCard(f.id, e, null, true) : card(null, h('p', { class: 'muted' }, 'הקובץ עוד לא נקרא.'), readingLine(f.id)))));
+      e ? h('div', { class: 'stack' }, reviewCard(f.id, e, null)) : card(null, h('p', { class: 'muted' }, 'הקובץ עוד לא נקרא.'), readingLine(f.id)))));
 }
 
 async function loadPreview(d, box) {
