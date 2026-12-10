@@ -7,7 +7,7 @@ import * as M from './money.js?v=54';
 import { account, matchAll, merge, parseStatement } from './card.js?v=54';
 import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=54';
 import {
-  ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, cumulative, displayDate, displayPeriod, parsePeriod,
+  ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
 } from './logic.js?v=54';
 
@@ -57,7 +57,8 @@ const issueText = (code) => code.startsWith('reported_in:')
 const pill = (text, tone = 'neutral') => h('span', { class: `pill ${tone}` }, text);
 const kindPill = (g) => pill(g ? KIND_LABEL[g.kind] ?? g.kind : 'לא משויך', g ? KIND_TONE[g.kind] : 'warning');
 const card = (title, ...body) => h('section', { class: 'card' }, title ? h('h2', {}, title) : null, ...body);
-const kpis = (items) => h('div', { class: 'kpis' }, items.filter(Boolean).map(([label, value]) => h('div', { class: 'kpi' }, h('div', { class: 'kpi-label' }, label), h('div', { class: 'kpi-value' }, value))));
+// Headline numbers (as Android's StatTile): [label, value, note?]; the note is a small line under the value.
+const kpis = (items) => h('div', { class: 'kpis' }, items.filter(Boolean).map(([label, value, note]) => h('div', { class: 'kpi' }, h('div', { class: 'kpi-label' }, label), h('div', { class: 'kpi-value' }, value), note ? h('div', { class: 'kpi-note' }, note) : null)));
 
 function changePill(p) {
   if (p == null) return null;
@@ -210,39 +211,64 @@ function welcome() {
     welcomeActions());
 }
 
-function topBar(active) {
+function topBar(active, alerts = null) {
   const fresh = state.backupTime ? `${state.source === 'dev' ? 'עותק בדיקה מקומי, ' : ''}נתונים מ-${new Date(state.backupTime).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}` : '';
   return h('header', { class: 'top' },
     h('div', { class: 'brand' }, h('a', { href: '#/' }, 'איסוף חשבוניות'), h('span', { class: 'fresh' }, fresh)),
     h('nav', {}, h('a', { href: '#/', class: active === 'invoices' ? 'on' : '' }, 'חשבוניות'), h('a', { href: '#/products', class: active === 'products' ? 'on' : '' }, 'ספקים ומוצרים'),
       h('a', { href: '#/card', class: active === 'card' ? 'on' : '' }, 'כרטיס אשראי'),
       h('a', { href: '#/money', class: active === 'money' ? 'on' : '' }, 'כסף')),
-    ['drive', 'cache'].includes(state.source) ? h('div', { class: 'top-actions' },
-      h('button', { class: 'text', onclick: () => (state.token ? loadFromDrive() : signIn()), title: 'טען שוב את הגיבוי מ-Drive' }, 'רענן'),
-      h('button', { class: 'text', onclick: signOut, title: 'התנתק ומחק את הנתונים מהדפדפן הזה' }, 'התנתק')) : null);
+    h('div', { class: 'top-actions' }, alerts,
+      ...(['drive', 'cache'].includes(state.source) ? [
+        h('button', { class: 'text', onclick: () => (state.token ? loadFromDrive() : signIn()), title: 'טען שוב את הגיבוי מ-Drive' }, 'רענן'),
+        h('button', { class: 'text', onclick: signOut, title: 'התנתק ומחק את הנתונים מהדפדפן הזה' }, 'התנתק')] : [])));
 }
 
+// The bell of the page being drawn (set by the page that has one; used once by page()).
+let pageAlerts = null;
 function page(active, title, subtitle, sticky, ...body) {
-  return [h('div', { class: 'head' }, topBar(active), sticky ? h('div', { class: 'sticky' }, sticky) : null),
+  const alerts = pageAlerts;
+  pageAlerts = null;
+  return [h('div', { class: 'head' }, topBar(active, alerts), sticky ? h('div', { class: 'sticky' }, sticky) : null),
     h('main', {}, title ? h('div', { class: 'title' }, h('h1', {}, title), subtitle ? h('p', {}, subtitle) : null) : null, ...body)];
 }
 
-// Home: the periods.
+// Home, as on the phone (owner, 2026-12-10): the newest report, with its alerts behind the bell at
+// the top. The other reports are one tap away in the tabs at the top of the report.
 function homeView() {
   const periods = state.data.periods();
-  return page('invoices', 'תקופות דיווח', null, null,
-    h('div', { class: 'toolbar' }, h('a', { class: 'button tonal', href: '#/upload' }, '⬆ העלאת חשבוניות'), h('a', { class: 'button tonal', href: '#/gmail' }, '✉ ייבוא מהמייל')),
-    h('div', { class: 'grid' }, periods.map((p) => h('a', { class: 'card link period', href: `#/period/${p.folder_name}` },
-      h('div', { class: 'period-head' }, h('h2', {}, ltr(p.period?.label ?? p.folder_name)), h('span', { class: 'muted' }, p.period?.year ?? '')),
-      h('div', { class: 'big' }, money(p.total)),
-      h('div', { class: 'muted' }, `${p.count} חשבוניות`),
-      h('div', { class: 'pills' },
-        p.review ? pill(`${p.review} לבדיקה`, 'danger') : null,
-        p.missingFixed ? pill(`${p.missingFixed} קבועות חסרות`, 'warning') : pill('הקבועות מלאות', 'success'),
-        p.unassigned ? pill(`${p.unassigned} לא משויכות`, 'warning') : null,
-        p.pending ? pill(`${p.pending} ממתינות`, 'info') : null,
-        pendingIn(p.folder_name).length ? pill(`${pendingIn(p.folder_name).length} הועלו, ממתינות לטלפון`, 'info') : null)))),
-    newPendingPeriods(periods));
+  if (!periods.length) return page('invoices', 'תקופות דיווח', null, null, card(null, h('p', {}, 'עדיין אין תקופות דיווח.')), newPendingPeriods(periods));
+  return periodView(periods[0].folder_name, newPendingPeriods(periods));
+}
+
+// The bimonthly period that holds today: it starts in an odd month (2026-11-12 is Nov–Dec).
+const isCurrentPeriod = (p) => {
+  const now = new Date();
+  const start = now.getMonth() % 2 === 0 ? now.getMonth() : now.getMonth() - 1;
+  return p.year === now.getFullYear() && p.start === start + 1;
+};
+
+// The alerts behind the bell at the top (as on the phone): a number for the documents to check, a
+// dot for a period still to send (by the 7th of the month after it); tapped, the list of them.
+function alertsBell(periods) {
+  const now = new Date();
+  const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const due = now.getDate() <= 7
+    ? periods.find((p) => p.period && p.period.year === last.getFullYear() && p.period.end === last.getMonth() + 1 && p.review + p.pending > 0)
+    : null;
+  const review = periods.filter((p) => p.review > 0 && p !== due);
+  const toCheck = periods.reduce((n, p) => n + p.review, 0);
+  const row = (folder, title, sub) => h('a', { class: 'row', href: `#/period/${folder}`, onclick: () => dlg.close() },
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, title), sub ? h('div', { class: 'muted' }, sub) : null));
+  const dlg = h('dialog', { class: 'alerts' }, h('h2', {}, 'התראות'),
+    due ? row(due.folder_name, `תקופה ${due.period.label}: לשלוח עד ה-7`, `נשארו ${due.review + due.pending} מסמכים לבדיקה או בקריאה`) : null,
+    review.map((p) => row(p.folder_name, `${p.review} לבדיקה בתקופה ${p.period?.label ?? p.folder_name}`)),
+    !due && !review.length ? h('p', { class: 'muted' }, 'אין התראות.') : null,
+    h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
+  return h('span', { class: 'bell-wrap' },
+    h('button', { class: 'bell', 'aria-label': 'התראות', title: 'התראות', onclick: () => dlg.showModal() }, '🔔',
+      toCheck ? h('span', { class: 'badge' }, String(toCheck)) : due ? h('span', { class: 'badge dot' }) : null),
+    dlg);
 }
 
 /** An invoice dated outside its period, and whether an earlier report of this year has it. */
@@ -289,7 +315,7 @@ function originCard(d) {
 }
 
 // One period.
-function periodView(folder) {
+function periodView(folder, ...extra) {
   const p = state.data.periods().find((x) => x.folder_name === folder);
   if (!p) {
     const waiting = pendingCard(folder);
@@ -324,16 +350,23 @@ function periodView(folder) {
         h('div', { class: 'amount' }, sourceIcon(d.source), money(d.total)))));
   })));
 
-  return page('invoices', `תקופה ${p.period?.label ?? folder}`, String(p.period?.year ?? ''), null,
+  // Paid in the period: the invoices that count (not pending, failed, not invoices, duplicates).
+  const counted = docs.filter((d) => d.invoice_id != null && !EXCLUDED.includes(d.status) && !['pending', 'failed'].includes(d.status)).length;
+  pageAlerts = alertsBell(state.data.periods());
+  return page('invoices', `תקופה ${p.period?.label ?? folder}`, p.period ? `${p.period.year}${isCurrentPeriod(p.period) ? ' · התקופה הנוכחית' : ''}` : null, null,
     // Every report as a button: one click switches to it.
     h('nav', { class: 'period-tabs' }, state.data.periods().map((x) => h('a', { class: 'period-tab' + (x.folder_name === folder ? ' current' : ''), href: `#/period/${x.folder_name}` },
       ltr(`${x.period?.label ?? x.folder_name}/${String(x.period?.year ?? '').slice(2)}`)))),
-    h('section', { class: 'card hero' }, kpis([['סה״כ', money(p.total)], ['לפני מע״מ', money(p.beforeVat)], ['מע״מ', money(p.vat)], ['חשבוניות', String(p.count)]])),
-    h('div', { class: 'toolbar' },
-      h('a', { class: 'button tonal', href: `#/upload?period=${folder}` }, '⬆ העלאת חשבוניות לתקופה'),
+    // The paid sum, large, with the invoices' count beside its label (the VAT split is on the money screen).
+    h('section', { class: 'card hero' },
+      h('div', { class: 'hero-head' }, h('span', { class: 'hero-label' }, 'שולם בתקופה'), h('span', { class: 'pill neutral' }, `${counted} חשבוניות`)),
+      h('div', { class: 'big' }, money(p.total))),
+    // One main action (upload), then the three quick ones as in the phone.
+    h('div', { class: 'hero-action' }, h('a', { class: 'button primary', href: `#/upload?period=${folder}` }, '⬆ העלאת חשבוניות')),
+    h('div', { class: 'toolbar quick' },
       h('a', { class: 'button tonal', href: `#/gmail?period=${folder}` }, '✉ ייבוא מהמייל'),
       h('a', { class: 'button tonal', href: `#/card/${folder}` }, 'הצלבה מול כרטיס אשראי'),
-      h('button', { class: 'button tonal', onclick: () => exportPeriod(p) }, '⬇ ייצוא ל-Excel')),
+      h('button', { class: 'button tonal', onclick: () => exportPeriod(p) }, '⬇ ייצוא לאקסל')),
     pendingCard(folder),
     fixed,
     section('לבדיקה', docs.filter((d) => d.status === 'needs_review' || d.status === 'failed'), 'danger'),
@@ -343,7 +376,8 @@ function periodView(folder) {
       approved.filter((d) => (kind == null ? !d.group || !ALL_KINDS.includes(d.group.kind) : d.group?.kind === kind)), kind ? KIND_TONE[kind] : 'warning', true)),
     section('ממתינות לקריאה', docs.filter((d) => d.status === 'pending'), 'info'),
     section('לא חשבוניות מס', docs.filter((d) => d.status === 'not_invoice')),
-    section('כפולות', docs.filter((d) => d.status === 'duplicate')));
+    section('כפולות', docs.filter((d) => d.status === 'duplicate')),
+    ...extra);
 }
 
 // One document: the file next to what was read from it.
@@ -484,26 +518,76 @@ async function loadPreview(d, box) {
 // --- suppliers & products -------------------------------------------------------------------
 const matches = (p, q) => p.name.toLowerCase().includes(q.toLowerCase()) || (p.sku ?? '').includes(q);
 
+// The barcode mark, as on the phone (owner, 2026-12-10): a catalog number that reads as a barcode.
+// This page has no store scans, so only "מחשבונית" (the invoice's number) is shown here.
+const barcodeMark = (sku) => (/^\d{6,}$/.test(String(sku ?? '').trim()) ? h('div', { class: 'barcode-mark' }, 'ברקוד · מחשבונית') : null);
+
 function productRow(s, p) {
   return h('a', { class: 'row', href: `#/product/${s.groupId}/${encodeURIComponent(p.key)}` },
-    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, p.name), h('div', { class: 'muted' }, `${p.purchaseCount} קניות · סה״כ ${qty(p.totalQuantity)} יח׳`)),
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, p.name),
+      h('div', { class: 'muted' }, `${p.purchaseCount} קניות · סה״כ ${qty(p.totalQuantity)} יח׳`), barcodeMark(p.sku)),
     h('div', { class: 'row-end' }, h('div', { class: 'amount' }, money(shown(p.lastPrice, p.lastDate))), changePill(p.lastChangePercent)));
 }
 
-function spendingCard(title, points, total, key) {
+// The starred suppliers, kept in this browser as on the phone (the stars first on the list).
+const FAVORITES_KEY = 'favorite-suppliers';
+function favoriteSuppliers() {
+  try { return new Set(JSON.parse(localGet(FAVORITES_KEY) ?? '[]').map(String)); } catch { return new Set(); }
+}
+function toggleFavorite(groupId) {
+  const set = favoriteSuppliers(), id = String(groupId);
+  if (set.has(id)) set.delete(id); else set.add(id);
+  localSet(FAVORITES_KEY, JSON.stringify([...set]));
+}
+
+// The time choice of the supplier and product pages, as on the phone (SupplierTime / productTime):
+// a quick choice (the current reporting period, this year = the last 12 months, or ever), or a year
+// and a month picked from menus. Each page keeps its own choice while the page is open.
+const QUICK_NONE = -1, QUICK_PERIOD = 0, QUICK_YEAR = 1, QUICK_EVER = 2;
+const supplierTime = { quick: QUICK_PERIOD, year: 0, month: 0 };
+const productTime = { quick: QUICK_EVER, year: 0, month: 0 };
+
+/** The months ('YYYY-MM') a time choice picks; null = ever. */
+function timeMonths(t) {
+  const now = new Date(), y = now.getFullYear(), ym = (year, month) => `${year}-${String(month).padStart(2, '0')}`;
+  if (t.quick === QUICK_EVER) return null;
+  if (t.quick === QUICK_PERIOD) {
+    const start = now.getMonth() % 2 === 0 ? now.getMonth() : now.getMonth() - 1; // 0-based, odd month starts a period
+    return [ym(y, start + 1), ym(y, start + 2)];
+  }
+  if (t.quick === QUICK_YEAR) return Array.from({ length: 12 }, (_, i) => { const d = new Date(y, now.getMonth() - i, 1); return ym(d.getFullYear(), d.getMonth() + 1); });
+  const year = t.year || y;
+  return t.month ? [ym(year, t.month)] : Array.from({ length: 12 }, (_, i) => ym(year, i + 1));
+}
+
+/** Whether a date ('YYYY-MM-DD…') is in the months picked (null = ever). */
+const inMonths = (months, d) => !months || (!!d && months.includes(d.slice(0, 7)));
+
+/** The years of some dates, for the year menu. */
+const yearsOf = (dates) => [...new Set(dates.filter(Boolean).map((d) => +d.slice(0, 4)))];
+
+/** The time choice: the three quick choices as one row, then a year and a month from menus. */
+function timeChoice(t, years) {
+  const set = (next) => { Object.assign(t, next); render(); };
+  const quicks = [QUICK_PERIOD, QUICK_YEAR, QUICK_EVER];
+  const now = new Date();
+  const label = parsePeriod(periodOfDate(now))?.label ?? '';
+  const all = [...new Set([...years, now.getFullYear()])].sort((a, b) => b - a);
+  return card(null,
+    modes([label, 'השנה', 'מאז ומעולם'], quicks.indexOf(t.quick), (i) => set({ quick: quicks[i], year: 0, month: 0 })),
+    h('div', { class: 'time-menus' },
+      h('select', { class: 'select', 'aria-label': 'שנה', onchange: (e) => set({ quick: QUICK_NONE, year: +e.target.value, month: t.month }) },
+        [h('option', { value: 0, selected: t.year === 0 ? true : null }, 'שנה'), ...all.map((y) => h('option', { value: y, selected: y === t.year ? true : null }, String(y)))]),
+      // A month alone is in this year.
+      h('select', { class: 'select', 'aria-label': 'חודש', onchange: (e) => set({ quick: QUICK_NONE, year: t.year || now.getFullYear(), month: +e.target.value }) },
+        [h('option', { value: 0, selected: t.month === 0 ? true : null }, 'כל השנה'), ...Array.from({ length: 12 }, (_, i) => h('option', { value: i + 1, selected: t.month === i + 1 ? true : null }, String(i + 1)))])));
+}
+
+// Spending over time: each purchase as a bar (as on the phone; no other mode).
+function spendingCard(title, points) {
   const box = h('div', { class: 'chart' });
-  const mode = +(sessionStorage.getItem('mode:' + key) ?? 0);
-  const drawChart = (m) => {
-    if (m === 0) timeChart(box, points, { mark: 'bars', format: money });
-    else {
-      const run = cumulative(points.map((p) => p.value));
-      timeChart(box, points.map((p, i) => ({ ...p, value: run[i], detail: null })), { mark: 'line', format: money, fromZero: true });
-    }
-  };
-  const switcher = h('div');
-  const setMode = (m) => { try { sessionStorage.setItem('mode:' + key, m); } catch { /* */ } switcher.replaceChildren(modes(['כל רכישה', 'מצטבר'], m, setMode)); drawChart(m); };
-  const c = card(title, points.length ? [h('div', { class: 'muted' }, 'סה״כ רכישות מאז ומעולם'), h('div', { class: 'big' }, money(total)), switcher, box, vatNote()] : h('p', { class: 'muted' }, 'אין סכומים להצגה.'));
-  if (points.length) requestAnimationFrame(() => setMode(mode));
+  const c = card(title, points.length ? [box, vatNote()] : h('p', { class: 'muted' }, 'אין סכומים להצגה.'));
+  if (points.length) requestAnimationFrame(() => timeChart(box, points, { mark: 'bars', format: money }));
   return c;
 }
 
@@ -545,27 +629,42 @@ function withVoice(input, hits) {
 function productsView(query = '') {
   const suppliers = state.data.catalog();
   const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ברקוד', value: query, oninput: (e) => { history.replaceState(null, '', `#/products?q=${encodeURIComponent(e.target.value)}`); renderResults(e.target.value); } });
-  const results = h('div');
+  const results = h('div', { class: 'stack' });
   const renderResults = (q) => {
     q = q.trim();
     if (q) {
       const hits = suppliers.flatMap((s) => s.products.filter((p) => matches(p, q)).map((p) => [s, p])).sort((a, b) => b[1].purchaseCount - a[1].purchaseCount);
       results.replaceChildren(card(`תוצאות (${hits.length})`, hits.map(([s, p]) => [h('div', { class: 'supplier-tag' }, s.title), productRow(s, p)])));
     } else {
-      results.replaceChildren(card('ספקים', [...suppliers].sort((a, b) => (state.vat ? b.totalWithVat - a.totalWithVat : b.totalBeforeVat - a.totalBeforeVat)).map((s) => h('a', { class: 'row', href: `#/supplier/${s.groupId}` },
-        h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, s.title), h('div', { class: 'muted' }, [`${s.products.length} מוצרים`, s.lastPurchase ? `קנייה אחרונה: ${displayDate(s.lastPurchase)}` : null].filter(Boolean).join(' · '))),
-        h('div', { class: 'amount' }, money(state.vat ? s.totalWithVat : s.totalBeforeVat))))));
+      results.replaceChildren(supplierTiles(suppliers));
     }
   };
   renderResults(query);
-  return page('products', 'ספקים ומוצרים', null, vatSwitch(),
+  // As on the phone: the search at the top, then the four numbers, then the suppliers (two to a row).
+  return page('products', 'ספקים ומוצרים', null, null,
+    withVoice(search, (t) => suppliers.reduce((n, s) => n + s.products.filter((p) => matches(p, t)).length, 0)),
     h('section', { class: 'card hero' }, kpis([
       ['ספקים', String(suppliers.length)], ['מוצרים', String(suppliers.reduce((s, x) => s + x.products.length, 0))],
       ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
       ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
-    h('div', { class: 'toolbar' }, h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
     recentIncreases(suppliers),
-    withVoice(search, (t) => suppliers.reduce((n, s) => n + s.products.filter((p) => matches(p, t)).length, 0)), results);
+    results,
+    h('div', { class: 'toolbar' }, h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
+    vatSwitch());
+}
+
+/** The suppliers as names, two to a row: starred first, then by how much was bought before VAT (as on the phone). */
+function supplierTiles(suppliers) {
+  const favorites = favoriteSuppliers();
+  const starred = (s) => favorites.has(String(s.groupId));
+  const ordered = [...suppliers].sort((a, b) => (starred(b) - starred(a)) || (b.totalBeforeVat - a.totalBeforeVat));
+  return h('div', { class: 'tiles' }, ordered.map((s) => {
+    const on = starred(s);
+    return h('div', { class: 'supplier-tile', role: 'link', tabindex: 0, onclick: () => { location.hash = `#/supplier/${s.groupId}`; } },
+      h('button', { class: 'star' + (on ? ' on' : ''), type: 'button', title: on ? 'הסר מהמועדפים' : 'הוסף למועדפים', 'aria-label': on ? 'הסר מהמועדפים' : 'הוסף למועדפים',
+        onclick: (e) => { e.stopPropagation(); toggleFavorite(s.groupId); render(); } }, on ? '★' : '☆'),
+      h('span', { class: 'supplier-tile-title' }, s.title));
+  }));
 }
 
 /** Products whose last price rose at all (before VAT), bought in the last 90 days, newest first (as on the phone). */
@@ -581,62 +680,179 @@ function recentIncreases(suppliers) {
     ups.map(([s, p]) => [h('div', { class: 'supplier-tag' }, s.title), productRow(s, p)]));
 }
 
+// The supplier screen's tab: 0 the products (the default), 1 the purchases (as on the phone; kept while the app is open).
+const supplierTab = { tab: 0 };
+
+function tabRow(labels, selected, onSelect) {
+  return h('nav', { class: 'tabs', role: 'tablist' }, labels.map((label, i) => h('button', {
+    class: 'tab' + (i === selected ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': i === selected ? 'true' : 'false', onclick: () => onSelect(i),
+  }, label)));
+}
+
 function supplierView(groupId) {
   const s = state.data.catalog().find((x) => x.groupId === groupId);
-  if (!s) return page('products', 'הספק לא נמצא', null, vatSwitch());
-  const points = sameDayTogether(s.invoices.filter((i) => i.date && (state.vat ? i.total : i.amountBeforeVat) != null)
-    .map((i) => ({ date: i.date.slice(0, 10), value: state.vat ? i.total : i.amountBeforeVat, detail: i.number ? '#' + i.number : null })), (n) => `${n} חשבוניות`);
+  if (!s) return page('products', 'הספק לא נמצא', null, null, vatSwitch());
   const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ברקוד' });
-  const list = h('div');
+  const list = h('div', { class: 'stack' });
+  // The products, whatever the time picked; most units bought first (as on the phone).
   const renderList = (q) => {
-    const items = q.trim() ? s.products.filter((p) => matches(p, q.trim())) : s.products;
-    list.replaceChildren(card(`המוצרים של הספק (${items.length})`, items.map((p) => productRow(s, p))));
+    const items = (q.trim() ? s.products.filter((p) => matches(p, q.trim())) : s.products).slice().sort((a, b) => b.totalQuantity - a.totalQuantity);
+    list.replaceChildren(s.products.length
+      ? card(`המוצרים של הספק (${items.length})`, items.map((p) => productRow(s, p)))
+      : card(null, h('p', { class: 'muted' }, 'אין פירוט מוצרים: החשבוניות של הספק לא מפרטות פריטים.')));
   };
   search.addEventListener('input', (e) => renderList(e.target.value));
   renderList('');
-  return page('products', s.title, null, vatSwitch(),
+  const tabs = tabRow(['מוצרים', 'רכישות'], supplierTab.tab, (i) => { supplierTab.tab = i; render(); });
+  // As on the phone: the supplier's name, then the tabs, then the products' search, all staying at
+  // the top while the list scrolls.
+  const sticky = h('div', { class: 'stack' }, h('div', { class: 'title sticky-title' }, h('h1', {}, s.title)), tabs,
+    supplierTab.tab === 0 && s.products.length ? withVoice(search, (t) => s.products.filter((p) => matches(p, t)).length) : null);
+  return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [list] : purchasesTab(s)), vatSwitch());
+}
+
+/** The purchases tab: the time choice, the three numbers, the spending, the price changes and the invoices of the time. */
+function purchasesTab(s) {
+  const months = timeMonths(supplierTime);
+  // The time picked: the invoices dated in it, and the products bought in it.
+  const invoices = s.invoices.filter((i) => inMonths(months, i.date));
+  const products = months ? s.products.filter((p) => p.purchases.some((b) => inMonths(months, b.date))) : s.products;
+  // Invoices with no items of their own (only a general line, no delivery note found).
+  const itemized = new Set(products.flatMap((p) => p.purchases.filter((b) => inMonths(months, b.date)).map((b) => b.documentId)));
+  const missing = invoices.filter((i) => !itemized.has(i.documentId)).length;
+  const total = invoices.reduce((t, i) => t + ((state.vat ? i.total : i.amountBeforeVat) ?? 0), 0);
+  const points = sameDayTogether(invoices.filter((i) => i.date && (state.vat ? i.total : i.amountBeforeVat) != null)
+    .map((i) => ({ date: i.date.slice(0, 10), value: state.vat ? i.total : i.amountBeforeVat, detail: i.number ? '#' + i.number : null })), (n) => `${n} חשבוניות`);
+  const years = yearsOf(s.invoices.map((i) => i.date).concat(s.products.flatMap((p) => p.purchases.map((b) => b.date))));
+  return [
+    timeChoice(supplierTime, years),
+    // Three numbers in one row: the total (as the VAT switch says), invoices and products.
     h('section', { class: 'card hero' }, kpis([
-      ['סה״כ לפני מע״מ', money(s.totalBeforeVat)], ['סה״כ כולל מע״מ', money(s.totalWithVat)], ['חשבוניות', String(s.invoices.length)],
-      ['מוצרים', String(s.products.length)], s.firstPurchase && ['קנייה ראשונה', displayDate(s.firstPurchase)], s.lastPurchase && ['קנייה אחרונה', displayDate(s.lastPurchase)]])),
-    spendingCard('סכום כל רכישה לאורך זמן', points, state.vat ? s.totalWithVat : s.totalBeforeVat, 'supplier'),
+      [state.vat ? 'סה״כ כולל מע״מ' : 'סה״כ לפני מע״מ', money(total)],
+      ['חשבוניות', String(invoices.length)],
+      ['מוצרים', invoices.length && !products.length ? 'אין פירוט' : String(products.length), missing && products.length ? `חסר פירוט ב-${missing} חשבוניות` : null],
+    ])),
+    spendingCard('סכום כל רכישה לאורך זמן', points),
     s.notes ? card('פירוט מתעודות משלוח',
       h('p', { class: 'muted' }, 'החשבוניות של הספק לא מפרטות מוצרים; הפריטים נלקחים מתעודות המשלוח התואמות (נאספות בטלפון).'),
       kpis([['תעודות משלוח שנקראו', String(s.notes.notes)], ['חשבוניות עם פירוט', `${s.notes.matchedInvoices} מתוך ${s.invoices.length}`]])) : null,
-    s.products.length ? [withVoice(search, (t) => s.products.filter((p) => matches(p, t)).length), list] : null);
+    priceChangesCard(s, priceChanges(s, months)),
+    invoicesCard(invoices),
+  ];
+}
+
+/**
+ * Each product's latest price change in the time (as the phone's ProductCatalog.priceChanges): walking
+ * back from its newest purchase, the first change of a price between two purchases; a 30% swing on
+ * single units is left out as a mistake, and changes under 0.01% are no change.
+ */
+function priceChanges(s, months) {
+  return s.products.flatMap((p) => {
+    const priced = p.purchases.filter((b) => b.unitPrice != null);
+    for (let i = priced.length - 1; i > 0; i--) {
+      const now = priced[i], before = priced[i - 1].unitPrice, after = now.unitPrice;
+      if (months && !(now.date && months.includes(now.date.slice(0, 7)))) {
+        if (now.date && months.every((m) => now.date.slice(0, 7) > m)) continue;
+        break;
+      }
+      if (!(before > 0)) continue;
+      const percent = (after - before) / before * 100;
+      if (Math.abs(percent) < 0.01) continue;
+      const single = (now.quantity ?? 1) <= 1 && (priced[i - 1].quantity ?? 1) <= 1;
+      if (single && Math.abs(percent) > 30) continue;
+      return [{ product: p, date: now.date, before, after, percent }];
+    }
+    return [];
+  }).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || Math.abs(b.percent) - Math.abs(a.percent));
+}
+
+/** The price changes of the time: closed by default, five at first (as on the phone). */
+function priceChangesCard(s, changes) {
+  if (!changes.length) return null;
+  const list = h('div', { class: 'stack' });
+  let all = false;
+  const draw = () => {
+    const rows = (all ? changes : changes.slice(0, 5)).map((c) => h('a', { class: 'row', href: `#/product/${s.groupId}/${encodeURIComponent(c.product.key)}` },
+      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, c.product.name),
+        h('div', { class: 'muted' }, [c.date ? displayDate(c.date) : null, `${money(shown(c.before, c.date))} → ${money(shown(c.after, c.date))}`].filter(Boolean).join(' · '))),
+      h('div', { class: 'row-end' }, changePill(c.percent))));
+    if (changes.length > 5) rows.push(h('button', { class: 'button tonal', type: 'button', onclick: () => { all = !all; draw(); } }, all ? 'הצג פחות' : `הצג את כל ${changes.length}`));
+    list.replaceChildren(...rows);
+  };
+  draw();
+  return h('details', { class: 'card section' }, h('summary', {}, h('span', {}, `שינויי מחיר (${changes.length})`)), list);
+}
+
+/** The time's invoices, newest first; an invoice opens its page. */
+function invoicesCard(invoices) {
+  if (!invoices.length) return null;
+  return card(`החשבוניות בזמן (${invoices.length})`, [...invoices].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((inv) =>
+    h('a', { class: 'row', href: `#/doc/${inv.documentId}` },
+      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, 'חשבונית ', ltr(inv.number ? '#' + inv.number : '—')),
+        h('div', { class: 'muted' }, displayDate(inv.date) ?? '')),
+      h('div', { class: 'amount' }, money(state.vat ? inv.total : inv.amountBeforeVat)))));
 }
 
 function productView(groupId, key) {
   const s = state.data.catalog().find((x) => x.groupId === groupId);
-  const p = s?.products.find((x) => x.key === key || x.formerKeys?.includes(key));
-  if (!p) return page('products', 'המוצר לא נמצא', null, vatSwitch());
+  const whole = s?.products.find((x) => x.key === key || x.formerKeys?.includes(key));
+  if (!whole) return page('products', 'המוצר לא נמצא', null, null, vatSwitch());
+  const months = timeMonths(productTime);
+  // The last price is the product's latest, whatever the time; the rest is of the time picked.
+  const p = { ...whole, purchases: whole.purchases.filter((b) => inMonths(months, b.date)) };
   // Spending is by tax invoices; orders without one show in prices and quantities only.
-  const spent = p.purchases.filter((b) => !b.orderNumber).reduce((t, b) => t + (b.amount != null ? shown(b.amount, b.date) : 0), 0);
-  const dated = p.purchases.filter((b) => b.date);
-  const spending = sameDayTogether(dated.filter((b) => b.amount != null && !b.orderNumber).map((b) => ({ date: b.date.slice(0, 10), value: shown(b.amount, b.date), detail: b.quantity != null ? `${qty(b.quantity)} יח׳` : null })), (n) => `${n} רכישות`);
-  const prices = [...new Map(dated.filter((b) => b.unitPrice != null).map((b) => [b.date.slice(0, 10),
+  const spentOf = (list) => list.filter((b) => !b.orderNumber).reduce((t, b) => t + (b.amount != null ? shown(b.amount, b.date) : 0), 0);
+  const spent = spentOf(p.purchases), wholeSpent = spentOf(whole.purchases);
+  const totalQty = p.purchases.reduce((t, b) => t + (b.quantity ?? 0), 0);
+  const count = new Set(p.purchases.map((b) => b.documentId)).size;
+  const spending = sameDayTogether(p.purchases.filter((b) => b.date && b.amount != null && !b.orderNumber).map((b) => ({ date: b.date.slice(0, 10), value: shown(b.amount, b.date), detail: b.quantity != null ? `${qty(b.quantity)} יח׳` : null })), (n) => `${n} רכישות`);
+  const prices = [...new Map(p.purchases.filter((b) => b.date && b.unitPrice != null).map((b) => [b.date.slice(0, 10),
     { date: b.date.slice(0, 10), value: shown(b.unitPrice, b.date), detail: b.orderNumber ? `מהזמנה #${b.orderNumber}` : null }])).values()];
-  const months = quantityByMonth(p).map(([m, q]) => ({ date: m + '-01', value: q }));
+  const monthsQty = quantityByMonth(p).map(([m, q]) => ({ date: m + '-01', value: q }));
   const priceBox = h('div', { class: 'chart' }), qtyBox = h('div', { class: 'chart' });
   requestAnimationFrame(() => {
     timeChart(priceBox, prices, { mark: 'line', format: money });
-    timeChart(qtyBox, months, { mark: 'bars', format: (v) => `${qty(v)} יח׳` });
+    timeChart(qtyBox, monthsQty, { mark: 'bars', format: (v) => `${qty(v)} יח׳` });
   });
-  return page('products', p.name, s.title, vatSwitch(),
+  // With a time picked, each number also says its all-time one (as on the phone).
+  const ever = (v) => (months ? `מאז ומעולם: ${v}` : null);
+  const years = yearsOf(whole.purchases.map((b) => b.date));
+  // As on the phone, one column: the time choice, the last price with its numbers, the spending, the
+  // price and quantity charts, then every purchase. The product's name and its supplier stay at the
+  // top while the page scrolls, as on the supplier page.
+  return page('products', null, null, h('div', { class: 'title sticky-title' }, h('h1', {}, p.name), h('p', {}, s.title)),
+    timeChoice(productTime, years),
     h('section', { class: 'card hero' },
       h('div', { class: 'muted' }, state.vat ? 'מחיר אחרון ליחידה (כולל מע״מ)' : 'מחיר אחרון ליחידה (לפני מע״מ)'),
-      h('div', { class: 'big' }, money(shown(p.lastPrice, p.lastDate)), ' ', changePill(p.lastChangePercent)),
-      kpis([['סה״כ רכישות מאז ומעולם', money(spent)], ['סה״כ הוזמנו', qty(p.totalQuantity)], ['קניות', String(p.purchaseCount)], p.lastDate && ['קנייה אחרונה', displayDate(p.lastDate)]]),
-      p.sku ? h('p', { class: 'muted' }, 'ברקוד / מק״ט: ', ltr(p.sku)) : null),
-    spendingCard('סכום כל רכישה של המוצר', spending, spent, 'product'),
-    h('div', { class: 'two' },
-      card('מחיר ליחידה לאורך זמן', prices.length ? priceBox : h('p', { class: 'muted' }, 'אין מחירים בחשבוניות של המוצר.')),
-      card('כמות שהוזמנה בכל חודש', months.length ? qtyBox : h('p', { class: 'muted' }, 'אין כמויות בחשבוניות של המוצר.'))),
-    card('כל הקניות', h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, 'תאריך'), h('th', {}, 'חשבונית'), h('th', {}, 'כמות'), h('th', {}, 'מחיר ליח׳'), h('th', {}, 'סכום'))),
-      h('tbody', {}, [...p.purchases].reverse().map((b) => h('tr', {},
-        h('td', {}, displayDate(b.date) ?? '—'), h('td', {}, b.orderNumber ? h('span', { class: 'muted' }, `הזמנה #${b.orderNumber} · בלי חשבונית`)
-          : h('a', { href: `#/doc/${b.documentId}` }, b.invoiceNumber ? '#' + b.invoiceNumber : 'פתח')),
-        h('td', {}, b.quantity == null ? '' : qty(b.quantity)), h('td', {}, money(shown(b.unitPrice, b.date))), h('td', {}, money(shown(b.amount, b.date))))))), vatNote()));
+      h('div', { class: 'big' }, money(shown(whole.lastPrice, whole.lastDate)), ' ', changePill(whole.lastChangePercent)),
+      kpis([
+        [state.vat ? 'סה״כ כולל מע״מ' : 'סה״כ לפני מע״מ', money(spent), months ? ever(money(wholeSpent)) : null],
+        ['סה״כ הוזמנו', qty(totalQty), months ? ever(qty(whole.totalQuantity)) : null],
+        ['קניות', String(count), months ? ever(String(whole.purchaseCount)) : null],
+        whole.lastDate && ['קנייה אחרונה', displayDate(whole.lastDate)],
+      ]),
+      whole.sku ? h('p', { class: 'muted' }, 'ברקוד / מק״ט: ', ltr(whole.sku)) : null,
+      barcodeMark(whole.sku)),
+    spendingCard('סכום כל רכישה של המוצר', spending),
+    card('מחיר ליחידה לאורך זמן', prices.length ? priceBox : h('p', { class: 'muted' }, 'אין מחירים בחשבוניות של המוצר.')),
+    card('כמות שהוזמנה בכל חודש', monthsQty.length ? qtyBox : h('p', { class: 'muted' }, 'אין כמויות בחשבוניות של המוצר.')),
+    historyCard(p),
+    vatSwitch());
+}
+
+/** Every purchase, newest first: a row each, tapped to its invoice (an order without one has none to open). */
+function historyCard(p) {
+  return card('כל הקניות', p.purchases.length
+    ? [...p.purchases].reverse().map((b) => {
+      const sub = [b.orderNumber ? `הזמנה #${b.orderNumber} · בלי חשבונית` : (b.invoiceNumber ? '#' + b.invoiceNumber : null),
+        b.quantity == null ? null : `${qty(b.quantity)} יח׳`,
+        b.unitPrice == null ? null : `מחיר ליח׳ ${money(shown(b.unitPrice, b.date))}`].filter(Boolean).join(' · ');
+      return h(b.orderNumber ? 'div' : 'a', { class: 'row', href: b.orderNumber ? null : `#/doc/${b.documentId}` },
+        h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, displayDate(b.date) ?? '—'), h('div', { class: 'muted' }, sub)),
+        h('div', { class: 'amount' }, money(shown(b.amount, b.date))));
+    })
+    : h('p', { class: 'muted' }, 'אין קניות בזמן הזה.'),
+  vatNote());
 }
 
 // --- Excel (SheetJS, loaded only when needed) ------------------------------------------------
