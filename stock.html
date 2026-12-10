@@ -216,7 +216,9 @@
         g.sort((a, b) => (b.last ?? '').localeCompare(a.last ?? '') || (b.count ?? 0) - (a.count ?? 0));
         const [keep, ...rest] = g;
         if (rest.length) {
-          keep.codes = [...new Set([...(keep.codes ?? []), ...rest.flatMap((x) => [...(x.codes ?? []), ...(digits(x.sku).length >= 6 ? [digits(x.sku)] : [])])])];
+          // Scanned codes and the invoices' catalog numbers stay apart: a catalog number is only a guess (owner, 2026-12-10).
+          keep.codes = [...new Set([...(keep.codes ?? []), ...rest.flatMap((x) => x.codes ?? [])])];
+          keep.invoiceCodes = [...new Set(g.flatMap(invoiceCodes))];
           keep.aliases = [...new Set([...(keep.aliases ?? []), ...rest.flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.learned ?? [])])])];
           keep.image ||= rest.find((x) => x.image)?.image ?? '';
           if (!keep.swatches?.length) keep.swatches = rest.find((x) => x.swatches?.length)?.swatches ?? [];
@@ -262,13 +264,15 @@
     const levelText = (l) => (l === 'out' ? 'נגמר' : 'לקראת סיום');
     const digits = (t) => String(t ?? '').replace(/\D/g, '');
     const noZeros = (t) => t.replace(/^0+/, '');
+    /** The invoices' catalog numbers that read as a barcode (6 digits or more): a guess, a scan wins over it. */
+    function invoiceCodes(p) { return p.invoiceCodes ?? (digits(p.sku).length >= 6 ? [digits(p.sku)] : []); }
 
     /** The product with this barcode: learned on the page, or its catalog number on the invoices. */
     function byCode(code) {
       const c = noZeros(digits(code));
       if (c.length < 6) return null;
       return s.data.products.find((p) => (p.codes ?? []).some((x) => noZeros(x) === c)) ??
-        s.data.products.find((p) => noZeros(digits(p.sku)) === c && digits(p.sku).length >= 6);
+        s.data.products.find((p) => invoiceCodes(p).some((x) => noZeros(x) === c));
     }
 
     function lev1(a, b) {
@@ -338,7 +342,7 @@
     /** Categories where a color word is a flavor or a brand ("Black Cuba"), not a color. */
     const NO_COLORS = ['קיוסק', 'טבק', 'עישון', 'שתייה'];
     /** A barcode mark in the list: a scan finds this product; no mark, scan it once to teach it (owner, 2026-12-07). */
-    const hasCode = (p) => (p.codes ?? []).length > 0 || digits(p.sku).length >= 6;
+    const hasCode = (p) => (p.codes ?? []).length > 0 || invoiceCodes(p).length > 0;
     const codeMark = (p) => hasCode(p) ? h('span', { class: 'has-code', title: 'יש ברקוד', 'aria-label': 'יש ברקוד', html: '<svg viewBox="0 0 24 24"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/></svg>' }) : null;
     const productDots = (p) => (p.swatches?.length
       ? h('span', { class: 'dots' }, p.swatches.map((c) => h('i', { style: `background:${c}` })))
@@ -713,7 +717,8 @@
       // A barcode tied to the wrong product comes off only after a second, separate "yes" (owner, 2026-12-07).
       async function unlink(code) {
         try {
-          await call('unlink', { pid: p.id, code });
+          // A product shown once for several (a series' generations) may hold the code on any of them.
+          for (const pid of [p.id, ...(p.same ?? [])]) await call('unlink', { pid, code });
           p.codes = (p.codes ?? []).filter((x) => x !== code); hayCache.delete(p);
           s.unlinking = null; toast('הברקוד הוסר'); render();
         } catch (e) { alert(e.message); }
@@ -734,17 +739,19 @@
             h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
           // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).
           ...(p?.spec ? specView(p.spec) : []),
-          // The invoice's catalog number is the barcode: shown too, so the list's mark is explained; it is the supplier's and stays (owner, 2026-12-07).
+          // The invoice's catalog number is only a guess (often the supplier's own code): shown only while
+          // nothing was scanned, so the list's mark is explained; a scan wins over it (owner, 2026-12-10).
           p && hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
-            digits(p.sku).length >= 6 && !(p.codes ?? []).some((x) => noZeros(x) === noZeros(digits(p.sku)))
-              ? h('div', { class: 'code' }, h('b', {}, digits(p.sku)), h('span', { class: 'ct' }, 'מהחשבונית של הספק')) : null,
+            !(p.codes ?? []).length
+              ? invoiceCodes(p).map((x) => h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'מהחשבונית של הספק · לא אומת, סרקו את המוצר'))) : null,
             (p.codes ?? []).map((x) => s.unlinking === x
               ? h('div', { class: 'confirm' },
                   h('div', {}, `להסיר את הברקוד ${x}? אחרי ההסרה סריקה שלו לא תמצא את "${shown(p)}" עד שיחברו אותו שוב.`),
                   h('div', { class: 'row' },
                     h('button', { class: 'danger', onclick: () => unlink(x) }, 'כן, הסר'),
                     h('button', { class: 'ghost', onclick: () => { s.unlinking = null; render(); } }, 'ביטול')))
-              : h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'נסרק בחנות'), h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר')))) : null,
+              : h('div', { class: 'code' }, h('b', {}, x),
+                  h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר')))) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
           existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
