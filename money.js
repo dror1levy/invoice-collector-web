@@ -113,14 +113,20 @@ export function nextDue(item, today) {
 export const cycleKey = (item, today) => nextDue(item, today) ?? today.slice(0, 7);
 export const chargedByCard = (b, link, from, to) => Object.values(b.charges).some((c) => c.link === link && c.date >= from && c.date <= to);
 
-/** 'hand' | 'invoice' | 'card' | null. paid(link, from, to): an invoice of the fixed expense in the cycle. */
+/** 'hand' | 'invoice' | null, as Money.isPaid. paid(link, from, to): an invoice of the fixed expense in the cycle. */
 export function isPaid(b, item, today, paid) {
   if (item.paidFor && item.paidFor === cycleKey(item, today)) return 'hand';
   if (!item.link) return null;
   const [from, to] = cycle(item, nextDue(item, today) ?? today);
-  if (paid(item.link, from, to)) return 'invoice';
-  return chargedByCard(b, item.link, from, to) ? 'card' : null;
+  return paid(item.link, from, to) ? 'invoice' : null;
 }
+
+// --- the money reminder (upload/MoneyReminder.kt) --------------------------------------------
+/** Whether a day has no takings (קופה) written yet; debts alone are not required. */
+export const missing = (b, day) => { const d = b.days[day]; return !d || d.deleted || d.register == null; };
+/** The days of the last `back` days (not today, not Saturdays) without takings, newest first. */
+export const missingDays = (b, today, back = 14) =>
+  Array.from({ length: back }, (_, i) => addDays(today, -(i + 1))).filter((d) => parse(d).getUTCDay() !== 6 && missing(b, d));
 /** What the next charge comes to: computed for an auto payment (VAT), else its amount. auto(item, due) -> number | null. */
 export function amountDue(item, today, auto) {
   if (!item.auto) return item.amount;
