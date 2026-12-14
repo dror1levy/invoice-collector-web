@@ -59,9 +59,32 @@ function sameSupplier(e, inv) {
 const wordsOk = (e, inv) =>
   e.words.length === 0 || e.words.some((w) => (inv.description ?? '').toLowerCase().includes(w.toLowerCase()));
 
+/**
+ * A member of a group (owner, 2026-12-14): a supplier from the owner's supplier names, matched
+ * exactly, by its tax id or any name it was read under; its words still check the description.
+ * {id, name, names, taxIds, words}
+ */
+function memberEntry(m, inv) {
+  const t = normalizeTaxId(inv.supplierTaxId);
+  if (t != null && m.taxIds.some((x) => normalizeTaxId(x) === t)) return { key: t, words: m.words, isTaxId: true };
+  const key = inv.supplierName ? normalizeName(inv.supplierName) : '';
+  if (!key) return null;
+  const n = m.names.find((x) => normalizeName(x) === key);
+  return n ? { key: n, words: m.words, isTaxId: false } : null;
+}
+
 export function matchingEntry(item, inv) {
+  for (const m of item.members ?? []) {
+    const e = memberEntry(m, inv);
+    if (e && wordsOk(e, inv)) return e;
+  }
   return entries(item).find((e) => sameSupplier(e, inv) && wordsOk(e, inv)) ?? null;
 }
+
+/** Every name / tax id a group is known by: its members' (with their words) and its keywords. */
+const withWords = (key, words) => (words.length ? `${key} | ${words.join(', ')}` : key);
+export const allNames = (item) => [...(item.members ?? []).flatMap((m) => m.names.map((n) => withWords(n, m.words))), ...item.matchers];
+export const allTaxIds = (item) => [...(item.members ?? []).flatMap((m) => m.taxIds.map((t) => withWords(t, m.words))), ...item.taxIds];
 
 /** The group of an invoice: the owner's choice for it, else the most specific matching entry. */
 export function groupFor(items, inv) {
@@ -89,7 +112,7 @@ export function checklist(items, invoices) {
     const mine = invoices.filter((_, k) => owner[k] === item);
     const ids = mine.filter((inv) => !inv.outsidePeriod).map((inv) => inv.id);
     const outsideIds = mine.filter((inv) => inv.outsidePeriod).map((inv) => inv.id);
-    const linked = item.matchers.length > 0 || item.taxIds.length > 0;
+    const linked = (item.members ?? []).length > 0 || item.matchers.length > 0 || item.taxIds.length > 0;
     const missing = Math.max(0, item.expectedPerPeriod - ids.length);
     return { item, found: ids.length, ids, outsideIds, linked, missing, complete: linked && missing === 0 };
   });

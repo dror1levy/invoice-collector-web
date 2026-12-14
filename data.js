@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, parsePeriod, productKey, vatRateFor } from './logic.js?v=60';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, vatRateFor } from './logic.js?v=61';
 
 const SEPARATOR = '\n';
 
@@ -33,12 +33,66 @@ export class Data {
   loadGroups() {
     const g = this.groupCols;
     const extra = [g.has('on_account') ? 'on_account' : '0 AS on_account', g.has('delivery_note_lines') ? 'delivery_note_lines' : '0 AS delivery_note_lines'];
-    return rows(this.db, `SELECT id, title, expected_count, matchers, tax_ids, kind, ${extra.join(', ')} FROM recurring_items ORDER BY sort, id`).map((r) => ({
-      id: r.id, title: r.title, expectedPerPeriod: r.expected_count, kind: r.kind,
-      matchers: String(r.matchers ?? '').split(SEPARATOR).filter((s) => s.trim()),
-      taxIds: String(r.tax_ids ?? '').split(SEPARATOR).filter((s) => s.trim()),
-      onAccount: !!r.on_account, deliveryNoteLines: !!r.delivery_note_lines,
-    }));
+    // Since the phone's v18 (owner, 2026-12-14) a group holds its suppliers from the supplier names
+    // (group_suppliers) and keywords; matchers / tax_ids then only repeat them. An older backup: as before.
+    const members = this.hasMembers ? this.loadMembers() : null;
+    const lines = (s) => String(s ?? '').split(SEPARATOR).filter((x) => x.trim());
+    return rows(this.db, `SELECT id, title, expected_count, matchers, tax_ids, ${members ? 'keywords' : "'' AS keywords"}, kind, ${extra.join(', ')} FROM recurring_items ORDER BY sort, id`).map((r) => {
+      const keywords = lines(r.keywords);
+      return {
+        id: r.id, title: r.title, expectedPerPeriod: r.expected_count, kind: r.kind,
+        matchers: members ? keywords.filter((k) => !parseEntry(k).isTaxId) : lines(r.matchers),
+        taxIds: members ? keywords.filter((k) => parseEntry(k).isTaxId) : lines(r.tax_ids),
+        members: members?.get(r.id) ?? [],
+        onAccount: !!r.on_account, deliveryNoteLines: !!r.delivery_note_lines,
+      };
+    });
+  }
+
+  get hasMembers() {
+    return this.groupCols.has('keywords') && rows(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name='group_suppliers'").length > 0;
+  }
+
+  /** The owner's supplier names: {id, name, reads: [{name, taxId}]}. */
+  supplierNames() {
+    if (!this.hasMembers) return [];
+    const reads = new Map();
+    for (const r of rows(this.db, 'SELECT name_id, read_name, tax_id FROM supplier_name_reads ORDER BY id')) {
+      if (!reads.has(r.name_id)) reads.set(r.name_id, []);
+      reads.get(r.name_id).push({ name: r.read_name, taxId: r.tax_id });
+    }
+    return rows(this.db, 'SELECT id, name FROM supplier_names ORDER BY name').map((r) => ({ id: r.id, name: r.name, reads: reads.get(r.id) ?? [] }));
+  }
+
+  /** The owner's name for a supplier read as name / taxId (SupplierNameMap.nameFor), or null. */
+  ownerName(name, taxId) {
+    this.names ??= this.supplierNames();
+    const t = normalizeTaxId(taxId);
+    const byTax = t && this.names.find((e) => e.reads.some((r) => r.taxId && normalizeTaxId(r.taxId) === t));
+    if (byTax) return byTax.name;
+    const key = name ? normalizeName(name) : '';
+    return (key && this.names.find((e) => e.reads.some((r) => normalizeName(r.name) === key))?.name) || null;
+  }
+
+  /** group id -> its members (GroupStore.member on the phone). */
+  loadMembers() {
+    const byId = new Map(this.supplierNames().map((e) => [e.id, e]));
+    const out = new Map();
+    for (const r of rows(this.db, 'SELECT group_id, name_id, words FROM group_suppliers')) {
+      const e = byId.get(r.name_id);
+      if (!e) continue;
+      const names = [];
+      for (const n of [e.name, ...e.reads.map((x) => x.name)]) if (!names.some((x) => normalizeName(x) === normalizeName(n))) names.push(n);
+      const member = {
+        id: e.id, name: e.name, names,
+        taxIds: [...new Set(e.reads.map((x) => x.taxId).filter(Boolean))],
+        words: String(r.words ?? '').split(',').map((w) => w.trim()).filter(Boolean),
+      };
+      if (!out.has(r.group_id)) out.set(r.group_id, []);
+      out.get(r.group_id).push(member);
+    }
+    for (const list of out.values()) list.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    return out;
   }
 
   /** Every document with its reading, for one period or all. */
@@ -50,7 +104,8 @@ export class Data {
              i.id AS invoice_id, i.doc_type, i.invoice_number, i.invoice_date, i.amount_before_vat, i.vat_amount, i.total,
              i.issues, i.confirmed_at, i.raw_extraction, s.name AS supplier_name, s.tax_id AS supplier_tax_id,
              ${this.col('billing_start')} AS billing_start, ${this.col('billing_end')} AS billing_end,
-             ${this.col('description')} AS description, ${this.col('group_id')} AS group_id
+             ${this.col('description')} AS description, ${this.col('group_id')} AS group_id,
+             ${this.col('read_supplier_name')} AS read_supplier_name
       FROM documents d JOIN periods p ON p.id = d.period_id
       LEFT JOIN invoices i ON i.document_id = d.id LEFT JOIN suppliers s ON s.id = i.supplier_id
       ${where} ORDER BY d.file_name`, periodId == null ? [] : [periodId]).map((r) => {

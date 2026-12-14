@@ -1,16 +1,16 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=60';
-import { Data } from './data.js?v=60';
-import { timeChart } from './charts.js?v=60';
-import * as M from './money.js?v=60';
-import { account, matchAll, merge, parseStatement } from './card.js?v=60';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=60';
-import * as S from './orders.js?v=60';
+import { CONFIG } from './config.js?v=61';
+import { Data } from './data.js?v=61';
+import { timeChart } from './charts.js?v=61';
+import * as M from './money.js?v=61';
+import { account, matchAll, merge, parseStatement } from './card.js?v=61';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=61';
+import * as S from './orders.js?v=61';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=60';
+} from './logic.js?v=61';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1465,7 +1465,8 @@ function invoicesForMatching() {
   return state.data.documents()
     .filter((d) => d.invoice_id != null && !EXCLUDED.includes(d.status))
     .map((d) => ({ documentId: d.id, supplierName: d.supplier_name, supplierTaxId: d.supplier_tax_id, date: d.invoice_date?.slice(0, 10) ?? null,
-      total: d.total, groupId: d.group?.id ?? null, description: d.description, folder: d.folder_name }));
+      total: d.total, groupId: d.group?.id ?? null, description: d.description, folder: d.folder_name,
+      readName: d.read_supplier_name && d.read_supplier_name !== d.supplier_name ? d.read_supplier_name : null }));
 }
 
 async function addStatements(files) {
@@ -1901,7 +1902,7 @@ function gmailView(chosen) {
     check ? h('input', { type: 'checkbox', checked: g.picked.has(i) || null, onchange: (e) => { e.target.checked ? g.picked.add(i) : g.picked.delete(i); render(); } }) : null,
     h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, i.linkOnly ? i.name : ltr(i.name)),
       h('div', { class: 'muted' }, [new Date(i.received).toLocaleDateString('he-IL'), i.from.replace(/<.*>/, '').replace(/"/g, '').trim(), i.subject].filter(Boolean).join(' · ')),
-      i.reading ? h('div', { class: 'reading' }, [i.reading.extraction?.supplier_name, displayDate(i.reading.extraction?.invoice_date),
+      i.reading ? h('div', { class: 'reading' }, [state.data?.ownerName(i.reading.extraction?.supplier_name, i.reading.extraction?.supplier_tax_id) ?? i.reading.extraction?.supplier_name, displayDate(i.reading.extraction?.invoice_date),
         i.reading.extraction?.invoice_number ? '#' + i.reading.extraction.invoice_number : null, i.reading.extraction?.total != null ? money(i.reading.extraction.total) : null].filter(Boolean).join(' · ')) : null),
     i.have ? pill(`כבר קיימת בתקופה ${parsePeriod(i.have.folder)?.label ?? i.have.folder}${i.have.pending ? ' (ממתינה לטלפון)' : ''}`, 'neutral') : null,
     i.target && i.target !== g.period ? pill(`תעלה לתקופה ${parsePeriod(i.target)?.label} (לפי התאריך)`, 'info') : null,

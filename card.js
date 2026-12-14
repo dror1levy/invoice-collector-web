@@ -1,7 +1,7 @@
 // The credit card check, ported from the Android code (core/CardStatement.kt, core/CardMatcher.kt)
 // so the web shows the same result: card charges against invoices, suppliers on account checked
 // by the invoices that add up to each payment. Pure functions, no DOM.
-import { normalizeName, normalizeTaxId, parseEntry, sameName } from './logic.js?v=60';
+import { allNames, allTaxIds, normalizeName, normalizeTaxId, parseEntry, sameName } from './logic.js?v=61';
 
 const DAY = 86400000;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY); // b - a, ISO dates
@@ -89,9 +89,13 @@ function nameScore(merchant, supplier) {
   return normalizeName(supplier).split(' ').some((w) => w.length >= 3 && a.has(w)) ? 1 : 0;
 }
 
+/** The best of the owner's name and the name read: a card shows the business's own name (owner, 2026-12-14). */
+const scoreOf = (merchant, inv) => Math.max(nameScore(merchant, inv.supplierName), nameScore(merchant, inv.readName));
+
 /** An on-account supplier: every invoice of the supplier its entries name, whatever group it is in. */
 export function account(group) {
-  const entries = [...group.taxIds, ...group.matchers].map(parseEntry).filter((e) => e.key);
+  // Its members' names and tax ids too (owner, 2026-12-14: groups hold suppliers from the supplier names).
+  const entries = [...allTaxIds(group), ...allNames(group)].map(parseEntry).filter((e) => e.key);
   return {
     groupId: group.id, title: group.title,
     namesMerchant: (merchant) => entries.filter((e) => !e.isTaxId).some((e) =>
@@ -101,8 +105,10 @@ export function account(group) {
         const t = normalizeTaxId(inv.supplierTaxId);
         return t != null && normalizeTaxId(e.key) === t;
       }
+      // By the owner's name for the supplier or the name read (CardMatcher.Account.owns).
       const key = normalizeName(e.key);
-      return !!inv.supplierName && key.length > 0 && (normalizeName(inv.supplierName).includes(key) || sameName(e.key, inv.supplierName));
+      return key.length > 0 && [inv.supplierName, inv.readName].filter(Boolean)
+        .some((n) => normalizeName(n).includes(key) || sameName(e.key, n));
     }),
   };
 }
@@ -137,7 +143,7 @@ const subsetSumOrSingle = (group, target) => {
  * Returns {results: [{transaction, outcome, invoice}], accounts: [balance]}.
  */
 export function matchAll(transactions, invoices, period, accounts) {
-  const accountOf = (merchant) => accounts.find((a) => a.namesMerchant(merchant) || invoices.some((i) => a.owns(i) && nameScore(merchant, i.supplierName) > 0));
+  const accountOf = (merchant) => accounts.find((a) => a.namesMerchant(merchant) || invoices.some((i) => a.owns(i) && scoreOf(merchant, i) > 0));
   const accountOfTx = new Map(transactions.map((t) => [t, accountOf(t.merchant)]));
 
   const balances = accounts.flatMap((a) => {
@@ -171,7 +177,7 @@ export function matchAll(transactions, invoices, period, accounts) {
     if (needsNoInvoice(t)) { results[i] = { transaction: t, outcome: 'no_invoice' }; continue; }
     const candidates = singles.filter((inv) => !used.has(inv.documentId) && inv.total != null && Math.abs(inv.total - t.amount) < 0.05
       && (!inv.date || (days(t.date, inv.date) >= -DAYS_BEFORE && days(t.date, inv.date) <= DAYS_AFTER)));
-    candidates.sort((a, b) => nameScore(t.merchant, b.supplierName) - nameScore(t.merchant, a.supplierName)
+    candidates.sort((a, b) => scoreOf(t.merchant, b) - scoreOf(t.merchant, a)
       || (a.date ? Math.abs(days(t.date, a.date)) : 99) - (b.date ? Math.abs(days(t.date, b.date)) : 99));
     const best = candidates[0];
     if (best) { used.add(best.documentId); results[i] = { transaction: t, outcome: 'matched', invoice: best }; }
