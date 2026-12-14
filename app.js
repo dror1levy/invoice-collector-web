@@ -1,16 +1,16 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=64';
-import { Data } from './data.js?v=64';
-import { timeChart } from './charts.js?v=64';
-import * as M from './money.js?v=64';
-import { account, matchAll, merge, parseStatement } from './card.js?v=64';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=64';
-import * as S from './orders.js?v=64';
+import { CONFIG } from './config.js?v=65';
+import { Data } from './data.js?v=65';
+import { timeChart } from './charts.js?v=65';
+import * as M from './money.js?v=65';
+import { account, matchAll, merge, parseStatement } from './card.js?v=65';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=65';
+import * as S from './orders.js?v=65';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=64';
+} from './logic.js?v=65';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2338,8 +2338,8 @@ function cashDayCard(b, day, today, link) {
   const kv = (k, v) => h('div', { class: 'mn-row mn-kv' }, h('span', { class: 'grow muted' }, k), h('b', {}, v));
   return h('section', { class: 'mn-card mn-stack' }, head,
     d.changed ? h('div', { class: 'mn-small muted' }, 'השעות של היום שונו על ידי העובדים.') : null,
-    shiftsShown.length ? shiftsShown.map((sh) => h('div', { class: 'mn-inner cash-shift' },
-      h('div', { class: 'mn-row' }, h('div', { class: 'strong grow' }, name(sh.id)), sh.from ? h('span', { class: 'mn-small muted' }, ltr(`${sh.from}–${sh.to}`)) : null),
+    shiftsShown.length ? shiftsShown.map((sh) => h('div', { class: `mn-inner cash-shift ${sh.id === 'evening' ? 'evening' : 'morning'}` },
+      h('div', { class: 'mn-row' }, h('div', { class: 'strong grow' }, h('span', { class: 'shift-ic', 'aria-hidden': 'true' }, sh.id === 'evening' ? '☾' : '☀'), name(sh.id)), sh.from ? h('span', { class: 'mn-small muted' }, ltr(`${sh.from}–${sh.to}`)) : null),
       h('div', { class: 'mn-small' }, 'במשמרת: ', (d.present[sh.id] ?? []).map((p) => p.name).join(', ') || '—'),
       d.entries.filter((e) => e.shift === sh.id).map((e) => h('div', { class: 'mn-row cash-entry' }, pill(CASH_TYPE[e.type], CASH_TONE[e.type]),
         h('div', { class: 'grow' }, e.note || CASH_TYPE[e.type], h('span', { class: 'mn-small muted' }, ` · ${e.by}`)), h('b', {}, money(e.amount))))))

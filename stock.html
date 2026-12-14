@@ -165,6 +165,12 @@
     .shift-head { display: flex; align-items: center; gap: 8px; margin: 0 4px; }
     .shift-head h2 { flex: 1; margin: 0; font-size: 17px; color: var(--ink); }
     .shift-head .hrs { font-size: 14px; color: var(--ink-2); unicode-bidi: plaintext; }
+    /* Morning and evening apart at a glance (owner, 2026-12-14): a warm or a cool tint and a stripe on the start edge. */
+    .card.shift.morning { background: color-mix(in srgb, var(--warning-bg) 60%, var(--surface-2)); border-inline-start: 6px solid var(--warning); }
+    .card.shift.evening { background: color-mix(in srgb, var(--info-bg) 60%, var(--surface-2)); border-inline-start: 6px solid var(--info); }
+    .shift-ic { font-size: 18px; line-height: 1; }
+    .card.shift.morning .shift-ic { color: var(--warning); }
+    .card.shift.evening .shift-ic { color: var(--info); }
     .pill.now { background: var(--success-bg); color: var(--success); }
     .pill.advance { background: var(--info-bg); color: var(--info); }
     .pill.wage { background: var(--success-bg); color: var(--success); }
@@ -920,8 +926,8 @@
         const list = d.entries.filter((e) => e.shift === sh.id || (i === 0 && !ids.includes(e.shift))).sort((a, b) => a.at - b.at);
         const people = d.present[sh.id] ?? [];
         const amIn = people.some((p) => p.mine);
-        out.push(h('div', { class: 'card' },
-          h('div', { class: 'shift-head' }, h('h2', {}, shiftName(d, sh.id)), h('span', { class: 'hrs' }, `${sh.from}–${sh.to}`),
+        out.push(h('div', { class: `card shift ${sh.id === 'evening' ? 'evening' : 'morning'}` },
+          h('div', { class: 'shift-head' }, h('span', { class: 'shift-ic', 'aria-hidden': 'true' }, sh.id === 'evening' ? '☾' : '☀'), h('h2', {}, shiftName(d, sh.id)), h('span', { class: 'hrs' }, `${sh.from}–${sh.to}`),
             d.current === sh.id ? h('span', { class: 'pill now' }, 'עכשיו') : null),
           h('div', { class: 'workers' }, h('span', { class: 'lbl' }, 'במשמרת:'),
             people.length ? people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)) : h('span', { class: 'lbl' }, 'עוד אף אחד'),
