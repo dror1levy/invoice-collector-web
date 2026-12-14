@@ -935,6 +935,12 @@
       return out;
     }
 
+    /** The close taken back: the register is open again, to be closed anew. */
+    async function undoClose() {
+      if (!confirm('לבטל את סגירת הקופה? אפשר לסגור אותה שוב אחר כך.')) return;
+      if (await dayCall('closeUndo', {})) { toast('סגירת הקופה בוטלה'); render(); }
+    }
+
     function closeCard(d) {
       const c = d.close, sum = d.summary;
       return h('div', { class: 'card' },
@@ -948,8 +954,12 @@
           c.note ? h('div', { class: 'note-line' }, c.note) : null,
           h('div', { class: 'note-line' }, `נסגרה על ידי ${c.mine ? 'אתה' : c.name} ב-${hhmm(c.at)}`,
             c.edits.length ? ` · תוקנה על ידי ${c.edits.at(-1).name} ב-${hhmm(c.edits.at(-1).at)}` : ''),
-          h('button', { class: 'ghost', onclick: () => openSheet({ kind: 'close' }) }, 'תיקון'))
-          : [h('p', { class: 'muted' }, 'בסוף היום: בכמה נסגרה הקופה, כמה מזה באשראי וכמה חובות הוחזרו.'),
+          // Anyone may correct the amounts or take the close back (owner, 2026-12-14).
+          h('div', { class: 'two' },
+            h('button', { class: 'ghost', onclick: () => openSheet({ kind: 'close' }) }, 'תיקון'),
+            h('button', { class: 'ghost danger-text', onclick: undoClose }, 'ביטול סגירה')))
+          : [d.undone ? h('div', { class: 'note-line' }, `הסגירה על ${ils(d.undone.register)} בוטלה על ידי ${d.undone.name} ב-${hhmm(d.undone.at)}`) : null,
+            h('p', { class: 'muted' }, 'בסוף היום: בכמה נסגרה הקופה, כמה מזה באשראי וכמה חובות הוחזרו.'),
             h('button', { class: 'primary', onclick: () => openSheet({ kind: 'close' }) }, 'סגירת קופה')]);
     }
 
