@@ -1,16 +1,16 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=63';
-import { Data } from './data.js?v=63';
-import { timeChart } from './charts.js?v=63';
-import * as M from './money.js?v=63';
-import { account, matchAll, merge, parseStatement } from './card.js?v=63';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=63';
-import * as S from './orders.js?v=63';
+import { CONFIG } from './config.js?v=64';
+import { Data } from './data.js?v=64';
+import { timeChart } from './charts.js?v=64';
+import * as M from './money.js?v=64';
+import { account, matchAll, merge, parseStatement } from './card.js?v=64';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=64';
+import * as S from './orders.js?v=64';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=63';
+} from './logic.js?v=64';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -102,6 +102,7 @@ function signIn(extraScope) {
     callback: (resp) => {
       if (resp.error) { show(errorView('ההתחברות נכשלה: ' + resp.error)); return; }
       state.token = resp.access_token;
+      if (!state.money?.book) state.money = null; // the money book is read again with the new token
       state.scopes = resp.scope ?? '';
       localSet(AUTH_KEY, JSON.stringify({ token: resp.access_token, scopes: state.scopes, expires: Date.now() + (+resp.expires_in || 3600) * 1000 }));
       localSet(SIGNED_IN_KEY, '1');
@@ -2098,7 +2099,8 @@ async function loadMoney() {
     try { state.money = { book: M.fromJson(await (await fetch('dev-money.json', { cache: 'no-store' })).json()), id: null, dev: true }; } catch { state.money = { error: 'אין עותק בדיקה' }; }
     render(); return;
   }
-  if (!state.token) { state.money = { error: 'צריך להתחבר כדי לראות ולעדכן' }; render(); return; }
+  // Drawn after the view that called this has shown its "טוען…", or that would cover the error.
+  if (!state.token) { state.money = { error: 'צריך להתחבר כדי לראות ולעדכן' }; queueMicrotask(render); return; }
   state.money = { ...(state.money ?? {}), loading: true };
   try {
     const f = (await driveList("appProperties has { key='role' and value='money' } and trashed=false", 'id'))[0];
