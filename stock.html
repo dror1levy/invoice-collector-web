@@ -161,6 +161,11 @@
     .tbl .nowrap { white-space: nowrap; }
     .tbl .ltr { direction: ltr; unicode-bidi: isolate; }
     .tbl .sub { font-size: 12px; color: var(--ink-2); }
+    .tbl.pay tr.sum td { background: #fff2cc; font-weight: 700; }
+    .tbl.pay tr.total td { background: #fde2d0; font-weight: 800; }
+    .tbl .num.neg { color: #c00000; }
+    nav.tabs button span.ic { position: relative; }
+    nav.tabs .new-dot { position: absolute; top: 2px; inset-inline-end: 10px; width: 10px; height: 10px; border-radius: 50%; background: #d93025; }
     .tbl tr.has-note td { padding-bottom: 2px; }
     .tbl tr.note-row td { border-top: 0; padding-top: 0; color: var(--ink-2); font-size: 13px; }
     .tbl .pill { font-size: 11px; padding: 2px 8px; }
@@ -218,6 +223,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
+    import { PAY_ROWS, cellText } from './pay.js?v=68';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -286,6 +292,8 @@
           async daysBetween(a, b) { return Object.values(saved.days).filter((x) => x.date >= a && x.date <= b).map((x) => structuredClone(x)); },
           async getSchedule() { return saved.schedule && structuredClone(saved.schedule); },
           async updateSchedule(change) { const rec = structuredClone(saved.schedule ?? {}); change(rec); saved.schedule = rec; keep(); },
+          async getPay(m) { return saved.pay?.[m] ? structuredClone(saved.pay[m]) : null; },
+          async setPay(m, rec) { saved.pay = { ...saved.pay, [m]: structuredClone(rec) }; keep(); },
         };
         const at = q.get('at');
         devOps = C.cashOps(store, async (t, b) => console.log('owner told:', t, b), () => {
@@ -1084,6 +1092,7 @@
       const items = [...m.items].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 0) - (b.at ?? 0));
       const hours = items.some((it) => it.from);
       const dayLetter = (date) => 'אבגדהוש'[new Date(date + 'T12:00:00Z').getUTCDay()];
+      if (m.pay) paySeen(m.pay.sentAt);
       return [
         h('div', { class: 'card' },
           h('div', { class: 'shift-head' }, h('h2', {}, 'חודש'),
@@ -1091,6 +1100,8 @@
               m.months.map((x) => h('option', { value: x, selected: x === m.month }, monthName(x))))),
           h('div', { class: 'totals' }, h('div', {}, h('span', {}, 'מקדמות'), h('b', {}, ils(m.advance))), h('div', {}, h('span', {}, 'שכר יומי'), h('b', {}, ils(m.wage)))),
           m.hours ? h('div', { class: 'note-line' }, `${hoursText(m.hours)} בשכר יומי`) : null),
+        // The pay the owner sent (owner, 2026-12-14), then the advances.
+        ...(m.pay ? payCard(m.pay, dayLetter) : []),
         h('div', { class: 'card' },
           items.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
             h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סוג', 'סכום', hours ? 'שעות' : null].filter(Boolean).map((x) => h('th', {}, x)))),
@@ -1110,6 +1121,35 @@
       ];
     }
 
+    // --- one's own pay of the month, as the owner sent it to the accountant (owner, 2026-12-14) ----
+    const PAY_SEEN = 'pay-seen-at';
+    const payNew = () => { const p = s.day?.pay; return !!p && p.sentAt > +(localStorage.getItem(PAY_SEEN) ?? 0); };
+    function paySeen(at) {
+      if (at <= +(localStorage.getItem(PAY_SEEN) ?? 0)) return;
+      try { localStorage.setItem(PAY_SEEN, String(at)); } catch {}
+      document.querySelector('nav.tabs .new-dot')?.remove();
+    }
+    function payCard(p, dayLetter) {
+      const sent = new Date(p.sentAt);
+      return [
+        h('div', { class: 'card' },
+          h('h2', {}, 'סיכום שכר'),
+          h('div', { class: 'note-line' }, `כפי שנשלח לרואה החשבון ב-${sent.getDate()}.${sent.getMonth() + 1}`),
+          h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl pay' },
+            h('tbody', {}, PAY_ROWS.map(([label, get, kind], i) => h('tr', { class: kind === 'sum' ? (i === PAY_ROWS.length - 1 ? 'total' : 'sum') : null },
+              h('td', {}, label), h('td', { class: 'num' + (kind === 'sum' && get(p) < 0 ? ' neg' : '') }, cellText(get(p), kind) + (kind === 'num' || kind == null ? '' : ' ₪'))))))),
+          p.missing ? h('div', { class: 'note-line' }, `⚠ ${p.missing === 1 ? 'החתמה אחת' : `${p.missing} החתמות`} בלי יציאה: השעות שלהן לא נספרו בדוח הנוכחות.`) : null),
+        p.shifts?.length ? h('div', { class: 'card' },
+          h('h2', {}, 'דוח נוכחות'),
+          h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+            h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'כניסה', 'יציאה', 'שעות'].map((x) => h('th', {}, x)))),
+            h('tbody', {}, p.shifts.map((x) => h('tr', {},
+              h('td', { class: 'nowrap' }, ddmm(x.date)), h('td', {}, dayLetter(x.date)), h('td', { class: 'ltr' }, x.from ?? ''),
+              h('td', { class: 'ltr' }, x.to ?? h('span', { class: 'pill other' }, 'בלי יציאה')), h('td', { class: 'num' }, x.hours != null ? cellText(x.hours, 'num') : '')))),
+            h('tfoot', {}, h('tr', { class: 'total' }, h('td', { colspan: 4 }, 'סה"כ שעות בשכר'), h('td', { class: 'num' }, cellText(p.hours, 'num'))))))) : null,
+      ];
+    }
+
     // --- the tabs ---------------------------------------------------------------------------------
     const TAB_ICONS = {
       today: '<svg viewBox="0 0 24 24"><path d="M19 14V6c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zm-9-1c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-6v11c0 1.1-.9 2-2 2H4v-2h17V7h2z"/></svg>',
@@ -1120,7 +1160,7 @@
     function goTab(t) {
       s.tab = t; s.cs = null;
       try { localStorage.setItem('stock-tab', t); } catch {}
-      if (t === 'mine') loadMine();
+      if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
       render();
       scrollTo(0, 0);
@@ -1128,7 +1168,8 @@
     function tabbar(owner) {
       const tabs = [['today', 'קופה'], ['stock', 'מלאי'], owner ? null : ['mine', 'שלי']].filter(Boolean);
       return h('nav', { class: 'tabs' }, tabs.map(([t, label]) =>
-        h('button', { class: s.tab === t ? 'on' : null, onclick: () => goTab(t) }, h('span', { class: 'ic', html: TAB_ICONS[t] }), label)));
+        h('button', { class: s.tab === t ? 'on' : null, onclick: () => goTab(t) }, h('span', { class: 'ic', html: TAB_ICONS[t] },
+          t === 'mine' && payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null), label)));
     }
 
     // --- voice search -------------------------------------------------------------------------

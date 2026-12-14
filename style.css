@@ -706,3 +706,16 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }
+/* the month's pay (owner, 2026-12-14) */
+.pay-open { margin-top: 8px; display: inline-flex; gap: 6px; align-items: center; }
+.pay-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: .5px solid var(--grid); }
+.pay-who .select { max-width: 50%; }
+.pay-full { flex-basis: 100%; }
+.pay-warn { color: var(--warning); }
+.pay-table td, .pay-table th { text-align: center; }
+.pay-table td:first-child, .pay-table th:first-child { text-align: start; white-space: nowrap; }
+.pay-table td.num { text-align: center; }
+.pay-table tr.pay-sum td { background: #fff2cc; font-weight: 700; }
+.pay-table tr.pay-sum:last-child td { background: #fde2d0; }
+.pay-in { width: 64px; text-align: center; font: inherit; padding: 3px; border: 1px solid var(--outline, #ccc); border-radius: 6px; background: var(--surface); color: inherit; direction: ltr; }
+.pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
