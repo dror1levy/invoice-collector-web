@@ -1,7 +1,7 @@
 // The credit card check, ported from the Android code (core/CardStatement.kt, core/CardMatcher.kt)
 // so the web shows the same result: card charges against invoices, suppliers on account checked
 // by the invoices that add up to each payment. Pure functions, no DOM.
-import { normalizeName, normalizeTaxId, parseEntry, sameName } from './logic.js?v=58';
+import { normalizeName, normalizeTaxId, parseEntry, sameName } from './logic.js?v=60';
 
 const DAY = 86400000;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY); // b - a, ISO dates
@@ -146,15 +146,18 @@ export function matchAll(transactions, invoices, period, accounts) {
     const paymentsFrom = period ? `${period.year}-${String(period.start).padStart(2, '0')}-01` : payments[0].date;
     const to = period ? new Date(Date.UTC(period.year, period.end, 0)).toISOString().slice(0, 10) : payments[payments.length - 1].date;
     const invoicesFrom = new Date(Date.parse(paymentsFrom) - ACCOUNT_DAYS_BEFORE * DAY).toISOString().slice(0, 10);
-    const own = invoices.filter((i) => a.owns(i) && i.date && i.total != null && i.date >= invoicesFrom && i.date <= to).sort((x, y) => x.date.localeCompare(y.date));
-    const free = [...own];
+    // As in CardMatcher.kt: the hints look through the invoices in their given order; only the
+    // lists shown are sorted by date. Invoices without a total stay listed but are left out of the sums.
+    const mine = invoices.filter((i) => a.owns(i) && i.date && i.date >= invoicesFrom && i.date <= to);
+    const free = [...mine];
     const hints = new Map();
     for (const p of payments) {
       const limit = new Date(Date.parse(p.date) + DAYS_AFTER * DAY).toISOString().slice(0, 10);
-      const found = subsetSumOrSingle(free.filter((i) => i.date <= limit), Math.round(p.amount * 100));
+      const found = subsetSumOrSingle(free.filter((i) => i.total != null && i.date <= limit), Math.round(p.amount * 100));
       if (found) { hints.set(p, found); found.forEach((i) => free.splice(free.indexOf(i), 1)); }
     }
-    return [{ account: a, payments, invoices: own, hints, unassigned: free }];
+    const byDate = (x, y) => x.date.localeCompare(y.date);
+    return [{ account: a, payments, invoices: [...mine].sort(byDate), hints, unassigned: free.sort(byDate) }];
   });
 
   const singles = invoices.filter((i) => !accounts.some((a) => a.owns(i)));

@@ -1,0 +1,352 @@
+// The orders' rules, as the phone's core/Stock.kt: the shared stock list (cloud function "stock")
+// read into a state, the open order of each supplier, the message to the supplier, and the
+// products' names, colors, models and search. Pure functions, no page here.
+
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // Kotlin's String order (by UTF-16 units)
+const SPACES = /\s+/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// --- names --------------------------------------------------------------------------------------
+const KIT_ONLY = /\b(full kit|vape kit|kit)\b/gi;
+const SHORT_SPEC = /^\d+(\.\d+)?(w|mah|ml|pcs)$/i;
+
+/** The invoice's name without "Kit" and the specs (40W, 1500mAh, 3ml, 3pcs); the variant stays. */
+export function shortName(name) {
+  const base = name.split('(')[0].replace(KIT_ONLY, ' ').split(SPACES).filter((w) => w && !SHORT_SPEC.test(w)).join(' ');
+  const variant = name.includes('(') ? '(' + name.slice(name.indexOf('(') + 1).trim().replace(/\)$/, '').trim() + ')' : '';
+  return [base, variant].filter((x) => x.trim()).join(' ') || name;
+}
+
+/** A series' product by the series and its variant: "Oxva Nexlim Pod (Black Warrior)". */
+function seriesName(p) {
+  if (!p.series || !p.name.trimEnd().endsWith(')')) return null;
+  const variant = p.name.slice(p.name.indexOf('(') + 1).trim().replace(/\)$/, '').trim();
+  if (!variant) return null;
+  const pod = /^oxva/i.test(p.series) && !/pods$/i.test(p.series) && !/pod$/i.test(p.series);
+  return `${p.series}${pod ? ' Pod' : ''} (${variant})`;
+}
+
+/** The name the orders show: the owner's short name, a series' name, or the short invoice name. */
+export const shown = (p) => p.nick || seriesName(p) || shortName(p.name);
+/** The name without its variant in parentheses (versions are named "root (variant)"). */
+export const root = (p) => p.name.replace(/\s*\(.*\)\s*$/, '').trim();
+
+const FINALS = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+const PUNCT = /["'׳״`.,()\-_/+]/g;
+/** For search: lower case, no punctuation or niqqud, Hebrew final letters as regular ones. */
+export const normalize = (text) => String(text ?? '').toLowerCase().replace(/[֑-ׇ]/g, '').replace(/[ךםןףץ]/g, (c) => FINALS[c])
+  .replace(PUNCT, ' ').replace(/\s+/g, ' ').trim();
+
+/** Every word of [query] is in the product's names, other names, code or barcodes. */
+export function matches(p, query, supplier = '') {
+  const hay = normalize([p.nick, p.name, p.sku, supplier, ...p.aliases, ...p.codes].join(' '));
+  return normalize(query).split(' ').filter(Boolean).every((w) => hay.includes(w));
+}
+
+// --- colors -------------------------------------------------------------------------------------
+const COLORS = [
+  ['שחור', 0x1A1A1A], ['black', 0x1A1A1A], ['לבנ', 0xFFFFFF], ['white', 0xFFFFFF], ['אדומ', 0xC62828], ['red', 0xC62828],
+  ['כחול', 0x1E5AA8], ['blue', 0x1E5AA8], ['נייבי', 0x1B2A4A], ['navy', 0x1B2A4A], ['תכלת', 0x6EC1E4], ['טורקיז', 0x1AA6A6], ['turquoise', 0x1AA6A6],
+  ['ירוק', 0x2E7D32], ['green', 0x2E7D32], ['זית', 0x5B6236], ['olive', 0x5B6236], ['חאקי', 0xB5A36A], ['khaki', 0xB5A36A],
+  ['קויוט', 0x81613C], ['coyote', 0x81613C], ['טאנ', 0xC8A878], ['tan', 0xC8A878], ['בז', 0xD9C7A3], ['beige', 0xD9C7A3],
+  ['חומ', 0x6D4C2F], ['brown', 0x6D4C2F], ['אפור', 0x8A8A8A], ['grey', 0x8A8A8A], ['gray', 0x8A8A8A], ['צהוב', 0xF2C200], ['yellow', 0xF2C200],
+  ['כתומ', 0xEF7D1A], ['orange', 0xEF7D1A], ['ורוד', 0xE88BB0], ['pink', 0xE88BB0], ['סגול', 0x7B3FA0], ['purple', 0x7B3FA0],
+  ['זהב', 0xC9A227], ['gold', 0xC9A227], ['כספ', 0xBFC4C8], ['כסופ', 0xBFC4C8], ['silver', 0xBFC4C8], ['בורדו', 0x6E1A2B],
+  ['מולטיקאמ', null], ['מולטיקמ', null], ['multicam', null], ['camo', null], ['הסוואה', null],
+];
+const NO_COLORS = ['קיוסק', 'טבק', 'עישון', 'שתייה'];
+const ENDINGS = ['', 'ה', 'ימ', 'ות', 'י', 's'];
+
+/** The colors named in [text], in order (at most three); rgb null is camouflage. */
+export function colors(text) {
+  const out = new Map();
+  for (const word of normalize(text).split(' ').map((w) => [...w].filter((c) => /[\p{L}\p{N}]/u.test(c)).join(''))) {
+    const forms = word.length > 3 && 'ובה'.includes(word[0]) ? [word, word.slice(1)] : [word];
+    let hit = null;
+    for (const w of forms) { hit = COLORS.find(([c]) => ENDINGS.some((e) => w === c + e)); if (hit) break; }
+    if (!hit) continue;
+    if (!out.has(hit[1])) out.set(hit[1], { word: hit[0], rgb: hit[1] });
+  }
+  return [...out.values()].slice(0, 3);
+}
+
+/** A product's colors: its exact ones (from the maker), else those in its names (not for flavors). */
+export const productColors = (p) => (p.swatches.length ? p.swatches.map((rgb) => ({ word: '', rgb }))
+  : NO_COLORS.some((w) => p.cat.includes(w)) ? [] : colors(`${p.name} ${p.nick}`));
+
+// --- the state ----------------------------------------------------------------------------------
+const strings = (a) => (Array.isArray(a) ? a.map(String).filter((x) => x.trim()) : []);
+const numOrNull = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
+
+/** The list as read from the cloud ("init"), as the phone's Stock.State. */
+export function stateOf(raw) {
+  const all = (raw.products ?? []).map((x) => ({
+    id: String(x.id), sid: String(x.sid ?? ''), name: x.name ?? '', nick: x.nick ?? '', sku: x.sku ?? '', last: x.last ?? '',
+    lastQty: numOrNull(x.lastQty), count: x.count ?? 0, hidden: !!x.hidden, byVariants: !!x.byVariants,
+    manual: !!x.manual || String(x.id).startsWith('m:'), cat: x.cat ?? '', sub: x.sub ?? '',
+    aliases: [...strings(x.aliases), ...strings(x.learned)], codes: strings(x.codes), spec: x.spec ?? '', image: x.image ?? '', series: x.series ?? '',
+    facts: x.facts?.items?.length ? { title: x.facts.title ?? '', items: x.facts.items.map((f) => [f.k ?? '', f.v ?? '']) } : null,
+    swatches: strings(x.swatches).map((s) => parseInt(s.replace(/^#/, ''), 16)).filter(Number.isFinite),
+    sameAs: x.sameAs ?? '', alsoFrom: strings(x.alsoFrom),
+  }));
+  const s = {
+    me: raw.me?.name ?? '', owner: !!raw.me?.owner,
+    suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '' })),
+    products: all.filter((p) => !p.sameAs), linked: all.filter((p) => p.sameAs),
+    categories: (raw.categories ?? []).map((c) => ({ name: c.name ?? '', subs: strings(c.subs) })),
+    reports: (raw.reports ?? []).map((r) => ({
+      id: String(r.id), pid: r.pid || null, sid: r.sid || null, text: r.text ?? '', level: r.level === 'out' ? 'out' : 'low',
+      left: numOrNull(r.left), note: r.note ?? '', by: r.by ?? '', at: numOrNull(r.at), qty: numOrNull(r.qty),
+      orderedAt: numOrNull(r.orderedAt), closed: !!r.closed, code: r.code ?? '', to: r.to || null,
+    })),
+  };
+  const byId = new Map(all.map((p) => [p.id, p]));
+  /** The product; a linked one stands for the product it is linked into. */
+  s.product = (id) => { const p = id == null ? null : byId.get(id); return p?.sameAs ? byId.get(p.sameAs) ?? p : p ?? null; };
+  s.supplier = (id) => (id == null ? null : s.suppliers.find((x) => x.id === id) ?? null);
+  /** The products linked into [p]: the same item from other suppliers. */
+  s.linkedTo = (p) => s.linked.filter((x) => x.sameAs === p.id);
+  /** Where [p] can be ordered: its own supplier, those linked into it, and the others named. */
+  s.sources = (p) => [{ sid: p.sid, product: p }, ...s.linkedTo(p).map((x) => ({ sid: x.sid, product: x })), ...p.alsoFrom.map((sid) => ({ sid, product: null }))]
+    .filter((x, i, list) => list.findIndex((y) => y.sid === x.sid) === i);
+  /** The supplier [p] is ordered from by default: the one bought from last (its own on a tie). */
+  s.orderSupplier = (p) => {
+    let best = null;
+    for (const x of [p, ...s.linkedTo(p)]) if (!best || cmp(best.last, x.last) < 0) best = x;
+    return best?.last ? best.sid : p.sid;
+  };
+  /** The supplier a report is ordered from: the owner's choice, else the product's default. */
+  s.reportSupplier = (r) => (r.to && s.supplier(r.to) ? r.to : (() => { const p = s.product(r.pid); return p ? s.orderSupplier(p) : r.sid; })());
+  return s;
+}
+
+// --- orders -------------------------------------------------------------------------------------
+const lineOf = (report, product, code = product?.sku ?? null) => ({
+  report, product, code,
+  title: product ? shown(product) : report.text,
+  /** What to order: the owner's quantity, else the last purchase's. */
+  quantity: report.qty ?? product?.lastQty ?? null,
+});
+
+/** A product's code at [sid]: its own product's there when linked to one of that supplier. */
+function codeAt(s, p, sid) {
+  if (!p || sid == null || sid === p.sid) return p?.sku ?? null;
+  return s.sources(p).find((x) => x.sid === sid)?.product?.sku ?? null;
+}
+
+/** The open reports by supplier (by its title), "out" first; those without a supplier last. */
+export function openOrders(s) {
+  const groups = new Map();
+  for (const r of s.reports.filter((x) => !x.closed)) {
+    const sid = s.reportSupplier(r);
+    if (!groups.has(sid)) groups.set(sid, []);
+    groups.get(sid).push(lineOf(r, s.product(r.pid)));
+  }
+  return [...groups].map(([sid, lines]) => ({
+    supplier: s.supplier(sid),
+    lines: lines.map((l) => lineOf(l.report, l.product, codeAt(s, l.product, sid)))
+      .sort((a, b) => ((a.report.level !== 'out') - (b.report.level !== 'out')) || cmp(a.title, b.title)),
+  })).sort((a, b) => ((a.supplier == null) - (b.supplier == null)) || cmp(a.supplier?.title ?? '', b.supplier?.title ?? ''));
+}
+
+/** Orders waiting over a day without being sent: the suppliers whose oldest open report is older than a day. */
+export const staleOrders = (s, now) => openOrders(s).filter((o) => o.lines.some((l) => l.report.orderedAt == null && (l.report.at ?? now) < now - DAY_MS));
+
+/** Ordered lately, newest first. */
+export const recentOrders = (s) => s.reports.filter((r) => r.closed && r.orderedAt != null)
+  .sort((a, b) => b.orderedAt - a.orderedAt).map((r) => lineOf(r, s.product(r.pid)));
+
+/** An Israeli phone number for a WhatsApp link (972…), or null. */
+export function whatsappNumber(phone) {
+  const d = String(phone ?? '').replace(/\D/g, '');
+  if (d.startsWith('972') && d.length >= 11 && d.length <= 12) return d;
+  if (d.startsWith('0') && d.length >= 9 && d.length <= 10) return '972' + d.slice(1);
+  return null;
+}
+
+export const quantity = (q) => String(q);
+
+const RLM = '‏';
+/** The message to the supplier: the names (and codes) with the quantities, each line kept right to left. */
+export function orderMessage(lines) {
+  let t = RLM + 'שלום, אשמח להזמין:\n';
+  for (const l of lines) {
+    t += RLM + '• ' + l.title.trim() + RLM;
+    if (l.code?.trim()) t += ` (${l.code})` + RLM;
+    if (!l.product && l.report.code.trim()) t += ` (ברקוד ${l.report.code})` + RLM;
+    if (l.quantity != null) t += ` – ${quantity(l.quantity)} יח'` + RLM;
+    t += '\n';
+  }
+  return t + RLM + 'תודה!';
+}
+
+// --- barcodes -----------------------------------------------------------------------------------
+const barcodeKey = (c) => String(c ?? '').replace(/\D/g, '').replace(/^0+/, '');
+const skuIsBarcode = (sku) => String(sku ?? '').replace(/\D/g, '').length >= 6;
+
+/** The product with this barcode: learned by scanning, else its catalog number on the invoices. */
+export function byCode(s, code) {
+  const c = barcodeKey(code);
+  if (c.length < 6) return null;
+  const all = [...s.products, ...s.linked];
+  const hit = all.find((p) => p.codes.some((x) => barcodeKey(x) === c)) ?? all.find((p) => skuIsBarcode(p.sku) && barcodeKey(p.sku) === c);
+  return hit ? s.product(hit.id) : null;
+}
+
+// --- browsing: models, families, folders --------------------------------------------------------
+const KIT = /\b(pod kit|vape kit|full kit|kit)\b/gi;
+const SPEC = /^\d+(\.\d+)?(w|mah|ml|pcs|ohm)$/i;
+/** A product's model: its invoice name without the variant, "Pod Kit" and the specs. */
+export const model = (name) => name.split('(')[0].replace(KIT, ' ').split(SPACES).filter((w) => w && !SPEC.test(w)).join(' ').trim();
+
+/** A series under a family named by hand: "סיכות כומתה / סיכת כומתה חי"ר". */
+export const FAMILY = ' / ';
+/** The series' own name, without its family. */
+export const seriesLabel = (label) => (label.includes(FAMILY) ? label.slice(label.indexOf(FAMILY) + FAMILY.length) : label);
+
+/** A folder's picture: the one its products share, else none. */
+export function folderImage(products) {
+  const imgs = [...new Set(products.map((p) => p.image).filter((x) => x.trim()))];
+  return imgs.length === 1 ? imgs[0] : '';
+}
+
+/** Where a name's clothing size stands, smallest first; 0 for no size. */
+export function sizeRank(name) {
+  const m = name.trim().match(/(?:^|[\s\-–(])(\d?X*[SML]|\d?XL)\)?\s*$/i);
+  if (!m) return 0;
+  const size = m[1].toUpperCase();
+  const letter = size[size.length - 1];
+  const x = [...size].filter((c) => c === 'X').length + (/\d/.test(size[0]) ? +size[0] - 1 : 0);
+  return letter === 'S' ? 10 - x : letter === 'M' ? 20 : 30 + x;
+}
+
+const latin = (w) => /[a-z]/i.test(w);
+/** [products] by model ("Nexlim", "Xlim Go 2"), labelled without the maker's name they all start with; by label. */
+export function models(products) {
+  const groups = new Map();
+  for (const p of products) {
+    const k = (p.series || model(p.name)).toLowerCase();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(p);
+  }
+  const list = [...groups.values()].map((g) => [g[0].series || model(g[0].name), g]);
+  const words = list.map(([label]) => label.split(' '));
+  let n = 0;
+  while (list.length > 1 && words.every((w) => w.length > n + 1 && w[n].toLowerCase() === words[0][n].toLowerCase()) && latin(words[0][n])) n++;
+  return list.map(([label, g]) => ({ label: label.split(' ').slice(n).join(' ') || label, products: g }))
+    .sort((a, b) => cmp(a.label.toLowerCase(), b.label.toLowerCase()));
+}
+
+/** One product per name shown: the one bought last standing for the others. */
+export function oneEach(products) {
+  const groups = new Map();
+  for (const p of products) {
+    const k = normalize(shown(p));
+    const best = groups.get(k);
+    if (!best || cmp(best.last, p.last) < 0 || (best.last === p.last && best.count < p.count)) groups.set(k, p);
+  }
+  return [...groups.values()];
+}
+
+/** The versions added by hand to [base] (flavor, color, size), not hidden; by name. */
+export const variantsOf = (s, base) => (root(base) !== base.name.trim() ? []
+  : s.products.filter((p) => p.manual && p.sid === base.sid && p.id !== base.id && !p.hidden && p.name.startsWith(root(base) + ' ('))
+    .sort((a, b) => cmp(shown(a).toLowerCase(), shown(b).toLowerCase())));
+
+// --- local testing ------------------------------------------------------------------------------
+/**
+ * A made-up shared list for local testing (?dev on localhost): suppliers, products, reports and
+ * employees invented here, and the cloud's operations applied to them in this page only.
+ */
+export function devStock() {
+  const now = Date.now(), H = 3600e3;
+  const svg = (fill) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="8" y="4" width="24" height="32" rx="6" fill="${fill}"/></svg>`);
+  const data = {
+    me: { name: 'בעל החנות', owner: true },
+    suppliers: [
+      { id: '101', title: 'אדום ציוד טקטי', phone: '050-1234567' }, { id: '102', title: 'ענן אידוי בע"מ', phone: '' },
+      { id: '103', title: 'קיוסק המרכז', phone: '' }, { id: '104', title: 'שטח פלוס', phone: '' },
+    ],
+    categories: [
+      { name: 'ציוד טקטי', subs: ['חולצות', 'כומתות וסיכות'] }, { name: 'אידוי', subs: ['מכשירים', 'נוזלים'] }, { name: 'שתייה', subs: [] },
+    ],
+    products: [
+      { id: '101:a1', sid: '101', name: 'חולצה טקטית שחורה - S', sku: '7290001110011', last: '2026-11-20', lastQty: 6, count: 8, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה טקטית' },
+      { id: '101:a2', sid: '101', name: 'חולצה טקטית שחורה - M', sku: '7290001110028', last: '2026-11-20', lastQty: 10, count: 9, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה טקטית' },
+      { id: '101:a3', sid: '101', name: 'חולצה טקטית שחורה - XL', sku: 'A-33', last: '2026-10-02', lastQty: 4, count: 3, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה טקטית' },
+      { id: '101:a4', sid: '101', name: 'חולצה דרייפיט זית - M', sku: 'A-40', last: '2026-09-15', lastQty: 5, count: 2, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה דרייפיט' },
+      { id: '101:a5', sid: '101', name: 'חולצה דרייפיט קויוט - L', sku: 'A-41', last: '2026-09-15', lastQty: 5, count: 2, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה דרייפיט' },
+      { id: '101:b1', sid: '101', name: 'כומתה גולני', nick: 'כומתה חומה', sku: 'B-1', last: '2026-11-01', lastQty: 12, count: 14, cat: 'ציוד טקטי', sub: 'כומתות וסיכות', spec: 'מידות: 54–60\nבד: צמר\nלכבס ביד בלבד.' },
+      { id: '101:b2', sid: '101', name: 'סיכת לוחם חוד', sku: 'B-2', last: '2026-11-01', lastQty: 20, count: 6, cat: 'ציוד טקטי', sub: 'כומתות וסיכות', series: 'סיכות כומתה / סיכת לוחם', codes: ['7290009990012'] },
+      { id: '101:b3', sid: '101', name: 'סיכת לוחם זהב', sku: 'B-3', last: '2026-10-11', lastQty: 20, count: 5, cat: 'ציוד טקטי', sub: 'כומתות וסיכות', series: 'סיכות כומתה / סיכת לוחם' },
+      { id: '101:c1', sid: '101', name: 'רצועה לנשק מולטיקאם', sku: 'C-1', last: '2026-08-01', lastQty: 3, count: 2, cat: 'ציוד טקטי', sub: '' },
+      { id: '104:c1', sid: '104', name: 'Weapon Sling Multicam', sku: '55-01', last: '2026-11-25', lastQty: 4, count: 1, sameAs: '101:c1' },
+      { id: '102:v1', sid: '102', name: 'OXVA Xlim Go 30W Pod Kit (Black)', sku: '6941291500011', last: '2026-11-28', lastQty: 5, count: 7, cat: 'אידוי', sub: 'מכשירים', series: 'Oxva Xlim Go', image: svg('#222'),
+        facts: { title: 'Xlim Go', items: [{ k: 'הספק', v: '5–30W' }, { k: 'סוללה', v: '1000mAh' }] } },
+      { id: '102:v2', sid: '102', name: 'OXVA Xlim Go 30W Pod Kit (Pink)', sku: '6941291500028', last: '2026-11-28', lastQty: 5, count: 4, cat: 'אידוי', sub: 'מכשירים', series: 'Oxva Xlim Go', image: svg('#E88BB0') },
+      { id: '102:v3', sid: '102', name: 'OXVA Xlim Pro 2 Kit (Blue)', sku: '6941291500035', last: '2026-11-10', lastQty: 3, count: 3, cat: 'אידוי', sub: 'מכשירים', series: 'Oxva Xlim Pro 2' },
+      { id: '102:v4', sid: '102', name: 'OXVA Xlim Pro 2 Kit (Red)', sku: '6941291500042', last: '2026-11-10', lastQty: 3, count: 2, cat: 'אידוי', sub: 'מכשירים', series: 'Oxva Xlim Pro 2' },
+      { id: '102:v5', sid: '102', name: 'Vaporesso Xros 4 (Silver)', sku: 'VX4-S', last: '2026-10-20', lastQty: 2, count: 2, cat: 'אידוי', sub: 'מכשירים', series: 'Vaporesso Xros 4' },
+      { id: '102:v6', sid: '102', name: 'Vaporesso Xros 4 (Black)', sku: 'VX4-B', last: '2026-10-20', lastQty: 2, count: 3, cat: 'אידוי', sub: 'מכשירים', series: 'Vaporesso Xros 4' },
+      { id: '102:l1', sid: '102', name: 'נוזל מנגו קרח 30ml', sku: 'L-11', last: '2026-11-28', lastQty: 10, count: 11, cat: 'אידוי', sub: 'נוזלים', aliases: ['מנגו'] },
+      { id: '102:l2', sid: '102', name: 'נוזל תות בננה 30ml', sku: 'L-12', last: '2026-11-28', lastQty: 10, count: 6, cat: 'אידוי', sub: 'נוזלים', alsoFrom: ['103'] },
+      { id: '102:l3', sid: '102', name: 'BESTLIFE FLAVOR', sku: 'BL', last: '2026-11-02', lastQty: 6, count: 4, cat: 'אידוי', sub: 'נוזלים', byVariants: true },
+      { id: 'm:l3a', sid: '102', name: 'BESTLIFE FLAVOR (תות)', manual: true, cat: 'אידוי', sub: 'נוזלים' },
+      { id: '103:d1', sid: '103', name: 'קולה זירו 330 מ"ל', sku: '7290110115', last: '2026-12-01', lastQty: 48, count: 20, cat: 'שתייה' },
+      { id: '103:d2', sid: '103', name: 'מים מינרליים 1.5 ליטר', sku: '7290000066', last: '2026-12-01', lastQty: 24, count: 18, cat: 'שתייה' },
+      { id: '103:x1', sid: '103', name: 'שקית משלוח', sku: '', last: '2026-12-01', count: 20, hidden: true },
+      { id: '103:x2', sid: '103', name: 'מצית גז', sku: 'Z-9', last: '2026-07-01', lastQty: 50, count: 2, cat: '' },
+    ],
+    reports: [
+      { id: 'r1', pid: '101:a2', level: 'out', left: 0, by: 'נועה', at: now - 2 * H, note: 'לקוחות שאלו גם על L' },
+      { id: 'r2', pid: '101:b2', level: 'low', left: 3, by: 'נועה', at: now - 1.5 * H },
+      { id: 'r3', pid: '101:c1', level: 'low', left: 1, by: 'אורי', at: now - 30 * H, qty: 2 },
+      { id: 'r4', pid: '102:v1', level: 'low', left: 2, by: 'אורי', at: now - 3 * 24 * H },
+      { id: 'r5', pid: '102:l2', level: 'out', by: 'בעל החנות', at: now - 5 * H, qty: 12 },
+      { id: 'r6', pid: null, sid: null, text: 'מטען USB-C לרכב', code: '7290012345678', level: 'low', by: 'נועה', at: now - 0.5 * H },
+      { id: 'r7', pid: '103:d1', level: 'low', left: 6, by: 'אורי', at: now - 2 * 24 * H, closed: true, orderedAt: now - 26 * H, qty: 48 },
+      { id: 'r8', pid: '102:l1', level: 'out', by: 'נועה', at: now - 4 * 24 * H, closed: true, orderedAt: now - 3 * 24 * H },
+    ],
+  };
+  const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true }, { key: 'dev-key-uri', name: 'אורי', active: true }, { key: 'dev-key-old', name: 'דנה', active: false }];
+  let seq = 100;
+  const report = (id) => { const r = data.reports.find((x) => x.id === id); if (!r) throw new Error('הדיווח לא נמצא'); return r; };
+  const product = (id) => { const p = data.products.find((x) => x.id === id); if (!p) throw new Error('המוצר לא נמצא'); return p; };
+  const ops = {
+    init: () => data,
+    employees: () => ({ employees }),
+    report: (b) => { data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
+    qty: (b) => { report(b.id).qty = b.qty; },
+    cancel: (b) => { data.reports = data.reports.filter((r) => r.id !== b.id); },
+    ordered: (b) => { for (const id of b.ids) Object.assign(report(id), { closed: true, orderedAt: Date.now() }); },
+    reopen: (b) => { Object.assign(report(b.id), { closed: false, orderedAt: null }); },
+    note: (b) => { Object.assign(report(b.id), { left: b.left, note: b.note }, b.level ? { level: b.level } : {}); },
+    route: (b) => { report(b.id).to = b.to; },
+    link: (b) => { for (const p of data.products) p.codes = (p.codes ?? []).filter((c) => c !== b.code); (product(b.pid).codes ??= []).push(b.code); },
+    edit: (b) => {
+      if (b.sid != null) { data.suppliers.find((x) => x.id === b.sid).phone = b.phone; return; }
+      const { pid, ...rest } = b; Object.assign(product(pid), rest);
+    },
+    arrange: (b) => {
+      if (!b.cat) {
+        const c = data.categories.find((x) => x.name === b.was);
+        if (b.remove) data.categories = data.categories.filter((x) => x !== c);
+        else if (c) { c.name = b.name; data.products.forEach((p) => { if (p.cat === b.was) p.cat = b.name; }); } else data.categories.push({ name: b.name, subs: [] });
+      } else {
+        const c = data.categories.find((x) => x.name === b.cat);
+        if (b.remove) c.subs = c.subs.filter((x) => x !== b.was);
+        else if (b.was) { c.subs = c.subs.map((x) => (x === b.was ? b.name : x)); data.products.forEach((p) => { if (p.cat === b.cat && p.sub === b.was) p.sub = b.name; }); } else c.subs.push(b.name);
+      }
+    },
+    hire: (b) => { const key = 'dev-key-' + ++seq; employees.push({ key, name: b.name, active: true }); return { key }; },
+    revoke: (b) => { employees.find((e) => e.key === b.key).active = false; },
+  };
+  return {
+    /** As the cloud: a copy of the answer, after a short wait. */
+    async call(op, body = {}) {
+      await new Promise((ok) => setTimeout(ok, 120));
+      if (!ops[op]) throw new Error(`שגיאה 400 (${op})`);
+      return JSON.parse(JSON.stringify(ops[op](body) ?? {}));
+    },
+  };
+}

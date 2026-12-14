@@ -1,15 +1,16 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=58';
-import { Data } from './data.js?v=58';
-import { timeChart } from './charts.js?v=58';
-import * as M from './money.js?v=58';
-import { account, matchAll, merge, parseStatement } from './card.js?v=58';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=58';
+import { CONFIG } from './config.js?v=60';
+import { Data } from './data.js?v=60';
+import { timeChart } from './charts.js?v=60';
+import * as M from './money.js?v=60';
+import { account, matchAll, merge, parseStatement } from './card.js?v=60';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=60';
+import * as S from './orders.js?v=60';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
-  groupFor, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=58';
+  groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
+} from './logic.js?v=60';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -216,7 +217,8 @@ function topBar(active, alerts = null) {
     h('div', { class: 'brand' }, h('a', { href: '#/' }, 'איסוף חשבוניות'), h('span', { class: 'fresh' }, fresh)),
     h('nav', {}, h('a', { href: '#/', class: active === 'invoices' ? 'on' : '' }, 'חשבוניות'), h('a', { href: '#/products', class: active === 'products' ? 'on' : '' }, 'ספקים ומוצרים'),
       h('a', { href: '#/card', class: active === 'card' ? 'on' : '' }, 'כרטיס אשראי'),
-      h('a', { href: '#/money', class: active === 'money' ? 'on' : '' }, 'כסף')),
+      h('a', { href: '#/money', class: active === 'money' ? 'on' : '' }, 'כסף'),
+      h('a', { href: '#/orders', class: 'ord-nav' + (active === 'orders' ? ' on' : '') }, 'הזמנות', ordNavBadge())),
     h('div', { class: 'top-actions' }, alerts,
       ...(['drive', 'cache'].includes(state.source) ? [
         h('button', { class: 'text', onclick: () => (state.token ? loadFromDrive() : signIn()), title: 'טען שוב את הגיבוי מ-Drive' }, 'רענן'),
@@ -445,8 +447,28 @@ function periodView(folder, ...extra) {
     ]);
   });
 
+  // A search by the supplier's name: while there is text, one list of the period's documents whose
+  // supplier matches takes the place of the cards below (owner, 2026-12-14). Only the list is
+  // redrawn while typing, so the box keeps its focus.
+  state.supplierQuery ??= {};
+  const lists = h('div', { class: 'stack' });
+  const showLists = (raw) => {
+    const q = raw.trim();
+    if (!q) { lists.replaceChildren(...[recurringChecklist(p, docs), ...sections].filter(Boolean)); return; }
+    const wanted = normalizeName(q).toLowerCase();
+    const hits = docs.filter((d) => {
+      const name = d.supplier_name ?? d.file_name ?? '';
+      return name.toLowerCase().includes(q.toLowerCase()) || (wanted && normalizeName(name).includes(wanted));
+    }).sort((a, b) => (a.supplier_name ?? a.file_name).localeCompare(b.supplier_name ?? b.file_name, 'he') || byDate(a, b));
+    lists.replaceChildren(card(`תוצאות (${hits.length})`,
+      ...(hits.length ? [sectionTotal(reportedTotal(hits)), ...hits.map(documentRow)] : [h('p', { class: 'muted' }, 'אין בתקופה הזו חשבוניות של ספק בשם הזה')])));
+  };
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש לפי שם ספק', value: state.supplierQuery[folder] ?? '',
+    oninput: (e) => { state.supplierQuery[folder] = e.target.value; showLists(e.target.value); } });
+  showLists(search.value);
+
   pageAlerts = alertsBell(state.data.periods());
-  const body = h('div', { class: 'stack period' }, hero, pendingCard(folder), recurringChecklist(p, docs), sections, ...extra);
+  const body = h('div', { class: 'stack period' }, hero, pendingCard(folder), search, lists, ...extra);
   onPeriodSwipe(body, folder);
   return page('invoices', null, null, null, periodMenu(folder), body);
 }
@@ -1436,9 +1458,8 @@ function exportCatalog(suppliers) {
 
 function alertBox(text) { root().prepend(h('div', { class: 'center' }, card(null, h('p', { class: 'error' }, text)))); }
 
-// --- credit card check (the same matching as on the phone) -----------------------------------
-const OUTCOME_ORDER = ['missing', 'matched', 'no_invoice', 'outside'];
-state.card = { statements: [], error: null };
+// --- credit card check (Android ui/InvoicesUi.kt CardReportScreen; the same matching as on the phone) ---
+state.card = { statements: [], error: null, loading: false };
 
 function invoicesForMatching() {
   return state.data.documents()
@@ -1448,89 +1469,141 @@ function invoicesForMatching() {
 }
 
 async function addStatements(files) {
+  if (!files.length) return;
   state.card.error = null;
+  state.card.loading = true;
+  render();
   try {
     const XLSX = await loadXlsx();
     for (const f of files) {
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
       const rows = wb.SheetNames.flatMap((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }));
       const txs = parseStatement(rows);
-      if (!txs.length) { state.card.error = `בקובץ "${f.name}" לא זוהה פירוט עסקאות. כרגע נתמך הייצוא של ישראכרט (Excel).`; continue; }
+      if (!txs.length) { state.card.error = `${f.name}: לא זיהיתי עסקאות בקובץ. צריך קובץ ייצוא של פירוט עסקאות (Excel או CSV) מאתר חברת האשראי.`; continue; }
       state.card.statements = state.card.statements.filter((s) => s.name !== f.name).concat([{ name: f.name, txs }]);
     }
   } catch (e) {
     state.card.error = 'לא הצלחתי לקרוא את הקובץ: ' + e.message;
   }
+  state.card.loading = false;
   render();
 }
 
+/** A SectionCard: an optional icon and title with something at its end, in a tone; tapped when onclick. */
+const sectionCard = ({ title, icon, tone, trailing, onclick }, ...body) => h('section', { class: `card cc-card${tone ? ' tone ' + tone : ''}` },
+  title || icon ? h(onclick ? 'button' : 'div', { class: 'card-title cc-title', type: onclick ? 'button' : null, onclick },
+    icon ? h('span', { class: 'card-icon' }, iicon(icon, 22)) : null, title ? h('h2', {}, title) : null, trailing) : null, ...body);
+
+/** A card charge (CardRow): merchant; date · foreign amount · its invoice · details; the amount. Opens the invoice when matched. */
+function cardRow(r, reportFolder) {
+  const t = r.transaction, inv = r.invoice;
+  const foreign = t.originalCurrency && t.originalCurrency !== '₪' && t.originalAmount != null ? ltr(`${t.originalAmount} ${t.originalCurrency}`) : null;
+  const sub = [displayDate(t.date) ? ltr(displayDate(t.date)) : null, foreign,
+    inv?.supplierName ? `חשבונית: ${inv.supplierName}` : null,
+    // Paid in this period, invoiced in another (e.g. a bill paid by standing order).
+    inv?.folder && reportFolder && inv.folder !== reportFolder ? `חשבונית מדוח ${periodTitle(inv.folder)}` : null,
+    t.details].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
+  const link = inv && reportFolder;
+  return h(link ? 'a' : 'div', { class: 'row cc-row', href: link ? `#/doc/${inv.documentId}` : null },
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, t.merchant), h('div', { class: 'muted' }, sub)), h('div', { class: 'amount' }, money(t.amount)));
+}
+
 function cardView(folder) {
+  const TITLE = 'הצלבה מול כרטיס אשראי';
   const periods = state.data.periods();
   const p = periods.find((x) => x.folder_name === folder) ?? periods[0];
-  if (!p) return page('card', 'הצלבה מול כרטיס אשראי', null, null, card(null, h('p', {}, 'אין עדיין תקופות.')));
+  if (!p) return page('card', TITLE, null, null, card(null, h('p', {}, 'אין עדיין תקופות.')));
   const input = h('input', { type: 'file', accept: '.xlsx,.xls,.csv', multiple: true, hidden: true, onchange: (e) => addStatements([...e.target.files]) });
-  const drop = h('div', { class: 'dropzone', onclick: () => input.click(),
+  const pick = () => input.click();
+  const dropEvents = {
     ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); },
     ondragleave: (e) => e.currentTarget.classList.remove('over'),
-    ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); addStatements([...e.dataTransfer.files]); } },
-  h('strong', {}, state.card.statements.length ? 'הוסף קובץ נוסף (חודש חיוב נוסף)' : 'גרור לכאן את קובץ פירוט העסקאות, או לחץ לבחירה'),
-  h('span', { class: 'muted' }, 'ייצוא Excel מאתר חברת האשראי. הקובץ נקרא בדפדפן בלבד ולא נשמר.'), input);
+    ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); addStatements([...e.dataTransfer.files]); },
+  };
   const select = h('select', { class: 'select', onchange: (e) => { location.hash = `#/card/${e.target.value}`; } },
     periods.map((x) => h('option', { value: x.folder_name, selected: x === p ? true : null }, `תקופה ${x.period?.label ?? x.folder_name} ${x.period?.year ?? ''}`)));
-  const files = state.card.statements.length ? h('div', { class: 'pills' }, state.card.statements.map((s) => h('span', { class: 'pill neutral' }, ltr(s.name), ` · ${s.txs.length} חיובים `,
-    h('button', { class: 'pill-x', title: 'הסר', onclick: () => { state.card.statements = state.card.statements.filter((x) => x !== s); render(); } }, '✕')))) : null;
-  const head = card(null, h('div', { class: 'toolbar' }, h('label', { class: 'muted' }, 'תקופה: '), select), drop, files,
-    state.card.error ? h('p', { class: 'error' }, state.card.error) : null,
-    state.card.statements.length === 1 ? h('p', { class: 'note' }, 'תקופה של חודשיים נפרסת בדרך כלל על שני דפי חיוב: הוסף גם את הקובץ של החודש השני.') : null);
-  if (!state.card.statements.length) return page('card', 'הצלבה מול כרטיס אשראי', 'כל חיוב בכרטיס מול החשבונית שלו', null, head);
+  const periodBar = h('div', { class: 'toolbar' }, h('label', { class: 'muted' }, 'תקופה: '), select);
+  const loading = state.card.loading ? h('div', { class: 'center cc-loading' }, h('div', { class: 'spinner' })) : null;
+  const error = state.card.error ? sectionCard({ icon: 'warning', tone: 'danger' }, h('p', {}, state.card.error)) : null;
+
+  if (!state.card.statements.length) {
+    // On the phone the statement is picked from the report's quick action; here it is chosen or dropped.
+    const drop = h('div', { class: 'dropzone', onclick: pick, ...dropEvents },
+      micon('card'), h('strong', {}, 'גרור לכאן את קובץ פירוט העסקאות, או לחץ לבחירה'),
+      h('span', { class: 'muted' }, 'ייצוא Excel או CSV מאתר חברת האשראי. הקובץ נקרא בדפדפן בלבד ולא נשמר.'));
+    return page('card', TITLE, null, null, h('div', { class: 'stack cc' }, card(null, periodBar, drop, input), loading, error));
+  }
 
   const period = { year: p.period.year, start: p.period.start, end: p.period.end };
   const accounts = state.data.groups.filter((g) => g.onAccount).map(account);
   const m = matchAll(merge(state.card.statements.map((s) => s.txs)), invoicesForMatching(), period, accounts);
   const by = (o) => m.results.filter((r) => r.outcome === o).sort((a, b) => a.transaction.date.localeCompare(b.transaction.date));
-  const [missing, matched, noInvoice, outside] = OUTCOME_ORDER.map(by);
-  const inPeriodCount = m.results.length - outside.length;
-  const sum = (list) => list.reduce((t, r) => t + r.transaction.amount, 0);
-  const txRow = (r) => {
-    const t = r.transaction, inv = r.invoice;
-    const sub = [displayDate(t.date), t.details, inv ? `חשבונית: ${inv.supplierName ?? ''} · ${displayDate(inv.date) ?? ''}` : null].filter(Boolean).join(' · ');
-    return h(inv ? 'a' : 'div', { class: 'row', href: inv ? `#/doc/${inv.documentId}` : null },
-      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, t.merchant), h('div', { class: 'muted' }, sub)), h('div', { class: 'amount' }, money(t.amount)));
-  };
-  const section = (title, list, tone, open, explain) => list.length ? h('details', { class: 'card section', open: open || null },
-    h('summary', {}, h('span', {}, title), pill(String(list.length), tone)), explain ? h('p', { class: 'note' }, explain) : null, list.map(txRow)) : null;
+  const [missing, matched, noInvoice, outside] = ['missing', 'matched', 'no_invoice', 'outside'].map(by);
+  const inPeriod = m.results.length - outside.length;
   const pending = p.pending;
+  const files = state.card.statements;
 
-  return page('card', 'הצלבה מול כרטיס אשראי', `תקופה ${p.period.label} ${p.period.year}`, null, head,
-    h('section', { class: 'card hero' },
-      h('div', { class: 'big ' + (missing.length ? 'error' : '') }, missing.length ? `${missing.length} חיובים בלי חשבונית · ${money(sum(missing))}` : 'לכל החיובים בתקופה נמצאה חשבונית'),
-      h('div', { class: 'muted' }, `${inPeriodCount} חיובים בתקופה · ${matched.length} מותאמים · ${noInvoice.length} לא צריכים חשבונית`),
-      pending ? h('p', { class: 'error' }, `${pending} חשבוניות עוד לא נקראו בטלפון, וייתכן שחלק מהחיובים יתאימו אליהן אחרי הקריאה.`) : null),
-    section('חיובים בלי חשבונית', missing, 'danger', true, 'לא נמצאה חשבונית באותו סכום, מ-45 יום לפני החיוב ועד 15 יום אחריו.'),
-    m.accounts.map(accountCard),
-    section('מותאמים', matched, 'success', false),
-    section('לא צריך חשבונית', noInvoice, 'neutral', false, 'מסים, ביטוח לאומי, עמלות וחנויות חו״ל.'),
-    section('מחוץ לתקופה', outside, 'neutral', false, 'חיובים בקובץ שהתאריך שלהם בתקופה אחרת.'));
+  const summary = sectionCard({ tone: missing.length ? 'warning' : 'success' },
+    periodBar,
+    h('div', { class: 'cc-files' }, files.map((s) => h('span', { class: 'cc-file' }, ltr(s.name),
+      h('button', { class: 'pill-x', type: 'button', title: 'הסר', onclick: () => { state.card.statements = state.card.statements.filter((x) => x !== s); render(); } }, '✕')))),
+    files.length < 2 ? h('p', { class: 'cc-small' }, 'נטען קובץ אחד. לתקופה דו-חודשית בדרך כלל צריך שני קבצים: הוסף את החודש השני בכפתור בתחתית.') : null,
+    pending ? h('p', { class: 'cc-small error' }, `${pending} חשבוניות עוד לא נקראו (מכסה יומית). עסקאות שהחשבונית שלהן ביניהן יופיעו כ"חסרה חשבונית" עד שהן ייקראו.`) : null,
+    h('div', { class: 'cc-big' }, missing.length ? `${missing.length} עסקאות בלי חשבונית · ${money(missing.reduce((t, r) => t + r.transaction.amount, 0))}` : 'לכל העסקאות נמצאה חשבונית'),
+    h('p', {}, `${inPeriod} עסקאות · ${matched.length} נמצאה חשבונית · ${noInvoice.length} לא דורשות חשבונית`));
+
+  const outsideKey = `card|${p.folder_name}|outside`;
+  const outsideOpen = state.open.has(outsideKey);
+  const toggleOutside = () => { outsideOpen ? state.open.delete(outsideKey) : state.open.add(outsideKey); render(); };
+
+  return page('card', TITLE, null, null, h('div', { class: 'stack cc' },
+    loading, error, summary,
+    missing.length ? sectionCard({ title: 'חסרה חשבונית', icon: 'warning', trailing: pill(String(missing.length), 'danger') },
+      h('p', { class: 'cc-small' }, 'לא נמצאה חשבונית באותו סכום בתאריך קרוב. כדאי לבדוק אם החשבונית לא הועלתה, או שהיא עדיין ממתינה לקריאה.'),
+      missing.map((r) => cardRow(r, null))) : null,
+    m.accounts.map((b) => accountCard(b, pending)),
+    matched.length ? sectionCard({ title: 'נמצאה חשבונית', icon: 'check', trailing: pill(String(matched.length), 'success') },
+      matched.map((r) => cardRow(r, p.folder_name))) : null,
+    noInvoice.length ? sectionCard({ title: 'לא דורשות חשבונית (מסים, עמלות, אמזון, עלי אקספרס)', icon: 'info', trailing: pill(String(noInvoice.length), 'neutral') },
+      noInvoice.map((r) => cardRow(r, null))) : null,
+    // Purchases from other months: not part of this report, collapsed by default.
+    outside.length ? sectionCard({ title: 'מחוץ לתקופה (לא נבדקו)', icon: 'info', onclick: toggleOutside,
+      trailing: h('span', { class: 'cc-trail' }, pill(String(outside.length), 'neutral'), h('span', { class: 'chev' }, outsideOpen ? '▲' : '▼')) },
+    outsideOpen ? outside.map((r) => cardRow(r, null)) : null) : null,
+    // One file per billing month: a period usually needs two.
+    h('button', { class: 'cc-add', type: 'button', onclick: pick, ...dropEvents }, iicon('add', 18), 'הוסף קובץ נוסף (חודש חיוב נוסף)'),
+    input));
 }
 
-/** A supplier on account: each card payment with the invoices that add up to it. */
-function accountCard(b) {
+/**
+ * One supplier paid on account (AccountCard): every card payment as its own block (date, amount,
+ * whether invoices add up to it) with the invoices it covered under it, then the invoices left over.
+ */
+function accountCard(b, pending) {
   const uncovered = b.payments.filter((p) => !b.hints.get(p)).length;
-  const name = b.payments[0]?.merchant || b.account.title;
-  const invLine = (inv) => h('a', { class: 'row sub', href: `#/doc/${inv.documentId}` },
-    h('div', { class: 'row-main' }, h('div', {}, inv.description ?? 'חשבונית'), h('div', { class: 'muted' }, displayDate(inv.date) ?? '')), h('div', { class: 'amount' }, money(inv.total)));
-  return h('section', { class: 'card' },
-    h('div', { class: 'period-head' }, h('h2', {}, `בהקפה: ${name}`), pill(uncovered ? 'חסרות חשבוניות' : 'מכוסה', uncovered ? 'danger' : 'success')),
-    h('p', { class: 'muted' }, uncovered ? `ל-${uncovered} תשלומים לא נמצאו חשבוניות שמסתכמות בדיוק בסכום.` : 'לכל תשלום בכרטיס נמצאו החשבוניות שמסתכמות בו.'),
+  const name = b.payments[0]?.merchant?.trim() || b.account.title;
+  const invLine = (inv) => h('a', { class: 'row cc-inv', href: `#/doc/${inv.documentId}` },
+    h('div', { class: 'row-main' }, h('div', { class: 'cc-ellipsis' }, inv.description ?? 'חשבונית'), h('div', { class: 'muted' }, ltr(displayDate(inv.date) ?? ''))),
+    h('div', {}, money(inv.total)));
+  const key = `card|account|${b.account.groupId}`;
+  const open = state.open.has(key);
+  const toggle = () => { open ? state.open.delete(key) : state.open.add(key); render(); };
+  return sectionCard({ title: `בהקפה: ${name}`, icon: uncovered ? 'warning' : 'check', tone: uncovered ? 'danger' : 'success' },
+    h('p', {}, uncovered ? `ל-${uncovered} תשלומים לא נמצאו חשבוניות שמסתכמות בדיוק בסכום.` : 'לכל תשלום בכרטיס נמצאו החשבוניות שמסתכמות בו.'),
+    pending ? h('p', { class: 'cc-small error' }, `${pending} חשבוניות עוד לא נקראו (מכסה יומית). ייתכן שחלקן של הספק הזה, והיתרה תשתנה אחרי הקריאה.`) : null,
     b.payments.map((p) => {
       const covered = b.hints.get(p);
-      return h('div', { class: 'payment' },
-        h('div', { class: 'payment-head' }, h('div', {}, h('div', { class: 'amount big-amount' }, money(p.amount)), h('div', { class: 'muted' }, `שולם בכרטיס ב-${displayDate(p.date)}`)),
-          pill(covered ? 'מכוסה' : 'חסרות חשבוניות', covered ? 'success' : 'danger')),
-        covered ? covered.map(invLine) : h('p', { class: 'note' }, 'לא נמצאו חשבוניות שמסתכמות בדיוק בסכום הזה.'));
+      return h('div', { class: 'cc-payment' },
+        h('div', { class: 'cc-payment-head' },
+          h('div', { class: 'row-main' }, h('div', { class: 'cc-pay-amount' }, money(p.amount)), h('div', { class: 'cc-small' }, 'שולם בכרטיס ב-', ltr(displayDate(p.date) ?? ''))),
+          covered ? pill('מכוסה', 'success') : pill('חסרות חשבוניות', 'danger')),
+        covered ? [h('hr', { class: 'cc-divider' }), covered.map(invLine)] : h('p', { class: 'cc-small' }, 'לא נמצאו חשבוניות שמסתכמות בדיוק בסכום הזה'));
     }),
-    b.unassigned.length ? h('details', { class: 'section' }, h('summary', {}, h('span', {}, `חשבוניות שלא שויכו לתשלום (${b.unassigned.length})`)),
-      h('p', { class: 'note' }, 'עוד לא שולמו, או ששולמו בדף חיוב שלא הוספת.'), b.unassigned.map(invLine)) : null);
+    b.unassigned.length ? [
+      h('button', { class: 'cc-unassigned', type: 'button', 'aria-expanded': String(open), onclick: toggle },
+        h('span', {}, `חשבוניות שלא שויכו לתשלום (${b.unassigned.length})`), h('span', {}, open ? '▲' : '▼')),
+      open ? [h('p', { class: 'cc-small' }, 'עוד לא שולמו, או ששולמו בתשלום שלא נמצא לו צירוף מדויק.'), b.unassigned.map(invLine)] : null,
+    ] : null);
 }
 
 // --- uploading invoices from the computer (the phone reads them when the app opens) ----------
@@ -2496,9 +2569,726 @@ function ratesCard(b) {
       })] : null);
 }
 
+// --- orders (the phone's fourth tab: OrdersScreen in StockUi.kt) ----------------------------
+// What is running low (reported by the employees on web/stock.html), as an open order per supplier;
+// the shared product list by category; the employees and their links. Read and written through the
+// "stock" cloud function with the key kept in this browser ('stock-key'), as the phone does with its
+// owner key. Read again each minute while the screen is open.
+const ORD_PAGE = 'https://dror1levy.github.io/invoice-collector-web/stock.html';
+const ORD_SEEN = 'orders-seen-at', ORD_COMPACT = 'orders-compact', ORD_CONTACTS = 'supplier-contacts', ORD_CACHE = 'orders-cache';
+const ORD_DAYS = ["ב'", "ג'", "ד'", "ה'", "ו'", "ש'", "א'"]; // Monday first, as DayOfWeek
+const ORD_NO_SUPPLIER = 'בלי ספק (נכתב ידנית)';
+const ord = {
+  dev: null, started: false, entered: false, state: null, employees: [], loading: false, error: null, loadedAt: null, timer: null,
+  tab: 0, since: null, page: null, skipped: new Set(), recentOpen: false,
+  query: '', cat: null, sub: null, model: null, family: null, pendingCode: null,
+};
+const ORD_SVG = {
+  send: 'M2.01 21L23 12 2.01 3 2 10l15 2-15 2z',
+  delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
+  cart: 'M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1z',
+  barcode: 'M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z',
+  add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  more: 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+};
+function oicon(name, size = 18, cls = '') {
+  const span = document.createElement('span');
+  span.className = `iicon ${cls}`.trim();
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path fill="currentColor" d="${ORD_SVG[name] ?? MICON[name]}"/></svg>`;
+  return span;
+}
+
+const ordKey = () => localGet('stock-key');
+const ordConfigured = () => !!(ord.dev || ordKey());
+const onOrders = () => /^#\/orders/.test(location.hash);
+
+async function ordCall(op, body = {}) {
+  if (ord.dev) return ord.dev.call(op, body);
+  const r = await fetch(STOCK_API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': ordKey() }, body: JSON.stringify({ op, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `stock ${r.status}`);
+  return j;
+}
+
+/** Draws the screen again; a minute's reading waits while something is typed or a dialog is open. */
+function ordRedraw(quiet) {
+  ordBadgeUpdate();
+  if (!onOrders()) return;
+  if (quiet && (document.querySelector('dialog[open], .reader') || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName))) return;
+  render();
+}
+
+let ordLoading = null;
+/** Reads the shared list and the employees (StockViewModel.load). */
+function ordLoad(quiet = true) {
+  if (!ordConfigured()) return Promise.resolve();
+  if (ordLoading) return ordLoading;
+  ord.loading = true;
+  ordLoading = (async () => {
+    try {
+      const raw = await ordCall('init');
+      ord.state = S.stateOf(raw);
+      if (!ord.dev) localSet(ORD_CACHE, JSON.stringify(raw));
+      ord.employees = (await ordCall('employees')).employees ?? [];
+      ord.loadedAt = Date.now();
+      ord.error = null;
+    } catch (e) {
+      ord.error = e.message || String(e);
+    } finally {
+      ord.loading = false;
+      ordLoading = null;
+    }
+    ordRedraw(quiet);
+  })();
+  return ordLoading;
+}
+
+/** Runs an operation on the shared list, then reads it again (StockViewModel.change). */
+async function ordChange(op, body) {
+  try { await ordCall(op, body); ord.error = null; } catch (e) { ord.error = e.message || String(e); }
+  await ordLoading;
+  await ordLoad(false);
+}
+
+/** The screen is opened: what was new then stays marked while it is open; read again each minute. */
+function ordEnter() {
+  Object.assign(ord, { entered: true, since: null, page: null, skipped: new Set(), query: '', pendingCode: null });
+  if (!ord.state && !ord.dev) { try { const c = JSON.parse(localGet(ORD_CACHE) ?? 'null'); if (c?.products) ord.state = S.stateOf(c); } catch { /* none kept */ } }
+  ordLoad(false);
+  if (!ord.timer) ord.timer = setInterval(() => { if (onOrders()) ordLoad(true); else { clearInterval(ord.timer); ord.timer = null; } }, 60000);
+}
+
+const latestAt = (s) => s.reports.reduce((m, r) => Math.max(m, r.at ?? 0), 0);
+/** When the orders were last looked at; the first time, what is there now counts as seen. */
+function ordSeenAt(s) {
+  let v = localGet(ORD_SEEN);
+  if (v == null && s) { v = String(latestAt(s)); localSet(ORD_SEEN, v); }
+  return +(v ?? 0);
+}
+/** The employees' open reports newer than [since]. */
+const ordFresh = (s, since) => new Set(s.reports.filter((r) => !r.closed && (r.at ?? 0) > since && r.by !== s.me).map((r) => r.id));
+
+/** The count on the orders' tab at the top: new reports not seen yet. */
+function ordNavBadge() {
+  const s = ord.state;
+  if (!s || localGet(ORD_SEEN) == null) return null;
+  const n = ordFresh(s, ordSeenAt(s)).size;
+  return n ? h('span', { class: 'badge' }, String(n)) : null;
+}
+function ordBadgeUpdate() {
+  const a = document.querySelector('.top nav a.ord-nav');
+  if (!a) return;
+  a.querySelector('.badge')?.remove();
+  const b = ordNavBadge();
+  if (b) a.append(b);
+}
+
+/** "היום 14:20", "ג' 14:20" within the week, else "3.11". */
+function whenText(ms) {
+  if (ms == null) return '';
+  const t = new Date(ms), now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
+  const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  if (days === 0) return `היום ${hm}`;
+  if (days >= 1 && days <= 6) return `${ORD_DAYS[(t.getDay() + 6) % 7]} ${hm}`;
+  return `${t.getDate()}.${t.getMonth() + 1}`;
+}
+
+const levelPill = (level) => pill(level === 'out' ? 'נגמר' : 'לקראת סיום', level === 'out' ? 'danger' : 'warning');
+
+function ordDialog(title, body, buttons, cls = '') {
+  const dlg = h('dialog', { class: `alerts mn-dialog ord-dialog ${cls}`.trim(), onclose: () => dlg.remove() },
+    title ? h('h2', {}, title) : null, body, h('div', { class: 'actions' }, h('span', { class: 'grow' }), buttons));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
+/** A dialog's button: closes it, then does [act]. */
+const dlgButton = (label, act, cls = 'text') => h('button', { class: cls, type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); act?.(); } }, label);
+
+/** A small menu under [button]: [items] are [label, action]. */
+function menuButton(button, items) {
+  const wrap = h('span', { class: 'more-wrap', onclick: (e) => e.stopPropagation() }, button);
+  let menu = null;
+  const close = () => { menu?.remove(); menu = null; document.removeEventListener('click', close); };
+  button.addEventListener('click', () => {
+    if (menu) { close(); return; }
+    menu = h('div', { class: 'more-menu', role: 'menu' }, items().map(([label, act]) => h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: () => { close(); act(); } }, label)));
+    wrap.append(menu);
+    setTimeout(() => document.addEventListener('click', close));
+  });
+  return wrap;
+}
+
+/** A long press (or a right click) on [node] does [fn] instead of its click. */
+function onLongPress(node, fn) {
+  let timer = null, fired = false;
+  node.addEventListener('pointerdown', () => { fired = false; timer = setTimeout(() => { fired = true; fn(); }, 550); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) node.addEventListener(ev, () => clearTimeout(timer));
+  node.addEventListener('contextmenu', (e) => { e.preventDefault(); clearTimeout(timer); if (!fired) fn(); fired = true; });
+  node.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+  return node;
+}
+
+/** The colors named in a product's name, as small round swatches (camouflage as a mix). */
+function colorDots(list) {
+  if (!list.length) return null;
+  return h('span', { class: 'ord-cdots' }, list.map((c) => h('span', {
+    class: 'ord-cdot' + (c.rgb == null ? ' camo' : ''), title: c.word || null, 'aria-label': c.word || null,
+    style: c.rgb != null ? `background:#${c.rgb.toString(16).padStart(6, '0')}` : null,
+  })));
+}
+
+/** The suppliers' contacts as named in the phone book, kept in this browser only. */
+function ordContacts() { try { return JSON.parse(localGet(ORD_CONTACTS) ?? '{}') ?? {}; } catch { return {}; } }
+function ordSetContact(sid, name) {
+  const all = ordContacts();
+  if (name?.trim()) all[sid] = name; else delete all[sid];
+  localSet(ORD_CONTACTS, JSON.stringify(all));
+}
+
+/** Text to send on (a link to an employee): the browser's share sheet, else WhatsApp to pick the chat. */
+function ordShare(text) {
+  if (navigator.share) navigator.share({ text }).catch(() => {});
+  else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+}
+
+function ordersView() {
+  if (!ord.entered) ordEnter();
+  const s = ord.state;
+  if (s && ord.since == null) ord.since = ordSeenAt(s);
+  const fresh = s ? ordFresh(s, ord.since) : new Set();
+  // Looking at the orders: the new reports are seen (the tab's count goes).
+  if (s) localSet(ORD_SEEN, String(Math.max(latestAt(s), ordSeenAt(s))));
+  if (s) pageAlerts = ordersBell(s, fresh);
+  const tabs = tabRow([
+    [oicon('store'), 'פתוחות', fresh.size ? h('span', { class: 'tab-badge' }, String(fresh.size)) : null],
+    [oicon('list'), 'מוצרים'], [oicon('person'), 'עובדים'],
+  ], ord.tab, (i) => { ord.tab = i; render(); window.scrollTo(0, 0); });
+  const body = [];
+  if (!ordConfigured()) {
+    body.push(sectionCard({ tone: 'warning' }, h('p', {}, 'חסר מפתח לרשימה המשותפת. כדי לראות כאן את ההזמנות, פתחו פעם אחת בדפדפן הזה את הקישור לדף המלאי עם המפתח של הבעלים.')));
+  } else {
+    if (ord.error) body.push(sectionCard({ tone: 'danger' }, h('p', {}, `לא הצלחתי להתחבר לרשימה המשותפת: ${ord.error}`)));
+    if (!s) { if (ord.loading) body.push(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' }))); }
+    else if (ord.tab === 0) body.push(...openOrdersTab(s, fresh));
+    else if (ord.tab === 1) body.push(...ordProductsTab(s));
+    else body.push(teamTab());
+  }
+  return page('orders', 'הזמנות', ord.loadedAt ? `עודכן ${whenText(ord.loadedAt)}` : null, tabs, h('div', { class: 'ord stack' }, body));
+}
+
+/** The bell: who reported what since last time, what is out, what waits (OrderAlerts). */
+function ordersBell(s, fresh) {
+  const out = s.reports.filter((r) => !r.closed && r.level === 'out').length;
+  const stale = S.staleOrders(s, Date.now());
+  const news = s.reports.filter((r) => fresh.has(r.id)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  const on = news.length > 0 || out > 0 || stale.length > 0;
+  const dlg = h('dialog', { class: 'alerts ord-alerts' }, h('h2', {}, 'התראות'),
+    news.length ? sectionCard({ title: `${news.length} דיווחים חדשים`, tone: 'info' },
+      news.slice(0, 6).map((r) => h('div', { class: 'ord-news' }, pill(r.by || '—', 'neutral'),
+        h('div', { class: 'grow' }, h('div', { class: 'strong' }, s.product(r.pid) ? S.shown(s.product(r.pid)) : r.text),
+          whenText(r.at) ? h('div', { class: 'muted' }, whenText(r.at)) : null),
+        levelPill(r.level))),
+      news.length > 6 ? h('p', { class: 'small' }, `ועוד ${news.length - 6}…`) : null) : null,
+    out || stale.length ? sectionCard({ tone: 'warning' },
+      out ? h('p', { class: 'strong' }, `${out} מוצרים אזלו`) : null,
+      stale.length ? h('p', {}, `לא נשלחו יותר מיום: ${stale.map((o) => o.supplier?.title ?? '—').join(', ')}`) : null) : null,
+    on ? null : h('p', { class: 'muted' }, 'אין התראות.'),
+    h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  return h('span', { class: 'bell-wrap' },
+    h('button', { class: 'bell', 'aria-label': 'התראות', title: 'התראות', disabled: !on || null, onclick: () => dlg.showModal() }, '🔔',
+      fresh.size ? h('span', { class: 'badge' }, String(fresh.size)) : out || stale.length ? h('span', { class: 'badge dot' }) : null),
+    dlg);
+}
+
+// --- the open orders ---
+function openOrdersTab(s, fresh) {
+  const orders = S.openOrders(s);
+  const out = [];
+  // Products are put in an order on the employees' page or from a product here, not typed.
+  if (!orders.length) {
+    out.push(sectionCard({ tone: 'success' }, h('p', { class: 'ord-empty' }, 'אין כרגע מוצרים שדווחו'),
+      h('p', {}, 'מוצרים שהעובדים מסמנים כ"לקראת סיום" או "נגמר" יופיעו כאן, מחולקים לפי ספק.')));
+  } else {
+    // One supplier's order at a time; the first with new reports opens first.
+    if (ord.page == null) ord.page = Math.max(0, orders.findIndex((o) => o.lines.some((l) => fresh.has(l.report.id))));
+    ord.page = Math.min(Math.max(ord.page, 0), orders.length - 1);
+    const page = ord.page;
+    const go = (i) => { ord.page = i; render(); };
+    out.push(orderSwitcher(orders, page, fresh, go));
+    const node = orderCard(orders[page], s, fresh);
+    // Swiped through, as the phone's pages (right to left: the next comes from the left).
+    let x0 = null;
+    node.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    node.addEventListener('touchend', (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0;
+      x0 = null;
+      const next = dx > 0 ? page + 1 : page - 1;
+      if (Math.abs(dx) >= 60 && next >= 0 && next < orders.length) go(next);
+    });
+    out.push(node);
+  }
+  out.push(recentOrdersCard(s));
+  return out;
+}
+
+/** The supplier at the top: arrows to the one before and after, its name (a menu of all), "2 of 5 · 7 items", a dot each. */
+function orderSwitcher(orders, page, fresh, go) {
+  const o = orders[page];
+  const title = (x) => x.supplier?.title ?? ORD_NO_SUPPLIER;
+  const hasNew = (x) => x.lines.some((l) => fresh.has(l.report.id));
+  const menu = () => ordDialog(null, h('div', { class: 'ord-menu' }, orders.map((x, i) => dlgButtonRow(x, i))), [dlgButton('סגור')], 'period-menu');
+  const dlgButtonRow = (x, i) => h('button', { class: 'menu-item' + (i === page ? ' on' : ''), type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); go(i); } },
+    h('span', { class: 'grow' + (i === page ? ' strong' : '') }, title(x)), hasNew(x) ? h('span', { class: 'ord-new-dot' }) : null, h('span', { class: 'muted' }, String(x.lines.length)));
+  return h('div', { class: 'ord-switcher' },
+    h('div', { class: 'ord-switch-row' },
+      h('button', { class: 'icon-button', type: 'button', 'aria-label': 'הספק הקודם', disabled: page === 0 || null, onclick: () => go(page - 1) }, '›'),
+      h('button', { class: 'ord-switch-title', type: 'button', disabled: orders.length < 2 || null, onclick: menu },
+        h('span', { class: 'ord-switch-name' }, h('b', {}, title(o)), orders.length > 1 ? h('span', { class: 'chev' }, '▾') : null),
+        h('span', { class: 'muted' }, `ספק ${page + 1} מתוך ${orders.length} · ${o.lines.length} פריטים`)),
+      h('button', { class: 'icon-button', type: 'button', 'aria-label': 'הספק הבא', disabled: page === orders.length - 1 || null, onclick: () => go(page + 1) }, '‹')),
+    orders.length > 1 ? h('div', { class: 'ord-pdots' }, orders.map((x, i) => h('button', {
+      class: 'ord-pdot' + (i === page ? ' on' : hasNew(x) ? ' new' : ''), type: 'button', 'aria-label': title(x), title: title(x), onclick: () => go(i),
+    }))) : null);
+}
+
+/** One supplier's order: its lines (detailed or short), its contact, and one send button at the bottom. */
+function orderCard(order, s, fresh) {
+  const compact = localGet(ORD_COMPACT) === '1';
+  const ticked = (id) => !ord.skipped.has(id);
+  const newHere = order.lines.filter((l) => fresh.has(l.report.id)).length;
+  const count = order.lines.filter((l) => ticked(l.report.id)).length;
+  const sup = order.supplier;
+  const contact = sup ? ordContacts()[sup.id] : null;
+  const trailing = h('span', { class: 'ord-trailing' },
+    newHere ? pill(`${newHere} חדשים`, 'info') : null,
+    // Short / detailed list: a switch with its name, kept in this browser.
+    h('button', { class: 'chip' + (compact ? ' on' : ''), type: 'button', 'aria-pressed': compact ? 'true' : 'false', title: 'תצוגה מקוצרת',
+      onclick: (e) => { e.stopPropagation(); localSet(ORD_COMPACT, compact ? '0' : '1'); render(); } }, oicon('list', 16), 'מקוצר'),
+    // The supplier's WhatsApp number, set without sending; the contact's name beside it.
+    sup ? h('button', { class: 'ord-contact' + (S.whatsappNumber(sup.phone) ? ' on' : ''), type: 'button', title: 'מספר וואטסאפ של הספק', 'aria-label': 'מספר וואטסאפ של הספק',
+      onclick: (e) => { e.stopPropagation(); phoneDialog(sup, false); } }, oicon('person', 20), contact ? h('span', { class: 'ord-contact-name' }, contact) : null) : null);
+  const lines = compact
+    ? h('div', { class: 'ord-compact' }, order.lines.map((l) => h('button', { class: 'ord-crow', type: 'button', onclick: () => lineDialog(l) },
+      h('span', { class: 'grow' + (fresh.has(l.report.id) ? ' strong' : '') + (ticked(l.report.id) ? '' : ' off') }, l.title),
+      h('span', { class: 'ord-cq' + (l.report.qty == null ? ' faint' : '') }, l.quantity != null ? `× ${S.quantity(l.quantity)}` : '?'))))
+    : order.lines.map((l) => orderLine(l, order, s, fresh));
+  const send = h('button', { class: 'button primary ord-send', type: 'button', disabled: !count || null, onclick: () => {
+    const chosen = { ...order, lines: order.lines.filter((l) => ticked(l.report.id)) };
+    if (!chosen.lines.length) return;
+    if (sup && !S.whatsappNumber(sup.phone)) phoneDialog(sup, true, chosen); else ordSend(chosen);
+  } }, oicon('send', 18, 'mirror'), count === order.lines.length ? 'שלח בוואטסאפ' : `שלח ${count} מתוך ${order.lines.length}`);
+  return sectionCard({ title: sup?.title ?? ORD_NO_SUPPLIER, trailing }, lines, send);
+}
+
+/** A line of the order: tick, picture, name, low or out, who and when, its note; − quantity +. */
+function orderLine(l, order, s, fresh) {
+  const r = l.report, p = l.product, isNew = fresh.has(r.id), on = !ord.skipped.has(r.id);
+  const meta = [r.left != null ? `נשאר ${S.quantity(r.left)}` : null, r.by || null, whenText(r.at) || null, r.code ? `‎▮ ${r.code}` : null].filter(Boolean).join(' · ');
+  const stop = (e) => e.stopPropagation();
+  return h('div', { class: 'ord-line' + (isNew ? ' new' : ''), role: 'button', tabindex: 0, onclick: () => lineDialog(l) },
+    h('input', { type: 'checkbox', class: 'ord-check', checked: on || null, 'aria-label': l.title, onclick: stop,
+      onchange: (e) => { if (e.target.checked) ord.skipped.delete(r.id); else ord.skipped.add(r.id); render(); } }),
+    p?.image ? h('img', { class: 'thumb ord-thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+    h('div', { class: 'ord-line-main' },
+      h('div', { class: 'ord-line-head' }, h('span', { class: 'ord-line-title' }, l.title),
+        p?.image ? null : colorDots(p ? S.productColors(p) : S.colors(r.text)),
+        h('span', { class: 'grow' }), otherSupplierMenu(r, order.supplier?.id ?? null, s)),
+      h('div', { class: 'ord-line-pills' }, isNew ? pill('חדש', 'primary') : null, levelPill(r.level), meta ? h('span', { class: 'muted ord-meta' }, meta) : null),
+      r.note ? h('div', { class: 'muted ord-note' }, r.note) : null,
+      p ? supplierSwitch(p, r, order.supplier?.id ?? null, s) : null),
+    qtyStepper(l));
+}
+
+/** − quantity +; a quantity not set yet (the last purchase's) shows faint; − at 1 asks to take it off. */
+function qtyStepper(l) {
+  const r = l.report, q = l.quantity;
+  const set = (v) => {
+    r.qty = v; // shown at once; sent in the background
+    render();
+    ordCall('qty', { id: r.id, qty: v }).catch((e) => { ord.error = e.message; render(); });
+  };
+  return h('div', { class: 'ord-stepper', onclick: (e) => e.stopPropagation() },
+    h('button', { class: 'ord-step', type: 'button', 'aria-label': 'פחות', onclick: () => {
+      if ((q ?? 1) <= 1) ordDialog('למחוק את המוצר מההזמנה?', null, [dlgButton('ביטול'), dlgButton('מחק', () => ordChange('cancel', { id: r.id }), 'text danger')]);
+      else set(Math.max(1, (q ?? 1) - 1));
+    } }, '−'),
+    h('span', { class: 'ord-qty' + (r.qty == null ? ' faint' : '') }, q != null ? S.quantity(q) : '—'),
+    h('button', { class: 'ord-step', type: 'button', 'aria-label': 'עוד', onclick: () => set((q ?? 0) + 1) }, '+'));
+}
+
+/** A quiet ⋮ beside a line's name: the line to any other supplier, or back to its own. */
+function otherSupplierMenu(r, current, s) {
+  const pick = () => ordDialog('שלח לספק אחר', h('div', { class: 'ord-menu' },
+    s.suppliers.filter((x) => x.id !== current).sort((a, b) => a.title.localeCompare(b.title, 'he')).map((x) =>
+      h('button', { class: 'menu-item', type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); ordChange('route', { id: r.id, to: x.id }); } }, x.title))),
+  [dlgButton('ביטול')], 'period-menu');
+  return menuButton(h('button', { class: 'icon-button ord-more', type: 'button', title: 'שלח לספק אחר', 'aria-label': 'שלח לספק אחר' }, oicon('more', 18)),
+    () => [['שלח לספק אחר', pick], ...(r.to ? [['החזר לספק הרגיל', () => ordChange('route', { id: r.id, to: null })]] : [])]);
+}
+
+/** For a product sold by several suppliers: which one this order goes to; picked from a menu. */
+function supplierSwitch(p, r, current, s) {
+  const sources = s.sources(p);
+  if (sources.length < 2) return null;
+  const auto = s.orderSupplier(p);
+  return menuButton(h('button', { class: 'text ord-switch', type: 'button' }, `ספק אחר (${sources.length}) ▾`),
+    () => sources.filter((src) => s.supplier(src.sid)).map((src) => [
+      (src.sid === current ? '✓ ' : '') + s.supplier(src.sid).title + (src.product?.last ? ` · נקנה ${src.product.last}` : ''),
+      () => { if (src.sid !== current) ordChange('route', { id: r.id, to: src.sid === auto ? null : src.sid }); },
+    ]));
+}
+
+/** A line: low or out, how many are left, its note, or out of the order. */
+function lineDialog(l) {
+  const r = l.report, p = l.product;
+  let level = r.level, typed = r.left != null ? S.quantity(r.left) : '';
+  const left = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', oninput: (e) => { e.target.value = e.target.value.replace(/[^\d.]/g, ''); typed = e.target.value; } });
+  const note = h('textarea', { class: 'search', rows: 3 });
+  note.value = r.note;
+  const segs = h('div', { class: 'segmented ord-levels' });
+  const draw = () => {
+    left.value = level === 'out' ? '0' : typed;
+    left.disabled = level === 'out';
+    segs.replaceChildren(...[['low', 'לקראת סיום'], ['out', 'נגמר']].map(([lv, label]) =>
+      h('button', { class: 'seg' + (level === lv ? ' on' : ''), type: 'button', onclick: () => { level = lv; draw(); } }, label)));
+  };
+  draw();
+  ordDialog(l.title, h('div', { class: 'mn-form' },
+    p ? h('p', { class: 'muted small' }, `בחשבונית: ${p.name}`) : null,
+    segs,
+    h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'נשארו על המדף'), left),
+    h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'הערה'), note),
+    h('button', { class: 'text ord-remove', type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); ordChange('cancel', { id: r.id }); } }, oicon('delete'), 'הסר מההזמנה')),
+  [dlgButton('ביטול'), dlgButton('שמור', () => {
+    const v = level === 'out' ? 0 : typed.trim() === '' || !Number.isFinite(+typed) ? null : +typed;
+    if (v !== r.left || note.value.trim() !== r.note || level !== r.level) ordChange('note', { id: r.id, left: v, note: note.value, level });
+  })]);
+}
+
+/** The supplier's WhatsApp number (and its contact's name); [order] is sent after, when given. */
+function phoneDialog(sup, sends, order = null) {
+  let phone = sup.phone, contact = ordContacts()[sup.id] ?? null, picked = null;
+  const named = () => (contact && phone === (picked ?? sup.phone) ? contact : null);
+  const supporting = h('div', { class: 'muted small' });
+  const input = h('input', { class: 'search', type: 'tel', dir: 'ltr', placeholder: '05X-XXXXXXX', value: phone, oninput: (e) => { phone = e.target.value; sync(); } });
+  const save = dlgButton(sends ? 'שמור ושלח' : 'שמור', () => {
+    // A number typed by hand (not the contact's) keeps no contact name.
+    ordSetContact(sup.id, named());
+    ordChange('edit', { sid: sup.id, phone: phone.trim() });
+    if (sends) ordSend({ ...order, supplier: { ...sup, phone } });
+  });
+  const sync = () => { supporting.textContent = named() ?? ''; save.disabled = !S.whatsappNumber(phone); };
+  // A number from the phone's contacts, where the browser can pick one (Chrome on Android).
+  const pick = navigator.contacts?.select ? h('button', { class: 'button outlined ord-wide', type: 'button', onclick: async () => {
+    try {
+      const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+      if (c?.tel?.[0]) { phone = c.tel[0]; picked = phone; input.value = phone; }
+      if (c?.name?.[0]) contact = c.name[0];
+      sync();
+    } catch { /* not picked */ }
+  } }, oicon('person'), 'בחר מאנשי הקשר') : null;
+  sync();
+  ordDialog(`וואטסאפ של ${sup.title}`, h('div', { class: 'mn-form' },
+    h('p', {}, "עם מספר, ההזמנה תיפתח ישר בצ'אט של הספק. בלי מספר, תבחר את איש הקשר בעצמך."), pick, input, supporting),
+  [dlgButton(sends ? 'שלח בלי מספר' : 'ביטול', sends ? () => ordSend(order) : null), save]);
+}
+
+/** Opens WhatsApp with the order (to the supplier's chat when it has a number), then asks whether it was sent. */
+function ordSend(order) {
+  const text = S.orderMessage(order.lines);
+  const number = order.supplier ? S.whatsappNumber(order.supplier.phone) : null;
+  if (number) window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  else ordShare(text);
+  ordDialog('ההזמנה נשלחה?', h('p', {}, `אם שלחת את ההזמנה ל${order.supplier?.title ?? ''}, המוצרים יעברו ל"הוזמנו לאחרונה".`),
+    [dlgButton('עדיין לא'), dlgButton('כן, נשלחה', () => ordChange('ordered', { ids: order.lines.map((l) => l.report.id) }))]);
+}
+
+/** Ordered lately (closed by default), each back to the order with a tap. */
+function recentOrdersCard(s) {
+  const recent = S.recentOrders(s);
+  if (!recent.length) return null;
+  return sectionCard({ title: `הוזמנו לאחרונה (${recent.length})`, trailing: h('span', { class: 'chev' }, ord.recentOpen ? '▴' : '▾'),
+    onclick: () => { ord.recentOpen = !ord.recentOpen; render(); } },
+  ord.recentOpen ? recent.map((l) => h('div', { class: 'row' },
+    h('div', { class: 'row-main grow' }, h('div', { class: 'row-title cc-ellipsis' }, l.title),
+      h('div', { class: 'muted' }, [s.supplier(s.reportSupplier(l.report))?.title, l.quantity != null ? `× ${S.quantity(l.quantity)}` : null, whenText(l.report.orderedAt)].filter(Boolean).join(' · '))),
+    h('button', { class: 'text', type: 'button', onclick: () => ordChange('reopen', { id: l.report.id }) }, 'החזר להזמנה'))) : null);
+}
+
+// --- the products ---
+const ORD_OTHER = 'לא מסווג', ORD_HIDDEN = 'מוסתרים מהעובדים', ORD_ALL = 'הכל', ORD_NO_SUB = 'בלי תת-קטגוריה';
+
+/** The shared product list by category and sub-category, to look at, order and link a scanned barcode to. */
+function ordProductsTab(s) {
+  const out = [];
+  if (ord.pendingCode) out.push(sectionCard({ tone: 'info' },
+    h('p', {}, 'ברקוד ', ltr(ord.pendingCode), ' עוד לא מוכר. בחר את המוצר (בחיפוש או בקטגוריות) כדי לקשר אליו.'),
+    h('div', {}, h('button', { class: 'text', type: 'button', onclick: () => { ord.pendingCode = null; render(); } }, 'ביטול'))));
+  const results = h('div', { class: 'stack' });
+  const draw = () => results.replaceChildren(...ordProductResults(s));
+  const input = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש לפי שם, ספק או ברקוד', value: ord.query,
+    oninput: (e) => { ord.query = e.target.value; clear.hidden = !ord.query; draw(); } });
+  const clear = h('button', { type: 'button', class: 'mic', title: 'נקה', 'aria-label': 'נקה', hidden: !ord.query || null,
+    onclick: () => { input.value = ''; ord.query = ''; clear.hidden = true; draw(); input.focus(); } }, '✕');
+  const voiced = withVoice(input, (t) => s.products.filter((p) => S.matches(p, t, s.supplier(p.sid)?.title ?? '')).length);
+  const row = voiced === input ? h('div', { class: 'search-row' }, input) : voiced;
+  input.after(clear);
+  row.append(h('button', { type: 'button', class: 'mic ord-scan', title: 'סרוק ברקוד', 'aria-label': 'סרוק ברקוד', onclick: () => ordScan(s) }, oicon('barcode', 22)));
+  draw();
+  out.push(row, results);
+  return out;
+}
+
+function ordProductResults(s) {
+  const q = ord.query.trim();
+  if (q.length >= 2) {
+    const found = S.oneEach(s.products.filter((p) => !p.byVariants && S.matches(p, q, s.supplier(p.sid)?.title ?? ''))).sort((a, b) => b.count - a.count).slice(0, 60);
+    return [card(null, found.length ? found.map((p) => productLine(p, s)) : h('p', { class: 'muted' }, 'לא נמצא מוצר'))];
+  }
+  return ordBrowse(s);
+}
+
+/** Like the employees' page: category → sub-category → family → model (series) → the products. */
+function ordBrowse(s) {
+  const groupOf = (p) => (p.hidden || p.byVariants ? ORD_HIDDEN : !p.cat ? ORD_OTHER : p.cat);
+  const groups = new Map();
+  for (const p of s.products) { const g = groupOf(p); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  const order = [...s.categories.map((c) => c.name), ORD_OTHER, ORD_HIDDEN];
+  const isCat = (c) => s.categories.some((x) => x.name === c);
+  const cat = ord.cat != null && (groups.has(ord.cat) || isCat(ord.cat)) ? ord.cat : null;
+  const go = (o) => { Object.assign(ord, o); render(); };
+  if (cat == null) {
+    // Every category, also a new empty one; a long press renames it.
+    const keys = [...s.categories.map((c) => c.name), ...order.slice(s.categories.length).filter((k) => groups.has(k)), ...[...groups.keys()].filter((k) => !order.includes(k))];
+    return [ordTiles(keys, (k) => groups.get(k)?.length ?? 0, {
+      onLong: (c) => { if (isCat(c)) nameDialog(s, null, c); },
+      onPick: (k) => go({ cat: k, sub: null, model: null, family: null }),
+    })];
+  }
+  const inCat = groups.get(cat) ?? [];
+  const subs = s.categories.find((c) => c.name === cat)?.subs ?? [];
+  const subKeys = [...subs, ...[...new Set(inCat.map((p) => p.sub))].filter((x) => x && !subs.includes(x))];
+  const sub = ord.sub;
+  const list = !subKeys.length || sub === '*' ? inCat : sub != null ? inCat.filter((p) => p.sub === sub) : null;
+  // The family's own series ("Nexlim" under Nexlim) reads "Nexlim Pod" beside Nexlim Go and Nexlim 2 Mini.
+  const raw = list ? S.models(list) : [];
+  const models = raw.map((m) => (!m.label.includes(' ') && raw.some((x) => x !== m && x.label.startsWith(m.label + ' ') && !x.label.startsWith(m.label + S.FAMILY)) ? { ...m, label: m.label + ' Pod' } : m));
+  const model = ord.model != null ? models.find((m) => m.label === ord.model) ?? null : null;
+  // Families: the maker's name the series start with ("Xlim Go", "Xlim Pro" → Xlim), or one named by hand before " / ".
+  const familyOf = (label) => (label.includes(S.FAMILY) ? label.slice(0, label.indexOf(S.FAMILY)) : /[a-z]/i.test(label.split(' ')[0]) ? label.split(' ')[0] : label);
+  const byFamily = new Map();
+  for (const m of models) { const f = familyOf(m.label); if (!byFamily.has(f)) byFamily.set(f, []); byFamily.get(f).push(m); }
+  const families = new Map();
+  for (const series of byFamily.values()) {
+    let key;
+    if (series.length === 1 || series.some((x) => x.label.includes(S.FAMILY))) key = familyOf(series[0].label);
+    else {
+      const words = series.map((x) => x.label.split(' '));
+      let n = 1;
+      while (words.every((w) => w.length > n && w[n].toLowerCase() === words[0][n].toLowerCase())) n++;
+      key = words[0].slice(0, n).join(' ');
+    }
+    families.set(key, series);
+  }
+  const familyKeys = [...families.keys()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
+  const family = ord.family != null && families.has(ord.family) ? [ord.family, families.get(ord.family)] : null;
+  const subLabel = (k) => (k === '*' ? ORD_ALL : k === '' ? ORD_NO_SUB : k);
+  // Where we are, each step a way back.
+  const crumb = (text, onclick, enabled) => h('button', { class: 'text', type: 'button', disabled: !enabled || null, onclick }, text);
+  const sep = () => h('span', { class: 'chev' }, '›');
+  const out = [h('div', { class: 'ord-crumbs' },
+    crumb('כל הקטגוריות', () => go({ cat: null, sub: null, model: null, family: null }), true), sep(),
+    crumb(cat, () => go({ sub: null, model: null, family: null }), sub != null || model != null),
+    sub != null && subKeys.length ? [sep(), crumb(subLabel(sub), () => go({ model: null, family: null }), model != null || family != null)] : null,
+    family ? [sep(), crumb(family[0], () => go({ model: null }), model != null)] : null,
+    model ? [sep(), h('b', { class: 'ord-here' }, S.seriesLabel(model.label))] : null)];
+  if (list == null) {
+    out.push(ordTiles(subKeys, (k) => inCat.filter((p) => p.sub === k).length, {
+      label: subLabel, onLong: (x) => { if (subs.includes(x)) nameDialog(s, cat, x); }, onPick: (k) => go({ sub: k, model: null, family: null }),
+    }));
+    // Products with no sub-category show right here, beside the sub-categories.
+    const loose = inCat.filter((p) => !p.sub);
+    if (loose.length) out.push(seriesProducts(loose, s));
+  } else if (model) {
+    out.push(seriesProducts(model.products, s));
+  } else if (family) {
+    // Products whose series is the family's own name sit loose under its folders.
+    const folders = family[1].filter((m) => m.label !== family[0]);
+    const own = family[1].filter((m) => m.label === family[0]).flatMap((m) => m.products);
+    const of = (l) => folders.find((m) => m.label === l).products;
+    out.push(ordTiles(folders.map((m) => m.label), (l) => S.oneEach(of(l)).length, { label: S.seriesLabel, image: (l) => S.folderImage(of(l)), onPick: (l) => go({ model: l }) }));
+    if (own.length) out.push(seriesProducts(own, s));
+  } else if (families.size >= 2 && [...families.values()].some((v) => v.length > 1)) {
+    out.push(ordTiles(familyKeys, (f) => S.oneEach(families.get(f).flatMap((m) => m.products)).length, {
+      // A family of one series opens its products at once.
+      onPick: (f) => { const series = families.get(f); if (series.length > 1) go({ family: f }); else go({ model: series[0].label }); },
+    }));
+  } else if (models.filter((m) => m.products.length > 1).length >= 2) {
+    const multi = models.filter((m) => m.products.length > 1);
+    const of = (l) => multi.find((m) => m.label === l).products;
+    out.push(ordTiles(multi.map((m) => m.label), (l) => of(l).length, { label: S.seriesLabel, image: (l) => S.folderImage(of(l)), onPick: (l) => go({ model: l }) }));
+    const singles = models.filter((m) => m.products.length === 1).flatMap((m) => m.products);
+    if (singles.length) out.push(seriesProducts(singles, s));
+  } else {
+    out.push(seriesProducts(list, s));
+  }
+  return out;
+}
+
+/** Choices as big buttons, two in a row, each its own pastel, with how many products it has. */
+function ordTiles(keys, count, { label = (k) => k, image = () => '', onLong = null, onPick }) {
+  return h('div', { class: 'tiles ord-tiles' }, keys.map((k) => {
+    const l = label(k), img = image(k);
+    const b = h('button', { class: 'ord-tile', type: 'button', style: pastelVars(l), onclick: () => onPick(k) },
+      img ? h('img', { class: 'thumb ord-thumb', src: img, alt: '' }) : null,
+      h('span', { class: 'ord-tile-text' }, h('b', {}, l), h('span', {}, `${count(k)} מוצרים`)));
+    return onLong ? onLongPress(b, () => onLong(k)) : b;
+  }));
+}
+
+/** Products by name, one per name shown, the sizes from small to big. */
+function seriesProducts(products, s) {
+  const list = S.oneEach(products).sort((a, b) => (S.sizeRank(S.shown(a)) - S.sizeRank(S.shown(b))) || (S.shown(a).toLowerCase() < S.shown(b).toLowerCase() ? -1 : S.shown(a).toLowerCase() > S.shown(b).toLowerCase() ? 1 : 0));
+  return card(null, list.map((p) => productLine(p, s)));
+}
+
+function productLine(p, s, folderImg = '') {
+  const image = p.image !== folderImg ? p.image : '';
+  return h('button', { class: 'row ord-pline', type: 'button', onclick: () => productDialog(p, s) },
+    image ? h('img', { class: 'thumb', src: image, alt: '', loading: 'lazy' }) : null,
+    h('div', { class: 'row-main grow' },
+      h('div', { class: 'ord-line-head' }, h('span', { class: 'strong ord-pname' }, S.shown(p)), image ? null : colorDots(S.productColors(p))),
+      h('div', { class: 'muted cc-ellipsis' }, [s.supplier(p.sid)?.title, p.nick ? p.name : null].filter(Boolean).join(' · '))),
+    p.codes.length ? h('span', { class: 'ord-has-code', title: 'ברקודים שנלמדו בסריקה' }, oicon('barcode', 20)) : null);
+}
+
+/** A product to look at and order: its picture, the order button, its suppliers, specs and barcodes. */
+function productDialog(p, s) {
+  p = s.product(p.id) ?? p;
+  const inOrder = s.reports.some((r) => !r.closed && r.pid === p.id);
+  const sources = s.sources(p), auto = s.orderSupplier(p);
+  const code = ord.pendingCode;
+  ordDialog(S.shown(p), h('div', { class: 'stack tight' },
+    p.image ? h('img', { class: 'spec-picture', src: p.image, alt: S.shown(p) }) : null,
+    // Right under the picture, standing out: add it to the order.
+    inOrder ? h('div', { class: 'ord-in-order' }, 'כבר בהזמנה הפתוחה')
+      : dlgButton([oicon('cart', 22), 'הוסף להזמנה'], () => ordChange('report', { pid: p.id, level: 'low', qty: p.lastQty }), 'button primary ord-add'),
+    h('p', { class: 'muted small' }, [`בחשבונית: ${p.name}`, s.supplier(p.sid)?.title].filter(Boolean).join(' · ')),
+    sources.length > 1 ? [h('div', { class: 'field-label' }, 'ספקים'), sources.map((src) => h('div', { class: 'row' },
+      h('div', { class: 'row-main' }, h('div', { class: src.sid === auto ? 'strong' : null }, s.supplier(src.sid)?.title ?? src.sid),
+        h('div', { class: 'muted' }, [src.product?.last ? `נקנה ${src.product.last}` : 'עוד לא נקנה ממנו',
+          src.product?.lastQty != null ? `× ${S.quantity(src.product.lastQty)}` : null, src.sid === auto ? 'ההזמנה הולכת לכאן' : null].filter(Boolean).join(' · ')))))] : null,
+    p.facts ? factsPanel(`מפרט · ${p.facts.title}`, p.facts.items) : null,
+    p.spec ? ownSpec(p.spec) : null,
+    code ? dlgButton(['קשר את ברקוד ', ltr(code), ' למוצר הזה'], () => { ord.pendingCode = null; ordChange('link', { pid: p.id, code }); }, 'button primary') : null,
+    p.aliases.length ? h('p', { class: 'muted small' }, `נמצא גם לפי: ${p.aliases.join(', ')}`) : null,
+    p.codes.length ? [h('div', { class: 'field-label' }, 'ברקודים שנלמדו בסריקה'), p.codes.map((c) => h('div', {}, ltr(c)))] : null,
+    h('p', { class: 'muted small ord-edit-note' }, 'עריכת המוצר: ספקים ← הספק ← המוצר ← מפרט')),
+  [dlgButton('סגור')], 'ord-product');
+}
+
+/** A category's or sub-category's new name; an empty one can be removed. */
+function nameDialog(s, cat, was) {
+  const input = h('input', { class: 'search', value: was ?? '' });
+  const canRemove = was != null && !s.products.some((p) => !p.hidden && (cat == null ? p.cat === was : p.cat === cat && p.sub === was));
+  const save = dlgButton('שמור', () => {
+    const name = input.value.trim();
+    ordChange('arrange', { cat: cat ?? '', was: was ?? '', name });
+    if (cat == null && was != null && ord.cat === was) ord.cat = name;
+    if (cat != null && was != null && ord.sub === was) ord.sub = name;
+  });
+  const sync = () => { const v = input.value.trim(); save.disabled = !v || v === (was ?? ''); };
+  input.addEventListener('input', sync);
+  sync();
+  ordDialog(cat == null ? 'שם הקטגוריה' : 'שם תת-הקטגוריה', h('div', { class: 'mn-form' }, input,
+    canRemove ? dlgButton([oicon('delete'), 'מחק (ריקה)'], () => {
+      ordChange('arrange', { cat: cat ?? '', was, remove: true });
+      if (cat == null && ord.cat === was) ord.cat = null;
+      if (cat != null && ord.sub === was) ord.sub = null;
+    }, 'text ord-remove') : null),
+  [dlgButton('ביטול'), save]);
+}
+
+// Scanning a barcode with the camera (the employees' page's scanner, html5-qrcode).
+const ORD_SCANNER = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+let ordScannerLoaded = null;
+function ordLoadScanner() {
+  ordScannerLoaded ??= new Promise((ok, fail) => {
+    const sc = h('script', { src: ORD_SCANNER });
+    sc.onload = ok;
+    sc.onerror = () => { ordScannerLoaded = null; fail(new Error('לא הצלחתי לטעון את הסורק')); };
+    document.head.append(sc);
+  });
+  return ordScannerLoaded;
+}
+/** A known barcode opens its product; an unknown one waits for the product it is linked to. */
+async function ordScan(s) {
+  const overlay = h('div', { class: 'reader' }, h('div', { id: 'cam' }),
+    h('div', { class: 'bar' }, h('span', {}, 'כוון את המצלמה לברקוד'), h('button', { type: 'button', onclick: () => stop() }, 'סגור')));
+  document.body.append(overlay);
+  let cam = null, done = false;
+  async function stop(code) {
+    if (done) return;
+    done = true;
+    try { await cam?.stop(); } catch { /* stopped */ }
+    overlay.remove();
+    if (!code) return;
+    const c = code.replace(/\D/g, '') || code;
+    const p = S.byCode(s, c);
+    if (p) { ord.pendingCode = null; productDialog(p, s); } else { ord.pendingCode = c; render(); }
+  }
+  try {
+    await ordLoadScanner();
+    const F = window.Html5QrcodeSupportedFormats;
+    cam = new window.Html5Qrcode('cam', { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF],
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    await cam.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, hh) => ({ width: Math.min(300, w * 0.85), height: Math.min(160, hh * 0.35) }) },
+      (text) => { navigator.vibrate?.(60); stop(text); }, () => {});
+  } catch (e) {
+    await stop();
+    alert(`הסריקה לא הצליחה: ${e?.message ?? e?.name ?? e}`);
+  }
+}
+
+// --- the employees ---
+/** The employees and their personal links: sent again, cancelled, or a new one. */
+function teamTab() {
+  const share = (name, key) => ordShare(`היי ${name}, זה הקישור שלך לדיווח על מוצרים שנגמרים בחנות:\n${ORD_PAGE}#k=${key}\nכדאי להוסיף אותו למסך הבית (בתפריט הדפדפן: "הוסף למסך הבית").`);
+  const hire = () => {
+    const input = h('input', { class: 'search' });
+    const send = dlgButton('צור ושלח קישור', async () => {
+      const n = input.value.trim();
+      try { const { key } = await ordCall('hire', { name: n }); share(n, key); ord.error = null; } catch (e) { ord.error = e.message; }
+      await ordLoading;
+      await ordLoad(false);
+    });
+    send.disabled = true;
+    input.addEventListener('input', () => { send.disabled = !input.value.trim(); });
+    ordDialog('הוסף עובד', h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'שם'), input), [dlgButton('ביטול'), send]);
+    input.focus();
+  };
+  return h('section', { class: 'card cc-card' },
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('person', 22)), h('h2', {}, 'עובדים')),
+    h('p', { class: 'muted' }, 'לכל עובד קישור אישי לדיווח על מוצרים שנגמרים. כל דיווח נשמר עם השם שלו.'),
+    ord.employees.filter((e) => e.active !== false).map((e) => h('div', { class: 'ord-emp' },
+      h('span', { class: 'grow strong' }, e.name),
+      h('button', { class: 'icon-button', type: 'button', title: 'שלח את הקישור שוב', 'aria-label': 'שלח את הקישור שוב', onclick: () => share(e.name, e.key) }, oicon('share', 20)),
+      h('button', { class: 'icon-button', type: 'button', title: 'בטל קישור', 'aria-label': 'בטל קישור', onclick: () =>
+        ordDialog(`לבטל את הקישור של ${e.name}?`, h('p', {}, 'הקישור יפסיק לעבוד. אפשר להוסיף אותו שוב ולשלוח קישור חדש.'),
+          [dlgButton('ביטול'), dlgButton('בטל קישור', () => ordChange('revoke', { key: e.key }))]) }, oicon('delete', 20)))),
+    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: hire }, oicon('add'), 'הוסף עובד'));
+}
+
 // --- router ---------------------------------------------------------------------------------
 function render() {
-  if (!state.data) { show(welcome()); return; }
+  // The orders need only the shared list's key, not the backup (as on the phone).
+  if (!state.data && !(onOrders() && ordConfigured())) { show(welcome()); return; }
   const [path, query] = location.hash.replace(/^#/, '').split('?');
   const parts = path.split('/').filter(Boolean);
   let view;
@@ -2513,6 +3303,7 @@ function render() {
     else if (parts[0] === 'supplier') view = supplierView(+parts[1]);
     else if (parts[0] === 'money') view = moneyView(new URLSearchParams(query ?? ''));
     else if (parts[0] === 'balances') view = balancesView();
+    else if (parts[0] === 'orders') view = ordersView();
     else if (parts[0] === 'product') view = productView(+parts[1], decodeURIComponent(parts.slice(2).join('/')));
     else view = homeView();
   } catch (e) {
@@ -2521,6 +3312,8 @@ function render() {
   }
   show(...[view].flat().filter(Boolean));
   watchHead();
+  // The orders are read once at the start too, for the count on their tab (as the phone's bottom bar).
+  if (!ord.started) { ord.started = true; ordLoad(true); }
 }
 
 // The sticky file preview sits under the header, whatever its height.
@@ -2537,13 +3330,16 @@ function watchHead() {
 const moneyPath = (hash) => /^#\/(money|balances)/.test(hash);
 window.addEventListener('hashchange', (e) => {
   if (moneyPath(location.hash) && !moneyPath(new URL(e.oldURL).hash) && state.money?.book && !state.money.dev && !state.money.saving) loadMoney();
+  if (!onOrders()) ord.entered = false;
   render(); window.scrollTo(0, 0);
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
 if (['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('dev')) {
-  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render, stock, indexStock }; // local testing only
+  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render, stock, indexStock, ord }; // local testing only
+  ord.dev = S.devStock(); // the orders from made-up data, changed in this page only
   // The copy's own time (not "now"), so an old copy doesn't look up to date.
   fetch('dev.db', { cache: 'no-store' }).then(async (r) => {
+    if (!r.ok) { render(); return; } // no copy here: the orders (made-up) still open
     const time = new Date(r.headers.get('Last-Modified') ?? Date.now()).toISOString();
     await open(new Uint8Array(await r.arrayBuffer()), 'dev', time);
   });
