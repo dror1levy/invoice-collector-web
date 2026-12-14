@@ -680,15 +680,19 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .mn-suggest.ok { background: var(--surface); color: var(--ink); }
 .mn-suggest .muted { color: inherit; opacity: .8; }
 .mn-kv { font-size: 14px; padding: 2px 0; }
-.cash-shift { gap: 6px; }
-/* Morning and evening apart at a glance (owner, 2026-12-14): a warm or a cool tint and a stripe on the start edge. */
-.cash-shift.morning { background: color-mix(in srgb, var(--warning-bg) 55%, var(--surface)); border-inline-start: 5px solid var(--warning); }
-.cash-shift.evening { background: color-mix(in srgb, var(--info-bg) 55%, var(--surface)); border-inline-start: 5px solid var(--info); }
-.cash-shift.morning .cash-entry { border-top-color: color-mix(in srgb, var(--warning) 20%, transparent); }
-.cash-shift.evening .cash-entry { border-top-color: color-mix(in srgb, var(--info) 20%, transparent); }
-.shift-ic { margin-inline-end: 6px; }
-.cash-shift.morning .shift-ic { color: var(--warning); }
-.cash-shift.evening .shift-ic { color: var(--info); }
 .cash-entry { gap: 8px; font-size: 14px; padding: 4px 0; border-top: 1px solid var(--surface-2); }
-.cash-person { font-size: 14px; margin: 4px 0; }
-.cash-person summary { cursor: pointer; color: var(--primary); font-weight: 600; padding: 4px 0; }
+/* The employees' own tab (owner, 2026-12-14): the day as the owner edits it, the month, the team. */
+.cash-entry.clickable, tr.clickable { cursor: pointer; }
+.cash-entry.clickable:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.emp-add { align-self: flex-start; }
+.mn-kv.emp-sub { font-size: 13px; padding: 0; padding-inline-start: 14px; }
+.mn-kv.emp-sub b { font-weight: 500; color: var(--ink-2); }
+.emp-wage { background: var(--success-bg); color: var(--success); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 14px; }
+.emp-wage.warn { background: var(--warning-bg); color: var(--warning); }
+.emp-rate { white-space: nowrap; font-size: 14px; }
+.emp-rate.missing { color: var(--warning); }
+.emp-seg { display: flex; }
+.emp-seg .seg { flex: 1; }
+.emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
+.mn-wm.three { grid-template-columns: repeat(3, 1fr); }
