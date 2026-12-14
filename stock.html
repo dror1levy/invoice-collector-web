@@ -5,36 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>החנות</title>
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#3F5B2E">
+  <meta name="theme-color" content="#F3F5F8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="החנות">
   <link rel="apple-touch-icon" href="stock-icon.png">
   <link rel="icon" href="stock-icon.png">
   <style>
-    /* The app's olive / sand palette (ui/Theme.kt), light and dark. */
+    /* Light and clean (owner, 2026-12-14: no dark background, not the olive and sand): white cards
+       on a light grey, one strong teal; always light, whatever the phone's setting. */
     :root {
-      --primary: #3F5B2E; --on-primary: #fff; --bg: #F8F9F3; --surface: #FFFFFF; --surface-2: #F2F4EC;
-      --ink: #1A1C17; --ink-2: #5A5E52; --outline: #C5C8BA;
-      --success-bg: #D7EFD3; --success: #1E5B1E; --warning-bg: #FCE7B8; --warning: #6A4A00;
-      --danger-bg: #F9DEDC; --danger: #8C1D18; --info-bg: #D6E6F5; --info: #1D4A73;
+      --primary: #0F766E; --on-primary: #fff; --bg: #F3F5F8; --surface: #FFFFFF; --surface-2: #F3F5F8;
+      --ink: #111827; --ink-2: #6B7280; --outline: #D1D5DB; --line: #E5E7EB;
+      --success-bg: #DCFCE7; --success: #166534; --warning-bg: #FEF3C7; --warning: #92400E;
+      --danger-bg: #FEE2E2; --danger: #B91C1C; --info-bg: #DBEAFE; --info: #1E40AF;
+      --shadow: 0 1px 2px rgba(16,24,40,.06), 0 2px 8px rgba(16,24,40,.06);
       color-scheme: light;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --primary: #BBD0A6; --on-primary: #223510; --bg: #121410; --surface: #1E201B; --surface-2: #282B25;
-        --ink: #E2E3DB; --ink-2: #B5B8AA; --outline: #44483E;
-        --success-bg: #214A22; --success: #B7E3B0; --warning-bg: #4F3A00; --warning: #F7D98A;
-        --danger-bg: #6B1A16; --danger: #F9DEDC; --info-bg: #1B3A57; --info: #B9D6F2;
-        color-scheme: dark;
-      }
-    }
-    :root[data-theme="dark"] {
-      --primary: #BBD0A6; --on-primary: #223510; --bg: #121410; --surface: #1E201B; --surface-2: #282B25;
-      --ink: #E2E3DB; --ink-2: #B5B8AA; --outline: #44483E;
-      --success-bg: #214A22; --success: #B7E3B0; --warning-bg: #4F3A00; --warning: #F7D98A;
-      --danger-bg: #6B1A16; --danger: #F9DEDC; --info-bg: #1B3A57; --info: #B9D6F2;
-      color-scheme: dark;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     [hidden] { display: none !important; }
@@ -43,14 +29,14 @@
     button, input, textarea { font: inherit; color: inherit; }
     .wrap { max-width: 560px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
     header { display: flex; align-items: center; gap: 12px; padding-top: env(safe-area-inset-top); }
-    header h1 { font-size: 22px; margin: 0; flex: 1; }
+    header h1 { font-size: 24px; font-weight: 800; margin: 0; flex: 1; letter-spacing: -.01em; }
     header .hello { color: var(--ink-2); font-size: 14px; }
     .search { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0 6px; }
     .search input { width: 100%; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--outline); background: var(--surface); font-size: 17px; outline: none; }
     .search input:focus { border-color: var(--primary); }
-    .card { background: var(--surface-2); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-    .card h2 { font-size: 15px; margin: 0 4px 2px; color: var(--ink-2); font-weight: 700; }
-    .item { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 12px 14px; border: 0; width: 100%; text-align: start; }
+    .card { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .card h2 { font-size: 16px; margin: 0 2px 2px; color: var(--ink); font-weight: 800; }
+    .item { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 12px 14px; border: 1px solid var(--line); width: 100%; text-align: start; }
     button.item:active { transform: scale(.99); }
     .item .t { flex: 1; min-width: 0; }
     .item .name { font-weight: 600; overflow-wrap: anywhere; }
@@ -180,15 +166,15 @@
       font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 4px; }
     nav.tabs button span.ic { width: 56px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
     nav.tabs button svg { width: 22px; height: 22px; fill: currentColor; }
-    nav.tabs button.on { color: var(--ink); font-weight: 800; }
-    nav.tabs button.on span.ic { background: var(--success-bg); color: var(--success); }
+    nav.tabs button.on { color: var(--primary); font-weight: 800; }
+    nav.tabs button.on span.ic { background: #CCFBF1; color: var(--primary); }
     .day-top { display: flex; align-items: center; gap: 10px; }
     .day-top .t { flex: 1; }
     .day-top .d { font-size: 20px; font-weight: 800; }
     .day-top .n { font-size: 14px; color: var(--ink-2); }
     .chip-btn { background: var(--surface); border: 1px solid var(--outline); border-radius: 99px; padding: 8px 14px; font-weight: 700; font-size: 14px; color: var(--primary); }
     .shift-head { display: flex; align-items: center; gap: 8px; margin: 0 4px; }
-    .shift-head h2 { flex: 1; margin: 0; font-size: 17px; color: var(--ink); }
+    .shift-head h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); }
     .shift-head .hrs { font-size: 14px; color: var(--ink-2); unicode-bidi: plaintext; }
     /* Morning and evening apart at a glance (owner, 2026-12-14): a warm or a cool tint and a stripe on the start edge. */
     .pill.now { background: var(--success-bg); color: var(--success); }
@@ -648,12 +634,10 @@
     // The app's pastels, the same color for a name as there (Java's String.hashCode).
     const PASTELS = [['#E1EFE2', '#2E5B39'], ['#DDEBF7', '#23507A'], ['#FCE6D4', '#8A4A1B'], ['#EBE3F6', '#5A4286'],
       ['#F8DFE5', '#8A2E47'], ['#F7EECB', '#6B5A12'], ['#DAF0EC', '#1E5E58'], ['#F1E7D8', '#6B5333']];
-    const DARK_PASTELS = [['#223B27', '#BFE3C5'], ['#1C3249', '#BBD7F2'], ['#47301C', '#F7D2B4'], ['#342A49', '#D9CBF2'],
-      ['#47232D', '#F4C4D0'], ['#423A15', '#EFE0A3'], ['#173B37', '#B3E6DE'], ['#3B3022', '#E6D5BC']];
     function pastel(name) {
       let x = 0;
       for (let i = 0; i < name.length; i++) x = (Math.imul(31, x) + name.charCodeAt(i)) | 0;
-      const list = matchMedia('(prefers-color-scheme: dark)').matches ? DARK_PASTELS : PASTELS;
+      const list = PASTELS; // always light (owner, 2026-12-14)
       const [bg, fg] = list[((x % list.length) + list.length) % list.length];
       return `background:${bg};--fg:${fg}`;
     }
