@@ -293,7 +293,7 @@
     }
     /** The server's errors, as the employees read them. */
     const ERRORS = {
-      'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב בכמה נסגרה הקופה.',
+      'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה אשראי ומזומן בקופה.',
       'credit over register': 'האשראי לא יכול להיות יותר מסך הקופה.', 'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'bad shift': 'בחר משמרת.', 'not allowed': 'אין הרשאה. רענן את הדף.',
     };
@@ -912,8 +912,6 @@
         h('div', { class: 't' }, h('div', { class: 'd' }, `יום ${DAYS[d.weekday]} · ${ddmm(d.date)}`),
           h('div', { class: 'n' }, !d.shifts.length ? 'החנות סגורה היום' : d.current ? `עכשיו: ${shiftName(d, d.current)}` : '')),
         h('button', { class: 'chip-btn', onclick: () => openSheet({ kind: 'hours' }) }, 'שעות')),
-        h('div', { class: 'kv' }, h('span', {}, 'עודף בפתיחת הקופה'),
-          h('button', { class: 'link', style: 'padding:0', onclick: () => openSheet({ kind: 'opening' }) }, d.opening ? ils(d.opening.amount) : 'רשום')),
         d.myTaken ? h('div', { class: 'kv' }, h('span', {}, 'לקחת היום (מקדמה ושכר)'), h('b', { class: 'amt' }, ils(d.myTaken))) : null));
       if (s.dayError) out.push(h('div', { class: 'error' }, s.dayError));
       const ids = d.shifts.map((x) => x.id);
@@ -947,8 +945,8 @@
         h('div', { class: 'shift-head' }, h('h2', {}, 'סגירת קופה'), c ? h('span', { class: 'pill now' }, 'נסגרה') : null),
         c ? h('div', { class: 'closebox' },
           h('div', { class: 'big' }, ils(c.register)),
-          kv('מזה באשראי', ils(c.credit)), kv('במזומן', ils(Math.round((c.register - (c.credit ?? 0)) * 100) / 100)),
-          kv('חובות שהוחזרו', ils(c.debts)), kv('מזומן שנספר במגירה', ils(c.counted)),
+          kv('אשראי קופה', ils(c.credit)), kv('מזומן קופה', ils(Math.round((c.register - (c.credit ?? 0)) * 100) / 100)),
+          kv('חובות', ils(c.debts)), kv('מזומן שנספר במגירה', ils(c.counted)),
           // What the drawer should hold: the owner's only (it would tell others' advances).
           sum ? [kv('יצא מהקופה', ils(sum.taken)), kv('צפוי במזומן', ils(sum.expected)), sum.diff != null ? kv('הפרש', `${sum.diff > 0 ? '+' : sum.diff < 0 ? '−' : ''}${ils(Math.abs(sum.diff))}`) : null] : null,
           c.note ? h('div', { class: 'note-line' }, c.note) : null,
@@ -959,7 +957,7 @@
             h('button', { class: 'ghost', onclick: () => openSheet({ kind: 'close' }) }, 'תיקון'),
             h('button', { class: 'ghost danger-text', onclick: undoClose }, 'ביטול סגירה')))
           : [d.undone ? h('div', { class: 'note-line' }, `הסגירה על ${ils(d.undone.register)} בוטלה על ידי ${d.undone.name} ב-${hhmm(d.undone.at)}`) : null,
-            h('p', { class: 'muted' }, 'בסוף היום: בכמה נסגרה הקופה, כמה מזה באשראי וכמה חובות הוחזרו.'),
+            h('p', { class: 'muted' }, 'בסוף היום: כמה אשראי וכמה מזומן בקופה, וחובות אם היו.'),
             h('button', { class: 'primary', onclick: () => openSheet({ kind: 'close' }) }, 'סגירת קופה')]);
     }
 
@@ -980,7 +978,7 @@
       const noteIn = h('input', { value: ex?.note ?? '' });
       const noteLabel = h('span', {}), who = h('div', { class: 'sub' });
       const show = () => {
-        noteLabel.textContent = type === 'wage' ? 'הערה (לא חובה)' : 'סיבה';
+        noteLabel.textContent = type === 'wage' ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
         noteIn.placeholder = type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
         who.textContent = type === 'other' ? 'כל העובדים יראו את זה היום.' : 'רק אתה והבעלים רואים. נשמר בלשונית "שלי".';
       };
@@ -988,7 +986,6 @@
       async function save() {
         const amount = amountOf(amountIn.value);
         if (!amount) { amountIn.focus(); toast('כתוב סכום'); return; }
-        if (type !== 'wage' && !noteIn.value.trim()) { noteIn.focus(); toast('צריך לכתוב סיבה'); return; }
         if (await dayCall('entry', { id: ex?.id, shift, type, amount, note: noteIn.value.trim() })) { s.cs = null; toast('נרשם'); render(); }
       }
       async function remove() {
@@ -1007,46 +1004,27 @@
 
     function closeSheet(d) {
       const c = d.close;
-      const regIn = moneyInput(c?.register), creditIn = moneyInput(c?.credit, 'לא חובה'), debtsIn = moneyInput(c?.debts, 'לא חובה'), countedIn = moneyInput(c?.counted, 'לא חובה');
+      // The register's card and cash, written apart (owner, 2026-12-14); its total is their sum.
+      const cashOf = c ? Math.round((c.register - (c.credit ?? 0)) * 100) / 100 : null;
+      const creditIn = moneyInput(c?.credit), cashIn = moneyInput(cashOf), debtsIn = moneyInput(c?.debts, 'לא חובה'), countedIn = moneyInput(c?.counted, 'לא חובה');
       const noteIn = h('input', { placeholder: 'לא חובה', value: c?.note ?? '' });
-      const calc = h('div', { class: 'calc' });
-      const update = () => {
-        const r = amountOf(regIn.value), cr = amountOf(creditIn.value);
-        calc.textContent = r > 0 ? `מזה במזומן: ${ils(Math.round((r - (cr > 0 ? cr : 0)) * 100) / 100)}` : 'הסכום שהקופה מראה בסגירה (סה"כ, מזומן ואשראי יחד).';
-      };
-      [regIn, creditIn].forEach((x) => { x.oninput = update; });
-      update();
       async function save() {
-        const vals = [regIn, creditIn, debtsIn, countedIn].map((x) => amountOf(x.value));
-        if (vals[0] == null || Number.isNaN(vals[0])) { regIn.focus(); toast('כתוב בכמה נסגרה הקופה'); return; }
+        const fields = [creditIn, cashIn, debtsIn, countedIn];
+        const vals = fields.map((x) => amountOf(x.value));
         const bad = vals.findIndex((v) => Number.isNaN(v));
-        if (bad >= 0) { [regIn, creditIn, debtsIn, countedIn][bad].focus(); toast('הסכום לא תקין'); return; }
-        const [register, credit, debts, counted] = vals;
-        if (await dayCall('close', { register, credit, debts, counted, note: noteIn.value.trim() })) { s.cs = null; toast(c ? 'הסגירה עודכנה' : 'הקופה נסגרה, תודה!'); render(); }
+        if (bad >= 0) { fields[bad].focus(); toast('הסכום לא תקין'); return; }
+        const [credit, cash, debts, counted] = vals;
+        if (credit == null && cash == null) { creditIn.focus(); toast('כתוב כמה אשראי ומזומן בקופה'); return; }
+        const register = Math.round(((credit ?? 0) + (cash ?? 0)) * 100) / 100;
+        if (await dayCall('close', { register, credit: credit ?? 0, debts, counted, note: noteIn.value.trim() })) { s.cs = null; toast(c ? 'הסגירה עודכנה' : 'הקופה נסגרה, תודה!'); render(); }
       }
-      setTimeout(() => (c ? null : regIn.focus()), 50);
+      setTimeout(() => (c ? null : creditIn.focus()), 50);
       return [h('h3', {}, c ? 'תיקון סגירת הקופה' : 'סגירת קופה'),
-        h('label', { class: 'field' }, 'בכמה נסגרה הקופה (סה"כ)', regIn),
-        h('div', { class: 'two' }, h('label', { class: 'field' }, 'מזה באשראי', creditIn), h('label', { class: 'field' }, 'חובות שהוחזרו', debtsIn)),
-        calc,
+        h('div', { class: 'two' }, h('label', { class: 'field' }, 'אשראי קופה', creditIn), h('label', { class: 'field' }, 'מזומן קופה', cashIn)),
+        h('label', { class: 'field' }, 'חובות', debtsIn),
         h('label', { class: 'field' }, 'מזומן שנספר במגירה', countedIn),
         h('label', { class: 'field' }, 'הערה', noteIn),
         h('button', { class: 'primary', onclick: save }, c ? 'שמור תיקון' : 'סגור קופה')];
-    }
-
-    function openingSheet(d) {
-      const amountIn = moneyInput(d.opening?.amount);
-      async function save(clear) {
-        const amount = clear ? null : amountOf(amountIn.value);
-        if (!clear && (amount == null || Number.isNaN(amount))) { amountIn.focus(); toast('כתוב סכום'); return; }
-        if (await dayCall('opening', { amount })) { s.cs = null; toast('נשמר'); render(); }
-      }
-      setTimeout(() => amountIn.focus(), 50);
-      return [h('h3', {}, 'עודף בפתיחת הקופה'),
-        h('div', { class: 'sub' }, d.opening ? `נרשם על ידי ${d.opening.mine ? 'אתה' : d.opening.name} ב-${hhmm(d.opening.at)}` : 'כמה מזומן היה במגירה בתחילת היום.'),
-        h('label', { class: 'field' }, 'סכום', amountIn),
-        h('button', { class: 'primary', onclick: () => save(false) }, 'שמור'),
-        d.opening ? h('button', { class: 'ghost danger-text', onclick: () => save(true) }, 'מחק') : null];
     }
 
     function hoursSheet(d) {
@@ -1080,7 +1058,7 @@
       const d = s.day;
       if (!d) return [];
       const close = () => { s.cs = null; render(); };
-      const body = { entry: entrySheet, close: closeSheet, opening: openingSheet, hours: hoursSheet }[s.cs.kind]?.(d);
+      const body = { entry: entrySheet, close: closeSheet, hours: hoursSheet }[s.cs.kind]?.(d);
       if (!body) return [];
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body, h('button', { class: 'ghost', onclick: close }, 'סגור'))];
     }

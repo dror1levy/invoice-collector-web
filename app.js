@@ -1,16 +1,16 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=62';
-import { Data } from './data.js?v=62';
-import { timeChart } from './charts.js?v=62';
-import * as M from './money.js?v=62';
-import { account, matchAll, merge, parseStatement } from './card.js?v=62';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=62';
-import * as S from './orders.js?v=62';
+import { CONFIG } from './config.js?v=63';
+import { Data } from './data.js?v=63';
+import { timeChart } from './charts.js?v=63';
+import * as M from './money.js?v=63';
+import { account, matchAll, merge, parseStatement } from './card.js?v=63';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=63';
+import * as S from './orders.js?v=63';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=62';
+} from './logic.js?v=63';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2343,8 +2343,7 @@ function cashDayCard(b, day, today, link) {
         h('div', { class: 'grow' }, e.note || CASH_TYPE[e.type], h('span', { class: 'mn-small muted' }, ` · ${e.by}`)), h('b', {}, money(e.amount))))))
       : h('p', { class: 'muted' }, day > today ? '' : 'אין משמרות ביום הזה.'),
     h('div', { class: 'mn-inner' },
-      kv('עודף בפתיחה', d.opening ? money(d.opening.amount) : '—'),
-      c ? [kv('הקופה נסגרה ב', money(c.register)), kv('מזה באשראי', money(c.credit)), kv('חובות שהוחזרו', money(c.debts)),
+      c ? [kv('הקופה נסגרה ב', money(c.register)), kv('אשראי קופה', money(c.credit)), kv('מזומן קופה', money(sum?.cash)), kv('חובות', money(c.debts)),
         kv('יצא מהקופה', money(sum?.taken ?? 0)), kv('צפוי במזומן', money(sum?.expected)), kv('נספר במגירה', money(c.counted)),
         sum?.diff != null ? kv('הפרש', h('span', { class: sum.diff < 0 ? 'mn-bad' : 'mn-ok' }, signedMoney(sum.diff))) : null,
         h('div', { class: 'mn-small muted' }, `נסגרה על ידי ${c.name}`, c.edits?.length ? ` · תוקנה ${c.edits.length} פעמים, אחרון ${c.edits.at(-1).name}` : '', c.note ? ` · ${c.note}` : '')]
