@@ -674,3 +674,13 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .reader .bar button { background: #fff; color: #000; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 700; }
 .mic[hidden] { display: none; }
 .top dialog .text { color: var(--primary); } /* the bells' sheets sit inside the top bar */
+
+/* The employees' shifts and register on the money screen (owner, 2026-12-14). */
+.mn-suggest { display: flex; align-items: center; gap: 10px; background: var(--info-bg); color: var(--info); border-radius: 16px; padding: 10px 12px; }
+.mn-suggest.ok { background: var(--surface); color: var(--ink); }
+.mn-suggest .muted { color: inherit; opacity: .8; }
+.mn-kv { font-size: 14px; padding: 2px 0; }
+.cash-shift { gap: 6px; }
+.cash-entry { gap: 8px; font-size: 14px; padding: 4px 0; border-top: 1px solid var(--surface-2); }
+.cash-person { font-size: 14px; margin: 4px 0; }
+.cash-person summary { cursor: pointer; color: var(--primary); font-weight: 600; padding: 4px 0; }
