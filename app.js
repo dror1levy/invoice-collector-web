@@ -1,16 +1,16 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=66';
-import { Data } from './data.js?v=66';
-import { timeChart } from './charts.js?v=66';
-import * as M from './money.js?v=66';
-import { account, matchAll, merge, parseStatement } from './card.js?v=66';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=66';
-import * as S from './orders.js?v=66';
+import { CONFIG } from './config.js?v=67';
+import { Data } from './data.js?v=67';
+import { timeChart } from './charts.js?v=67';
+import * as M from './money.js?v=67';
+import { account, matchAll, merge, parseStatement } from './card.js?v=67';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=67';
+import * as S from './orders.js?v=67';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=66';
+} from './logic.js?v=67';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2642,8 +2642,6 @@ function personView(name, ym, today, link) {
     lastMonths(today).map((x) => h('option', { value: x, selected: x === ym || null }, monthName(x))));
   const m = cashMonth(ym);
   const p = m && !m.error ? m.people.find((x) => x.name === name) : null;
-  const byDay = new Map();
-  for (const it of p?.items ?? []) { if (!byDay.has(it.date)) byDay.set(it.date, []); byDay.get(it.date).push(it); }
   const tile = (label, v) => h('div', { class: 'mn-wm-tile' }, h('div', { class: 'mn-label' }, label), h('strong', {}, v));
   return page('employees', name, 'מקדמות ושכר יומי', null, back, h('div', { class: 'mn' },
     h('section', { class: 'mn-card mn-stack' },
@@ -2653,12 +2651,26 @@ function personView(name, ym, today, link) {
         p?.hours ? h('div', { class: 'mn-small muted' }, `${hoursText(p.hours)} בשכר יומי`) : null,
         !p ? h('p', { class: 'muted' }, `ל${name} אין מקדמות או שכר יומי בחודש הזה.`) : null,
       ]),
-    p ? h('section', { class: 'mn-card mn-stack' },
-      [...byDay].sort(([a], [b]) => b.localeCompare(a)).map(([date, list]) => [
-        h('a', { class: 'mn-label strong emp-daylink', href: link(0, date, date.slice(0, 7)) }, `יום ${dayName(date)} · `, ltr(shortDate(date))),
-        list.map((it) => h('div', { class: 'mn-row cash-entry' }, pill(CASH_TYPE[it.type], CASH_TONE[it.type]),
-          h('span', { class: 'grow' }, it.note || '', it.from ? h('span', { class: 'mn-small muted' }, it.note ? ' · ' : '', entryHours(it), ` (${hoursText(it.hours)} × ${money(it.rate)})`) : null),
-          h('b', {}, money(it.amount))))])) : null));
+    p ? h('section', { class: 'mn-card mn-stack' }, personTable(p, (date) => { location.hash = link(0, date, date.slice(0, 7)); })) : null));
+}
+
+/** An employee's advances and wages as a table (owner, 2026-12-14): by date, a row each, the totals below. A row opens its day. */
+function personTable(p, openDay) {
+  const items = [...p.items].sort((a, b) => a.date.localeCompare(b.date));
+  const hours = items.some((it) => it.from);
+  return h('div', { class: 'table-wrap' }, h('table', { class: 'money-table emp-table' },
+    h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סוג', 'סכום', hours ? 'שעות' : null].filter(Boolean).map((x) => h('th', {}, x)))),
+    // A note on a line of its own under its row, so the table fits a phone.
+    h('tbody', {}, items.map((it) => [
+      h('tr', { class: it.note ? 'has-note' : '', onclick: () => openDay(it.date) },
+        h('td', { class: 'nowrap' }, ltr(shortDate(it.date))), h('td', {}, dayLetter(it.date)),
+        h('td', {}, pill(CASH_TYPE[it.type], CASH_TONE[it.type])), h('td', { class: 'num strong' }, money(it.amount)),
+        hours ? h('td', { class: 'nowrap' }, it.from ? [entryHours(it), h('div', { class: 'muted' }, hoursText(it.hours))] : '') : null),
+      it.note ? h('tr', { class: 'emp-note-row', onclick: () => openDay(it.date) }, h('td', { colspan: hours ? 5 : 4 }, it.note)) : null])),
+    h('tfoot', {},
+      [['advance', 'מקדמות'], ['wage', 'שכר יומי']].filter(([t]) => p[t]).map(([t, label]) => h('tr', {},
+        h('td', { colspan: 3 }, label), h('td', { class: 'num' }, money(p[t])), hours ? h('td', {}, t === 'wage' && p.hours ? hoursText(p.hours) : '') : null)),
+      h('tr', {}, h('td', { colspan: 3 }, 'סה"כ'), h('td', { class: 'num' }, money(p.advance + p.wage)), hours ? h('td', {}) : null))));
 }
 
 // --- the team: the employees, their personal links and hourly rates ---------------------------

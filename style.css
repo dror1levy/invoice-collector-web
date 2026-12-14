@@ -690,6 +690,16 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-wage { background: var(--success-bg); color: var(--success); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 14px; }
 .emp-wage.warn { background: var(--warning-bg); color: var(--warning); }
 .emp-rate { white-space: nowrap; font-size: 14px; }
+/* An employee's advances and wages as a table (owner, 2026-12-14). */
+.emp-table { font-size: 13px; }
+.emp-table th { font-size: 12px; }
+.emp-table td { padding: 7px 5px; vertical-align: middle; }
+.emp-table tr.has-note td { border-bottom: 0; padding-bottom: 1px; }
+.emp-table tr.emp-note-row td { color: var(--ink-2); font-size: 12px; padding: 0 5px 7px; }
+.emp-table .nowrap { white-space: nowrap; }
+.emp-table .pill { font-size: 11px; padding: 2px 8px; }
+.emp-table tfoot tr + tr td { border-top: 0; padding-top: 2px; }
+.emp-table tfoot tr:last-child td { font-size: 14px; }
 .emp-rate.missing { color: var(--warning); }
 .emp-seg { display: flex; }
 .emp-seg .seg { flex: 1; }

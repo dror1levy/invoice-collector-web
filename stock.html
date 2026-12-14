@@ -152,6 +152,21 @@
     .kv.sub span, .kv.sub b { color: var(--ink-2); font-weight: 500; }
     .wage-line { background: var(--success-bg); color: var(--success); border-radius: 12px; padding: 10px 12px; font-weight: 700; }
     .wage-line.warn { background: var(--warning-bg); color: var(--warning); }
+    /* One's advances and wages as a table (owner, 2026-12-14). */
+    .tbl-wrap { overflow-x: auto; margin: 0 -4px; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); border-radius: 12px; overflow: hidden; }
+    .tbl th { text-align: start; font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 8px 6px; background: var(--surface-2); }
+    .tbl td { padding: 8px 6px; border-top: 1px solid var(--surface-2); vertical-align: middle; }
+    .tbl .num { text-align: end; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; unicode-bidi: plaintext; }
+    .tbl .nowrap { white-space: nowrap; }
+    .tbl .ltr { direction: ltr; unicode-bidi: isolate; }
+    .tbl .sub { font-size: 12px; color: var(--ink-2); }
+    .tbl tr.has-note td { padding-bottom: 2px; }
+    .tbl tr.note-row td { border-top: 0; padding-top: 0; color: var(--ink-2); font-size: 13px; }
+    .tbl .pill { font-size: 11px; padding: 2px 8px; }
+    .tbl tfoot td { font-weight: 700; border-top: 0; padding-top: 4px; padding-bottom: 4px; }
+    .tbl tfoot tr:first-child td { border-top: 1.5px solid var(--outline); padding-top: 10px; }
+    .tbl tfoot tr.total td { font-size: 15px; padding-bottom: 10px; }
     .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
     .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
     nav.tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--outline);
@@ -1065,8 +1080,10 @@
       const m = s.mine;
       if (!m) return [h('p', { class: 'muted' }, 'טוען…')];
       if (m.error) return [h('div', { class: 'error' }, m.error)];
-      const byDay = new Map();
-      for (const it of m.items) { if (!byDay.has(it.date)) byDay.set(it.date, []); byDay.get(it.date).push(it); }
+      // A table (owner, 2026-12-14): by date, a row each, the total below.
+      const items = [...m.items].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 0) - (b.at ?? 0));
+      const hours = items.some((it) => it.from);
+      const dayLetter = (date) => 'אבגדהוש'[new Date(date + 'T12:00:00Z').getUTCDay()];
       return [
         h('div', { class: 'card' },
           h('div', { class: 'shift-head' }, h('h2', {}, 'חודש'),
@@ -1075,12 +1092,20 @@
           h('div', { class: 'totals' }, h('div', {}, h('span', {}, 'מקדמות'), h('b', {}, ils(m.advance))), h('div', {}, h('span', {}, 'שכר יומי'), h('b', {}, ils(m.wage)))),
           m.hours ? h('div', { class: 'note-line' }, `${hoursText(m.hours)} בשכר יומי`) : null),
         h('div', { class: 'card' },
-          m.items.length ? [...byDay].map(([date, list]) => [
-            h('h3', { class: 'group' }, `יום ${DAYS[new Date(date + 'T12:00:00Z').getUTCDay()]} · ${ddmm(date)}`),
-            list.map((it) => h('div', { class: 'item' }, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type]),
-              h('div', { class: 't' }, h('div', { class: 'name' }, it.note || TYPE_TEXT[it.type]),
-                h('div', { class: 'meta' }, [it.from ? `${it.from}–${it.to} (${hoursText(it.hours)})` : null, it.at ? hhmm(it.at) : null].filter(Boolean).join(' · '))),
-              h('span', { class: 'amt' }, ils(it.amount))))])
+          items.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+            h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סוג', 'סכום', hours ? 'שעות' : null].filter(Boolean).map((x) => h('th', {}, x)))),
+            // A note on a line of its own under its row, so the table fits a phone.
+            h('tbody', {}, items.map((it) => [
+              h('tr', { class: it.note ? 'has-note' : null },
+                h('td', { class: 'nowrap' }, ddmm(it.date)), h('td', {}, dayLetter(it.date)),
+                h('td', {}, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type])),
+                h('td', { class: 'num' }, ils(it.amount)),
+                hours ? h('td', { class: 'nowrap' }, it.from ? h('span', { class: 'ltr' }, `${it.from}–${it.to}`) : '', it.from ? h('div', { class: 'sub' }, hoursText(it.hours)) : null) : null),
+              it.note ? h('tr', { class: 'note-row' }, h('td', { class: 'note', colspan: hours ? 5 : 4 }, it.note)) : null])),
+            h('tfoot', {},
+              m.advance ? h('tr', {}, h('td', { colspan: 3 }, 'מקדמות'), h('td', { class: 'num' }, ils(m.advance)), hours ? h('td', {}) : null) : null,
+              m.wage ? h('tr', {}, h('td', { colspan: 3 }, 'שכר יומי'), h('td', { class: 'num' }, ils(m.wage)), hours ? h('td', {}, m.hours ? hoursText(m.hours) : '') : null) : null,
+              h('tr', { class: 'total' }, h('td', { colspan: 3 }, 'סה"כ'), h('td', { class: 'num' }, ils(m.advance + m.wage)), hours ? h('td', {}) : null))))
             : h('p', { class: 'muted' }, 'אין מקדמות או שכר יומי בחודש הזה.')),
       ];
     }
