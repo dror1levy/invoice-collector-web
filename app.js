@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=69';
-import { Data } from './data.js?v=69';
-import { timeChart } from './charts.js?v=69';
-import * as M from './money.js?v=69';
-import { account, matchAll, merge, parseStatement } from './card.js?v=69';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=69';
-import * as S from './orders.js?v=69';
-import * as Pay from './pay.js?v=69';
+import { CONFIG } from './config.js?v=70';
+import { Data } from './data.js?v=70';
+import { timeChart } from './charts.js?v=70';
+import * as M from './money.js?v=70';
+import { account, matchAll, merge, parseStatement } from './card.js?v=70';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=70';
+import * as S from './orders.js?v=70';
+import * as Pay from './pay.js?v=70';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=69';
+} from './logic.js?v=70';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -107,6 +107,7 @@ function signIn(extraScope) {
       state.scopes = resp.scope ?? '';
       localSet(AUTH_KEY, JSON.stringify({ token: resp.access_token, scopes: state.scopes, expires: Date.now() + (+resp.expires_in || 3600) * 1000 }));
       localSet(SIGNED_IN_KEY, '1');
+      afterStockSignIn();
       if (state.data && state.afterSignIn) { const next = state.afterSignIn; state.afterSignIn = null; render(); next(); }
       else loadFromDrive();
     },
@@ -797,6 +798,32 @@ function stockHeaders() {
   return headers;
 }
 
+/**
+ * What a refused stock request means. With no live Google sign-in, the owner's hour ran out
+ * (owner, 2026-12-15: the page said "the link is not valid" then, and needed a refresh after
+ * signing in again); otherwise the key kept in this browser is not a valid one.
+ */
+const signInExpired = () => !savedToken() && localGet(SIGNED_IN_KEY) === '1';
+const stockRefused = () => (signInExpired() ? 'החיבור ל-Google פג. התחבר שוב.' : 'הקישור לדף המלאי לא תקף');
+
+/**
+ * After a Google sign-in: the stock list and the orders are read again at once with it (no
+ * refresh needed), and a key left in this browser from before the owner signed in with Google
+ * (the old shared owner key, removed 2026-12-15) is forgotten when it no longer opens the list.
+ */
+function afterStockSignIn() {
+  stock.tried = false;
+  stock.error = null;
+  ord.error = null;
+  loadStock();
+  if (ord.started) ordLoad(true);
+  const key = localGet('stock-key');
+  if (!key) return;
+  fetch(STOCK_API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op: 'init' }) })
+    .then((r) => { if (r.status === 401) { try { localStorage.removeItem('stock-key'); } catch { /* */ } } })
+    .catch(() => { /* offline: tried again at the next sign-in */ });
+}
+
 /** The list with what the pages look up in it (as the phone's Stock.State). */
 function indexStock(raw) {
   const all = raw.products ?? [];
@@ -828,7 +855,7 @@ function loadStock() {
   const headers = stockHeaders();
   if (!headers['x-key'] && !headers.Authorization) return;
   fetch(STOCK_API, { method: 'POST', headers, body: JSON.stringify({ op: 'init' }) })
-    .then(async (r) => { if (!r.ok) throw new Error(r.status === 401 ? 'הקישור לדף המלאי לא תקף' : `שגיאה ${r.status}`); return r.json(); })
+    .then(async (r) => { if (!r.ok) throw new Error(r.status === 401 ? stockRefused() : `שגיאה ${r.status}`); return r.json(); })
     .then(fresh)
     .catch((e) => { stock.error = e.message; });
 }
@@ -1290,7 +1317,7 @@ function specTab(s, whole) {
   if (!sp) {
     const why = stock.list ? 'המוצר עוד לא ברשימת ההזמנות. הוא יתווסף בעדכון הבא.'
       : stock.error ? `לא הצלחתי לטעון את רשימת ההזמנות: ${stock.error}.`
-        : 'המפרט, התמונה והגרסאות נמצאים ברשימת ההזמנות. כדי לראות אותם כאן, פתחו פעם אחת בדפדפן הזה את הקישור האישי לדף המלאי.';
+        : 'המפרט, התמונה והגרסאות נמצאים ברשימת ההזמנות. כדי לראות אותם כאן, התחבר עם Google.';
     return [card(null, h('p', { class: 'muted' }, why)), mergesCard];
   }
   const list = stock.list;
@@ -3245,7 +3272,7 @@ async function ordCall(op, body = {}) {
   if (ord.dev) return ord.dev.call(op, body);
   const r = await fetch(STOCK_API, { method: 'POST', headers: stockHeaders(), body: JSON.stringify({ op, ...body }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `stock ${r.status}`);
+  if (!r.ok) throw new Error(r.status === 401 ? stockRefused() : j.error || `stock ${r.status}`);
   return j;
 }
 
@@ -3406,10 +3433,13 @@ function ordersView() {
     [oicon('list'), 'מוצרים'],
   ], Math.min(ord.tab, 1), (i) => { ord.tab = i; render(); window.scrollTo(0, 0); });
   const body = [];
+  const signInButton = () => h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => signIn() }, 'התחבר עם Google'));
   if (!ordConfigured()) {
-    body.push(sectionCard({ tone: 'warning' }, h('p', {}, 'חסר מפתח לרשימה המשותפת. כדי לראות כאן את ההזמנות, פתחו פעם אחת בדפדפן הזה את הקישור לדף המלאי עם המפתח של הבעלים.')));
+    body.push(sectionCard({ tone: 'warning' }, h('p', {}, signInExpired()
+      ? 'החיבור ל-Google פג. כדי לראות כאן את ההזמנות, התחבר שוב.'
+      : 'כדי לראות כאן את ההזמנות, התחבר עם Google.'), signInButton()));
   } else {
-    if (ord.error) body.push(sectionCard({ tone: 'danger' }, h('p', {}, `לא הצלחתי להתחבר לרשימה המשותפת: ${ord.error}`)));
+    if (ord.error) body.push(sectionCard({ tone: 'danger' }, h('p', {}, `לא הצלחתי להתחבר לרשימה המשותפת: ${ord.error}`), signInExpired() ? signInButton() : null));
     if (!s) { if (ord.loading) body.push(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' }))); }
     else if (ord.tab === 0) body.push(...openOrdersTab(s, fresh));
     else body.push(...ordProductsTab(s));
