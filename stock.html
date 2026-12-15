@@ -222,8 +222,8 @@
     .grid .cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
     .grid .who.me { background: #CCFBF1; color: var(--primary); }
-    .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); }
-    .grid .cell .hrs { flex-basis: 100%; font-size: 12px; font-weight: 800; color: var(--primary); }
+    .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+    .grid .cell .note-ic svg { width: 13px; height: 13px; fill: currentColor; display: block; transform: scaleX(-1); }
     /* A shift's hours, each optional, and the quick hour picker (owner, 2026-12-16). */
     .hours { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .hour-btn { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 8px 12px; border-radius: 14px; border: 1px solid var(--outline);
@@ -1552,9 +1552,10 @@
           const hrs = shiftHours(c.from, c.to);
           return h('button', { class: 'cell' + (d.today ? ' today' : '') + (!c.people.length && !c.note && !hrs ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
             onclick: () => { s.ss = { day: i, slot }; render(); } },
-            hrs ? h('span', { class: 'hrs' }, hrs) : null,
             c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)),
-            c.note ? h('span', { class: 'nt' }, c.note) : null);
+            // Under the names, small and grey, the hours; a note only as a speech bubble (owner, 2026-12-16).
+            hrs || c.note ? h('span', { class: 'nt' }, hrs ? h('span', {}, hrs) : null,
+              c.note ? h('span', { class: 'note-ic', title: c.note, 'aria-label': c.note, html: '<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>' }) : null) : null);
         }),
       ]);
       const mine = w.days.flatMap((d) => SLOTS.filter(([slot]) => d.slots[slot].people.some((p) => p.mine)).map(([, name]) => `${d.name} ${name}`));
