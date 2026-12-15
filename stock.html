@@ -1583,7 +1583,8 @@
       });
       const noteIn = h('input', { type: 'text', value: c.note, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
       // The hours, each optional: a tap opens a clock under them (the hour, then by itself the minutes).
-      const hours = { from: c.from ?? '', to: c.to ?? '' };
+      // Empty, the hours start as usual (owner, 2026-12-16): the store's opening and closing, the other shift's end or start.
+      const hours = { from: c.from || c.usual?.from || '', to: c.to || c.usual?.to || '' };
       let picking = null, pH = null, pM = 0, mode = 'h';
       const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
       const openHour = (k) => {
@@ -1619,7 +1620,7 @@
       };
       const quick = async () => {
         const k = w.me.key;
-        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, ...(meIn ? { remove: [k] } : { add: [k] }) })) { s.ss = null; toast(meIn ? 'הוסרת מהמשמרת' : 'שובצת במשמרת'); render(); }
+        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, ...(meIn ? { remove: [k] } : { add: [k], ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) }) })) { s.ss = null; toast(meIn ? 'הוסרת מהמשמרת' : 'שובצת במשמרת'); render(); }
       };
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
         h('h3', {}, `משמרת ${name}, יום ${d.name}`),
