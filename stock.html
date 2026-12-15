@@ -209,7 +209,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=68';
+    import { PAY_ROWS, cellText } from './pay.js?v=69';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -222,7 +222,13 @@
     // The personal key: from the link, remembered for the home-screen icon.
     const fromLink = new URLSearchParams(location.hash.slice(1)).get('k');
     let key = fromLink;
-    try { if (fromLink) localStorage.setItem('stock-key', fromLink); else key = localStorage.getItem('stock-key'); } catch {}
+    try {
+      if (fromLink) {
+        localStorage.setItem('stock-key', fromLink);
+        // Kept: out of the address bar, so out of the browser's history and a shared screenshot.
+        history.replaceState(null, '', location.pathname + location.search);
+      } else key = localStorage.getItem('stock-key');
+    } catch {}
 
     const s = {
       data: null, query: '', error: null, busy: false,

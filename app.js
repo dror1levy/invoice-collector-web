@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=68';
-import { Data } from './data.js?v=68';
-import { timeChart } from './charts.js?v=68';
-import * as M from './money.js?v=68';
-import { account, matchAll, merge, parseStatement } from './card.js?v=68';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=68';
-import * as S from './orders.js?v=68';
-import * as Pay from './pay.js?v=68';
+import { CONFIG } from './config.js?v=69';
+import { Data } from './data.js?v=69';
+import { timeChart } from './charts.js?v=69';
+import * as M from './money.js?v=69';
+import { account, matchAll, merge, parseStatement } from './card.js?v=69';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=69';
+import * as S from './orders.js?v=69';
+import * as Pay from './pay.js?v=69';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=68';
+} from './logic.js?v=69';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -784,6 +784,19 @@ const STOCK_API = 'https://me-west1-invoice-collector-515710.cloudfunctions.net/
 const STOCK_CACHE = 'stock-cache';
 const stock = { list: null, tried: false, error: null };
 
+/**
+ * Who is asking the "stock" function: the owner by their Google sign-in on this page (security,
+ * 2026-12-15: no shared owner key), an employee by the personal key kept in this browser.
+ */
+function stockHeaders() {
+  const headers = { 'content-type': 'application/json' };
+  const token = savedToken();
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const key = localGet('stock-key');
+  if (key) headers['x-key'] = key;
+  return headers;
+}
+
 /** The list with what the pages look up in it (as the phone's Stock.State). */
 function indexStock(raw) {
   const all = raw.products ?? [];
@@ -812,9 +825,9 @@ function loadStock() {
     localSet(STOCK_CACHE, text);
     if (/^#\/(products|supplier|product)/.test(location.hash)) render();
   };
-  const key = localGet('stock-key');
-  if (!key) return;
-  fetch(STOCK_API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op: 'init' }) })
+  const headers = stockHeaders();
+  if (!headers['x-key'] && !headers.Authorization) return;
+  fetch(STOCK_API, { method: 'POST', headers, body: JSON.stringify({ op: 'init' }) })
     .then(async (r) => { if (!r.ok) throw new Error(r.status === 401 ? 'הקישור לדף המלאי לא תקף' : `שגיאה ${r.status}`); return r.json(); })
     .then(fresh)
     .catch((e) => { stock.error = e.message; });
@@ -3225,12 +3238,12 @@ function oicon(name, size = 18, cls = '') {
 }
 
 const ordKey = () => localGet('stock-key');
-const ordConfigured = () => !!(ord.dev || ordKey());
+const ordConfigured = () => !!(ord.dev || ordKey() || savedToken());
 const onOrders = () => /^#\/orders/.test(location.hash);
 
 async function ordCall(op, body = {}) {
   if (ord.dev) return ord.dev.call(op, body);
-  const r = await fetch(STOCK_API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': ordKey() }, body: JSON.stringify({ op, ...body }) });
+  const r = await fetch(STOCK_API, { method: 'POST', headers: stockHeaders(), body: JSON.stringify({ op, ...body }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `stock ${r.status}`);
   return j;
