@@ -1597,7 +1597,8 @@
       const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
       const openHour = (k) => {
         picking = picking === k ? null : k;
-        const t = /^(\d\d):(\d\d)$/.exec(hours[k] ?? '');
+        // The morning's end and the evening's start, not chosen yet, open when the shifts change hands: 14:00, on Sunday 13:00 (owner, 2026-12-16).
+        const t = /^(\d\d):(\d\d)$/.exec(hours[k] || ((ss.slot === 'morning') === (k === 'to') ? (ss.day === 0 ? '13:00' : '14:00') : ''));
         pH = t ? +t[1] : null; pM = t ? (Math.round(+t[2] / 15) % 4) * 15 : 0; mode = 'h';
         drawHours();
       };
