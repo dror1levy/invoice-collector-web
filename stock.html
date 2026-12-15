@@ -250,6 +250,7 @@
     .dial text.in { font-size: 14px; font-weight: 600; }
     .dial text.wk { font-size: 12px; fill: var(--ink-2); }
     .dial text.on { fill: var(--on-primary); }
+    .dial text.off { opacity: .22; }
     /* Requests and suggestions (owner, 2026-12-15). */
     .count { display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: 20px; line-height: 1; color: var(--primary); min-width: 40px; }
     .count small { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 2px; }
@@ -1457,6 +1458,10 @@
     const hourAt = (angle, inner) => { const i = Math.round(angle / 30) % 12; return inner ? (i === 0 ? 0 : i + 12) : (i === 0 ? 12 : i); };
     /** The quarter of an hour nearest [angle]. */
     const minuteAt = (angle) => (Math.round(angle / 90) % 4) * 15;
+    /** The store's day (owner, 2026-12-16): shifts start at 06:30 at the earliest and end at 21:00 at the latest; the rest of the clock is greyed out. */
+    const hourOpen = (hr) => hr >= 6 && hr <= 21;
+    const minuteOpen = (hr, m) => (hr === 6 ? m >= 30 : hr === 21 ? m === 0 : true);
+    const fitMinute = (hr, m) => (hr === 6 ? Math.max(m, 30) : hr === 21 ? 0 : m);
     const svgEl = (tag, attrs = {}, text) => {
       const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
       for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
@@ -1464,21 +1469,21 @@
       return el;
     };
     /** A clock face: tap a number or drag the hand; [onChange] follows the finger, [onDone] gets where it was let go. */
-    function clockDial(marks, selected, valueAt, onChange, onDone) {
+    function clockDial(marks, selected, valueAt, onChange, onDone, ok = () => true) {
       const C = 130, rings = marks.some((m) => m.inner);
       const pos = (m) => { const a = (m.at * Math.PI) / 6, r = m.inner ? 68 : 104; return [C + r * Math.sin(a), C - r * Math.cos(a)]; };
       const svg = svgEl('svg', { viewBox: '0 0 260 260', class: 'dial' });
       const draw = (sel) => {
         const m = marks.find((x) => x.value === sel);
         svg.replaceChildren(svgEl('circle', { cx: C, cy: C, r: C, class: 'face' }));
-        if (!rings) marks.filter((x) => x.strong).forEach((x) => { const [px, py] = pos(x); svg.append(svgEl('circle', { cx: px, cy: py, r: 19, class: 'q' })); });
+        if (!rings) marks.filter((x) => x.strong && ok(x.value)).forEach((x) => { const [px, py] = pos(x); svg.append(svgEl('circle', { cx: px, cy: py, r: 19, class: 'q' })); });
         if (m) {
           const [px, py] = pos(m);
           svg.append(svgEl('line', { x1: C, y1: C, x2: px, y2: py, class: 'hand' }), svgEl('circle', { cx: C, cy: C, r: 4, class: 'dot' }), svgEl('circle', { cx: px, cy: py, r: 20, class: 'dot' }));
         }
         marks.forEach((x) => {
           const [px, py] = pos(x);
-          svg.append(svgEl('text', { x: px, y: py, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: (x.inner ? 'in' : x.strong ? 'st' : 'wk') + (x === m ? ' on' : '') }, x.label));
+          svg.append(svgEl('text', { x: px, y: py, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: (x.inner ? 'in' : x.strong ? 'st' : 'wk') + (x === m ? ' on' : ok(x.value) ? '' : ' off') }, x.label));
         });
       };
       draw(selected);
@@ -1493,12 +1498,15 @@
       svg.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; moved = false; svg.setPointerCapture(e.pointerId); e.preventDefault(); });
       svg.addEventListener('pointermove', (e) => {
         if (!down || (!moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 8)) return;
-        moved = true; cur = at(e, true); draw(cur); onChange(cur);
+        moved = true;
+        const v = at(e, true);
+        if (ok(v)) { cur = v; draw(cur); onChange(cur); }
       });
       svg.addEventListener('pointerup', (e) => {
         if (!down) return;
         down = null;
         const v = moved ? cur : at(e, false);
+        if (v == null || !ok(v)) return;
         draw(v); onDone(v);
       });
       svg.addEventListener('pointercancel', () => { down = null; });
@@ -1601,15 +1609,15 @@
         const hh = h('button', { class: 'part' + (mode === 'h' ? ' on' : ''), type: 'button', onclick: () => { mode = 'h'; drawHours(); } }, pH == null ? '--' : two(pH));
         const mm = h('button', { class: 'part' + (mode === 'm' ? ' on' : ''), type: 'button', onclick: () => { mode = 'm'; drawHours(); } }, two(pM));
         const dial = mode === 'h'
-          ? clockDial(HOUR_MARKS, pH, hourAt, (v) => { hh.textContent = two(v); }, (v) => { pH = v; mode = 'm'; drawHours(); })
-          : clockDial(MINUTE_MARKS, pM, minuteAt, (v) => { mm.textContent = two(v); }, (v) => { pM = v; mm.textContent = two(v); });
+          ? clockDial(HOUR_MARKS, pH, hourAt, (v) => { hh.textContent = two(v); }, (v) => { pH = v; pM = fitMinute(v, pM); mode = 'm'; drawHours(); }, hourOpen)
+          : clockDial(MINUTE_MARKS, pM, minuteAt, (v) => { mm.textContent = two(v); }, (v) => { pM = v; mm.textContent = two(v); }, (m) => minuteOpen(pH, m));
         pickerEl.replaceChildren(h('div', { class: 'picker' },
           h('div', { class: 'row' }, h('span', { class: 't' }, picking === 'from' ? 'מאיזו שעה?' : 'עד איזו שעה?'),
             hours[picking] ? h('button', { class: 'link danger-text', type: 'button', onclick: () => { hours[picking] = ''; picking = null; drawHours(); } }, 'בלי שעה') : null),
           h('div', { class: 'readout', dir: 'ltr' }, hh, h('span', {}, ':'), mm),
           dial,
           h('div', { class: 'acts' },
-            h('button', { class: 'primary', type: 'button', disabled: pH == null, onclick: () => { hours[picking] = `${two(pH)}:${two(pM)}`; picking = null; drawHours(); } }, 'אישור'),
+            h('button', { class: 'primary', type: 'button', disabled: !(pH != null && hourOpen(pH) && minuteOpen(pH, pM)), onclick: () => { hours[picking] = `${two(pH)}:${two(pM)}`; picking = null; drawHours(); } }, 'אישור'),
             h('button', { class: 'ghost', type: 'button', onclick: () => { picking = null; drawHours(); } }, 'ביטול'))));
       };
       drawHours();
