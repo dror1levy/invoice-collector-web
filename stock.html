@@ -239,7 +239,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=73';
+    import { PAY_ROWS, cellText } from './pay.js?v=74';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -1513,15 +1513,19 @@
     }
 
     // --- customers' special requests and suggestions for products (owner, 2026-12-15) ---------------
-    // One inbox of both. A request: what a customer asked for, ordered for them, and when it arrives
+    // One inbox of three (with the suggestions for working better, "הצעות ייעול", owner 2026-12-15: the
+    // employees' ideas for running the store better, with "+1, גם אני בעד"). A request: what a customer asked for, ordered for them, and when it arrives
     // they get a WhatsApp message. A suggestion: what the employees think the store should have, with
     // "+1" each time another customer asks. Everyone sees and changes everything; each thing keeps who
     // did what and when. A change by someone else puts a red dot on the tab until it is seen.
     const ORDER_STEPS = [['new', 'חדשה'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
     const IDEA_STEPS = [['open', 'פתוחה'], ['taken', 'הוכנס לחנות'], ['no', 'לא מתאים']];
+    const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'לא מתאים']];
+    /** A suggestion's "+1": how many asked for the product, or are for the idea. */
+    const plusWord = (r, n = r.count) => (r.type === 'improve' ? 'בעד' : n === 1 ? 'ביקש' : 'ביקשו');
     /** The next step of a request, as its button says it. */
     const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
-    const REQ_PILL = { new: 'advance', ordered: 'other', arrived: 'out', told: 'now', collected: 'wage', cancelled: 'low', open: 'advance', taken: 'now', no: 'low' };
+    const REQ_PILL = { new: 'advance', ordered: 'other', arrived: 'out', told: 'now', collected: 'wage', cancelled: 'low', open: 'advance', taken: 'now', done: 'now', no: 'low' };
     const REQS_SEEN = 'requests-seen-at';
     const reqsNew = () => !!s.reqNews && s.reqNews.at > +(localStorage.getItem(REQS_SEEN) ?? 0);
     function reqsSeen() {
@@ -1561,14 +1565,14 @@
     function reqRow(r) {
       const meta = r.type === 'order'
         ? [r.what, r.deposit ? `מקדמה ${ils(r.deposit)}` : null, `${who(r.created)}, ${daysAgo(r.created.at)}`]
-        : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, `ביקשו לאחרונה ${daysAgo(r.lastAsk)}`, r.last && !['new', 'plus'].includes(r.last.kind) ? `${who(r.last)}: ${r.last.text}` : null];
+        : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgo(r.created.at) : `ביקשו לאחרונה ${daysAgo(r.lastAsk)}`, r.last && !['new', 'plus'].includes(r.last.kind) ? `${who(r.last)}: ${r.last.text}` : null];
       return h('div', { class: 'item', style: 'padding:0;overflow:hidden' },
         h('button', { class: 'item', style: 'border:0;flex:1', onclick: () => openReq(r.id) },
           h('div', { class: 't' }, h('div', { class: 'name' }, r.type === 'order' ? r.name : r.what),
             h('div', { class: 'meta' }, meta.filter(Boolean).join(' · '))),
-          r.type === 'idea' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, r.count === 1 ? 'ביקש' : 'ביקשו')) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
-        r.type === 'idea' && !r.done ? h('button', { class: 'plus1', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
-          if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ביקשו`); render(); }
+          r.type !== 'order' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
+        r.type !== 'order' && !r.done ? h('button', { class: 'plus1', 'aria-label': r.type === 'improve' ? 'גם אני בעד' : 'עוד לקוח ביקש', onclick: async () => {
+          if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
         } }, '+1') : null);
     }
 
@@ -1577,14 +1581,26 @@
       const d = s.reqs;
       if (!d) return [h('p', { class: 'muted' }, 'טוען…')];
       if (d.error) return [h('div', { class: 'error' }, d.error)];
-      const ideas = s.reqKind === 'ideas';
-      const open = (list) => list.filter((r) => !r.done);
-      const done = (ideas ? d.ideas : d.orders).filter((r) => r.done);
+      const kind = ['ideas', 'improves'].includes(s.reqKind) ? s.reqKind : 'orders';
+      const ideas = kind === 'ideas';
+      const all = d[kind] ?? [];
+      const open = (list) => (list ?? []).filter((r) => !r.done);
+      const done = all.filter((r) => r.done);
       const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
-      const list = open(ideas ? d.ideas : d.orders);
+      const list = open(all);
+      if (kind === 'improves') return [
+        seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
+        d.me.owner ? h('p', { class: 'note-line' }, 'העובדים מציעים איך לעבוד טוב יותר. אפשר לסמן +1, להגיב ולהחליט מה מיישמים.')
+          : h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'improve' }; render(); } }, '+ הצעת ייעול חדשה'),
+        h('div', { class: 'card' },
+          h('div', { class: 'shift-head' }, h('h2', {}, 'הצעות פתוחות'), list.length ? h('span', { class: 'hrs' }, 'הכי הרבה בעד למעלה') : null),
+          list.length ? list.map(reqRow) : h('p', { class: 'muted' }, 'אין הצעות ייעול פתוחות. יש לך רעיון איך לעבוד טוב יותר? הוסיפו הצעה.')),
+        done.length ? h('div', { class: 'card' }, h('h2', {}, 'הוחלט'),
+          (s.reqAll ? done : done.slice(0, 5)).map(reqRow),
+          done.length > 5 && !s.reqAll ? h('button', { class: 'link', onclick: () => { s.reqAll = true; render(); } }, `הצג את כל ${done.length}`) : null) : null,
+      ].filter(Boolean);
       return [
-        seg([['orders', `בקשות לקוחות (${open(d.orders).length})`], ['ideas', `הצעות למוצרים (${open(d.ideas).length})`]], ideas ? 'ideas' : 'orders',
-          (v) => { s.reqKind = v; s.reqAll = false; render(); }),
+        seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
         !ideas && waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
         ideas ? (d.me.owner ? h('p', { class: 'note-line' }, 'העובדים מוסיפים הצעות. אפשר לסמן +1, להגיב ולהחליט מה נכנס לחנות.')
           : h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'idea' }; render(); } }, '+ הצעה חדשה למוצר'))
@@ -1597,6 +1613,9 @@
           done.length > 5 && !s.reqAll ? h('button', { class: 'link', onclick: () => { s.reqAll = true; render(); } }, `הצג את כל ${done.length}`) : null) : null,
       ].filter(Boolean);
     }
+
+    /** The three lists, each with how many are open. */
+    const reqKinds = (d, open) => [['orders', `בקשות לקוחות (${open(d.orders).length})`], ['ideas', `הצעות למוצרים (${open(d.ideas).length})`], ['improves', `הצעות ייעול (${open(d.improves).length})`]];
 
     /** The WhatsApp message to the customer that what they asked for arrived; written down as "the customer was told". */
     function tellCustomer(r) {
@@ -1612,7 +1631,8 @@
       const back = h('button', { class: 'link', style: 'align-self:flex-start;padding:4px 2px', onclick: () => { s.reqId = null; s.req = null; render(); } }, '→ כל הבקשות וההצעות');
       if (!r) return [back, h('p', { class: 'muted' }, 'טוען…')];
       const order = r.type === 'order';
-      const steps = order ? ORDER_STEPS : IDEA_STEPS;
+      const improve = r.type === 'improve';
+      const steps = order ? ORDER_STEPS : improve ? IMPROVE_STEPS : IDEA_STEPS;
       const at = steps.findIndex(([v]) => v === r.status);
       const step = async (status, note) => { if (await reqCall('requestStatus', { id: r.id, status, note })) { toast('נשמר'); render(); } };
       const next = order ? ORDER_NEXT[r.status] : null;
@@ -1621,9 +1641,9 @@
         r.status === 'arrived' ? h('button', { class: r.phone ? 'ghost' : 'primary', onclick: () => step('told') }, r.phone ? 'עדכנתי אותו בדרך אחרת' : 'הלקוח עודכן (בטלפון או בחנות)') : null,
         next ? h('button', { class: 'primary', onclick: () => step(next[0]) }, next[1]) : null,
       ] : [
-        !r.done ? h('button', { class: 'primary', onclick: async () => { if (await reqCall('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } } }, '+1, עוד לקוח ביקש') : null,
+        !r.done ? h('button', { class: 'primary', onclick: async () => { if (await reqCall('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } } }, improve ? '+1, גם אני בעד' : '+1, עוד לקוח ביקש') : null,
         !r.done ? h('div', { class: 'two' },
-          h('button', { class: 'ghost', onclick: () => step('taken') }, 'הוכנס לחנות'),
+          improve ? h('button', { class: 'ghost', onclick: () => step('done') }, 'יושם') : h('button', { class: 'ghost', onclick: () => step('taken') }, 'הוכנס לחנות'),
           h('button', { class: 'ghost', onclick: () => step('no') }, 'לא מתאים')) : null,
       ];
       return [
@@ -1631,7 +1651,7 @@
         h('div', { class: 'card' },
           h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, order ? r.name : r.what),
             order ? (r.phone ? h('a', { class: 'n', href: `tel:${r.phone}`, style: 'color:var(--primary);direction:ltr;display:inline-block' }, r.phone) : h('div', { class: 'n' }, 'אין טלפון'))
-              : h('div', { class: 'n' }, `${r.count} ${r.count === 1 ? 'ביקש' : 'ביקשו'}`)),
+              : h('div', { class: 'n' }, `${r.count} ${plusWord(r)}${improve ? ` · הציע ${who(r.created)}` : ''}`)),
             h('button', { class: 'chip-btn', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'עריכה')),
           order ? h('div', { class: 'closebox', style: 'padding:4px 0' },
             h('div', { class: 'kv' }, h('span', {}, 'מה ביקש'), h('b', {}, r.what)),
@@ -1658,9 +1678,12 @@
         const order = rs.type === 'order';
         const nameIn = h('input', { value: ex?.name ?? '', placeholder: 'שם הלקוח' });
         const phoneIn = h('input', { type: 'tel', inputmode: 'tel', value: ex?.phone ?? '', placeholder: 'להודעה בוואטסאפ כשזה מגיע', style: 'direction:ltr;text-align:end' });
-        const whatIn = h('input', { value: ex?.what ?? '', placeholder: order ? 'למשל: כפפות טקטיות מידה L, שחור' : 'למשל: פודים ל-Xros 4' });
+        const improve = rs.type === 'improve';
+        const whatIn = improve ? h('textarea', { rows: 3, placeholder: 'למשל: לשים את הפודים הנמכרים במדף ליד הקופה' })
+          : h('input', { value: ex?.what ?? '', placeholder: order ? 'למשל: כפפות טקטיות מידה L, שחור' : 'למשל: פודים ל-Xros 4' });
+        if (improve) whatIn.value = ex?.what ?? '';
         const depositIn = moneyInput(ex?.deposit, 'לא חובה');
-        const noteIn = h('input', { value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : 'לא חובה, למשל: לקוחות שואלים כל שבוע' });
+        const noteIn = h('input', { value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : improve ? 'לא חובה, למשל: למה זה יעזור' : 'לא חובה, למשל: לקוחות שואלים כל שבוע' });
         async function save() {
           const what = whatIn.value.trim();
           if (order && !nameIn.value.trim()) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
@@ -1673,21 +1696,22 @@
           if (!x) return;
           s.rs = null;
           if (x.merged) { toast(`ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`); }
-          else toast(ex ? 'נשמר' : order ? 'הבקשה נרשמה' : 'ההצעה נוספה');
+          else toast(ex ? 'נשמר' : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
           if (!ex && !x.merged) { s.reqId = null; s.req = null; }
           render();
         }
         setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50);
-        body = [h('h3', {}, ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : 'הצעה חדשה למוצר'),
-          !order && !ex ? h('div', { class: 'sub' }, 'רעיון שלך או משהו שלקוחות מבקשים ואין בחנות. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
+        body = [h('h3', {}, ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : improve ? 'הצעת ייעול חדשה' : 'הצעה חדשה למוצר'),
+          !order && !ex ? h('div', { class: 'sub' }, improve ? 'איך אפשר לעבוד בחנות טוב יותר, מהר יותר או בפחות טעויות. כולם יראו ויוכלו לסמן +1.'
+            : 'רעיון שלך או משהו שלקוחות מבקשים ואין בחנות. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
           order ? h('label', { class: 'field' }, 'שם הלקוח', nameIn) : null,
           order ? h('label', { class: 'field' }, 'טלפון', phoneIn) : null,
-          h('label', { class: 'field' }, order ? 'מה הוא מבקש' : 'איזה מוצר', whatIn),
+          h('label', { class: 'field' }, order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
           order ? h('label', { class: 'field' }, 'מקדמה', depositIn) : null,
           h('label', { class: 'field' }, 'הערה', noteIn),
           h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף')];
       } else if (rs.kind === 'note') {
-        const noteIn = h('textarea', { rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : 'למשל: אפשר להזמין מהספק של הוויפים' });
+        const noteIn = h('textarea', { rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : r.type === 'improve' ? 'למשל: ננסה את זה בשבוע הבא' : 'למשל: אפשר להזמין מהספק של הוויפים' });
         async function save() {
           if (!noteIn.value.trim()) { noteIn.focus(); toast('כתוב הערה'); return; }
           if (await reqCall('requestNote', { id: r.id, note: noteIn.value.trim() })) { s.rs = null; toast('נרשם'); render(); }
@@ -1695,7 +1719,7 @@
         setTimeout(() => noteIn.focus(), 50);
         body = [h('h3', {}, 'הערה'), h('div', { class: 'sub' }, 'כולם יראו אותה ומי כתב.'), h('label', { class: 'field' }, 'מה לרשום', noteIn), h('button', { class: 'primary', onclick: save }, 'רשום')];
       } else if (rs.kind === 'status') {
-        const steps = r.type === 'order' ? [...ORDER_STEPS, ['cancelled', 'בוטלה']] : IDEA_STEPS;
+        const steps = r.type === 'order' ? [...ORDER_STEPS, ['cancelled', 'בוטלה']] : r.type === 'improve' ? IMPROVE_STEPS : IDEA_STEPS;
         let pick = r.status;
         const noteIn = h('input', { placeholder: 'לא חובה, למשל: הלקוח ביטל' });
         async function save() {
