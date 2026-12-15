@@ -704,6 +704,7 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-seg { display: flex; }
 .emp-seg .seg { flex: 1; }
 .emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.emp-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }
 /* the month's pay (owner, 2026-12-14) */
@@ -719,3 +720,12 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .pay-table tr.pay-sum:last-child td { background: #fde2d0; }
 .pay-in { width: 64px; text-align: center; font: inherit; padding: 3px; border: 1px solid var(--outline, #ccc); border-radius: 6px; background: var(--surface); color: inherit; direction: ltr; }
 .pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* The day's register inside the day's card (owner, 2026-12-16): the employees' close and what was taken out. */
+.mn-sub { display: flex; flex-direction: column; gap: 8px; background: var(--surface); color: var(--ink); border-radius: 18px; padding: 12px 14px; }
+.mn-sub-title { display: flex; align-items: center; font-size: 15px; font-weight: 700; }
+.mn-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .mn-tiles { grid-template-columns: repeat(2, 1fr); } }
+.mn-tile { background: var(--surface-2); border-radius: 12px; padding: 6px 10px; }
+.mn-tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.mn-sub-actions { flex-wrap: wrap; }
+.mn-sub .cash-entry:first-of-type { border-top: 0; }
