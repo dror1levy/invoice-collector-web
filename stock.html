@@ -223,6 +223,23 @@
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
     .grid .who.me { background: #CCFBF1; color: var(--primary); }
     .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); }
+    .grid .cell .hrs { flex-basis: 100%; font-size: 12px; font-weight: 800; color: var(--primary); }
+    /* A shift's hours, each optional, and the quick hour picker (owner, 2026-12-16). */
+    .hours { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .hour-btn { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 8px 12px; border-radius: 14px; border: 1px solid var(--outline);
+      background: var(--surface-2); font: inherit; text-align: start; }
+    .hour-btn .l { font-weight: 800; font-size: 17px; color: var(--ink-2); }
+    .hour-btn .v { font-size: 14px; color: var(--ink-2); }
+    .hour-btn.set { background: #CCFBF1; border-color: var(--primary); }
+    .hour-btn.set .v { font-size: 20px; font-weight: 800; color: var(--primary); }
+    .hour-btn.open { box-shadow: 0 0 0 2px var(--primary); }
+    .picker { display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); border-radius: 16px; padding: 10px; }
+    .picker .t { font-weight: 700; font-size: 14px; }
+    .picker .hs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .picker .hs button { border: 0; border-radius: 10px; background: var(--surface); padding: 11px 0; font-weight: 700; font-size: 15px; color: var(--ink); direction: ltr; }
+    .picker .hs button.on { background: var(--primary); color: var(--on-primary); }
+    .picker .seg button { direction: ltr; }
+    .picker .row { display: flex; justify-content: space-between; }
     /* Requests and suggestions (owner, 2026-12-15). */
     .count { display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: 20px; line-height: 1; color: var(--primary); min-width: 40px; }
     .count small { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 2px; }
@@ -1419,6 +1436,13 @@
     // evening shift a day. Who changed it last shows under it; a change by someone else puts a red
     // dot on the tab until it is seen.
     const SLOTS = [['morning', 'בוקר'], ['evening', 'ערב']];
+    /** A shift's hours (each optional, owner 2026-12-16): "08:00–15:00", "מ-08:00", "עד 15:00" or ''. */
+    const ltrText = (t) => `⁦${t}⁩`;
+    const shiftHours = (from, to) => (from && to ? ltrText(`${from}–${to}`) : from ? `מ-${ltrText(from)}` : to ? `עד ${ltrText(to)}` : '');
+    /** The hours offered, by the store's day (06:00 to 01:00), and their minutes. */
+    const HOURS = [...Array.from({ length: 18 }, (_, i) => i + 6), 0, 1];
+    const MINUTES = [0, 15, 30, 45];
+    const two = (n) => String(n).padStart(2, '0');
     const SHIFTS_SEEN = 'shifts-seen-at';
     const shiftsNew = () => !!s.shiftNews && s.shiftNews.at > +(localStorage.getItem(SHIFTS_SEEN) ?? 0);
     function shiftsSeen() {
@@ -1456,8 +1480,10 @@
         h('div', { class: 'day' + (d.today ? ' today' : '') }, d.name, h('span', {}, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`)),
         ...SLOTS.map(([slot, name]) => {
           const c = d.slots[slot];
-          return h('button', { class: 'cell' + (d.today ? ' today' : '') + (!c.people.length && !c.note ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
+          const hrs = shiftHours(c.from, c.to);
+          return h('button', { class: 'cell' + (d.today ? ' today' : '') + (!c.people.length && !c.note && !hrs ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
             onclick: () => { s.ss = { day: i, slot }; render(); } },
+            hrs ? h('span', { class: 'hrs' }, hrs) : null,
             c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)),
             c.note ? h('span', { class: 'nt' }, c.note) : null);
         }),
@@ -1494,11 +1520,34 @@
         const box = h('input', { type: 'checkbox', checked: c.people.some((x) => x.key === p.key) });
         return { p, box, el: h('label', { class: 'check' }, box, p.me ? `${p.name} (אני)` : p.name) };
       });
-      const noteIn = h('input', { type: 'text', value: c.note, maxlength: 80, placeholder: 'למשל: עד 15:00', autocomplete: 'off' });
+      const noteIn = h('input', { type: 'text', value: c.note, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
+      // The hours, each optional: a tap opens a quick picker under them (the minutes, then one tap on the hour).
+      const hours = { from: c.from ?? '', to: c.to ?? '' };
+      let picking = null, minute = 0;
+      const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
+      const drawHours = () => {
+        hoursEl.replaceChildren(...[['from', 'מ-'], ['to', 'עד']].map(([k, label]) => h('button', {
+          class: 'hour-btn' + (hours[k] ? ' set' : '') + (picking === k ? ' open' : ''), type: 'button',
+          onclick: () => {
+            picking = picking === k ? null : k;
+            minute = MINUTES.includes(+hours[k]?.slice(3)) ? +hours[k].slice(3) : 0;
+            drawHours();
+          },
+        }, h('span', { class: 'l' }, label), h('span', { class: 'v' }, hours[k] ? ltrText(hours[k]) : 'לא חובה'))));
+        pickerEl.replaceChildren(picking ? h('div', { class: 'picker' },
+          h('div', { class: 'row' }, h('span', { class: 't' }, picking === 'from' ? 'מאיזו שעה?' : 'עד איזו שעה?'),
+            hours[picking] ? h('button', { class: 'link danger-text', type: 'button', onclick: () => { hours[picking] = ''; picking = null; drawHours(); } }, 'בלי שעה') : null),
+          h('div', { class: 'seg' }, MINUTES.map((m) => h('button', { class: m === minute ? 'on' : null, type: 'button', onclick: () => { minute = m; drawHours(); } }, `:${two(m)}`))),
+          h('div', { class: 'hs' }, HOURS.map((hr) => {
+            const t = `${two(hr)}:${two(minute)}`;
+            return h('button', { class: hours[picking] === t ? 'on' : null, type: 'button', onclick: () => { hours[picking] = t; picking = null; drawHours(); } }, t);
+          }))) : '');
+      };
+      drawHours();
       const save = async () => {
         const add = boxes.filter((b) => b.box.checked).map((b) => b.p.key);
         const remove = boxes.filter((b) => !b.box.checked && c.people.some((x) => x.key === b.p.key)).map((b) => b.p.key);
-        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, add, remove, note: noteIn.value.trim() })) { s.ss = null; toast('הסידור נשמר'); render(); }
+        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, add, remove, note: noteIn.value.trim(), from: hours.from, to: hours.to })) { s.ss = null; toast('הסידור נשמר'); render(); }
       };
       const quick = async () => {
         const k = w.me.key;
@@ -1510,6 +1559,7 @@
         h('button', { class: 'primary', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : 'שבץ אותי במשמרת'),
         h('div', { class: 'note-line' }, 'או בחר מי במשמרת:'),
         boxes.map((b) => b.el),
+        hoursEl, pickerEl,
         h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
         h('button', { class: 'ghost', onclick: save }, 'שמור'),
         h('button', { class: 'ghost', onclick: close }, 'סגור'))];
