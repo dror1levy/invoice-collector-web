@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, vatRateFor } from './logic.js?v=71';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, vatRateFor } from './logic.js?v=72';
 
 const SEPARATOR = '\n';
 

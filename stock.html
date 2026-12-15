@@ -162,9 +162,9 @@
     .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
     nav.tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--outline);
       display: flex; justify-content: center; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
-    nav.tabs button { flex: 1; max-width: 180px; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
-      font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 4px; }
-    nav.tabs button span.ic { width: 56px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
+    nav.tabs button { flex: 1; min-width: 0; max-width: 180px; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 4px 2px; }
+    nav.tabs button span.ic { width: 56px; max-width: 100%; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
     nav.tabs button svg { width: 22px; height: 22px; fill: currentColor; }
     nav.tabs button.on { color: var(--primary); font-weight: 800; }
     nav.tabs button.on span.ic { background: #CCFBF1; color: var(--primary); }
@@ -204,12 +204,42 @@
     .totals b { font-size: 22px; font-variant-numeric: tabular-nums; }
     .note-line { font-size: 13px; color: var(--ink-2); margin: 0 4px; }
     .card .item + .add { margin-top: 2px; }
+    /* The week's shifts (owner, 2026-12-15): a row a day, a cell a shift. */
+    .week-nav { display: flex; align-items: center; gap: 6px; }
+    .week-nav .t { flex: 1; text-align: center; }
+    .week-nav .t b { display: block; font-size: 18px; font-weight: 800; }
+    .week-nav .t span { font-size: 13px; color: var(--ink-2); }
+    .week-nav button { min-width: 44px; }
+    .grid { display: grid; grid-template-columns: 58px 1fr 1fr; gap: 6px; align-items: stretch; }
+    .grid .hd { font-size: 12px; font-weight: 700; color: var(--ink-2); text-align: center; }
+    .grid .day { display: flex; flex-direction: column; justify-content: center; font-weight: 700; font-size: 14px; padding: 4px 2px; }
+    .grid .day span { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+    .grid .day.today { color: var(--primary); }
+    .grid .cell { background: var(--surface-2); border: 1px solid transparent; border-radius: 12px; padding: 6px; min-height: 52px; text-align: start;
+      display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; font: inherit; }
+    .grid .cell.today { border-color: var(--primary); }
+    .grid .cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
+    .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
+    .grid .who.me { background: #CCFBF1; color: var(--primary); }
+    .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); }
+    /* Requests and suggestions (owner, 2026-12-15). */
+    .count { display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: 20px; line-height: 1; color: var(--primary); min-width: 40px; }
+    .count small { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 2px; }
+    .plus1 { align-self: stretch; border: 0; border-inline-start: 1px solid var(--line); background: var(--surface-2); color: var(--primary); font-weight: 800; font-size: 16px; min-width: 56px; }
+    .steps { display: flex; flex-wrap: wrap; gap: 4px; }
+    .step { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
+    .step.past { color: var(--success); }
+    .step.on { background: var(--primary); color: var(--on-primary); font-weight: 700; }
+    .choices { display: flex; flex-direction: column; gap: 4px; }
+    .log { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .log div { color: var(--ink-2); }
+    .log b { color: var(--ink); }
   </style>
 </head>
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=71';
+    import { PAY_ROWS, cellText } from './pay.js?v=72';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -252,6 +282,10 @@
       mine: null, mineMonth: null,
       /** Customers' debts: the list ("debts" op), the search, the customer open and its answer, and a sheet open. */
       debts: null, debtQuery: '', debtId: null, debt: null, ds: null,
+      /** The week's shifts: the answer of "shifts" (the week shown), others' last change (the red dot), a shift's sheet open. */
+      shifts: null, shiftWeek: null, shiftNews: null, ss: null,
+      /** Requests and suggestions: the answer of "requests", which list is shown, the one open and its answer, others' last change (the red dot), a sheet open. */
+      reqs: null, reqKind: 'orders', reqAll: false, reqId: null, req: null, reqNews: null, rs: null,
     };
 
     function h(tag, attrs, ...kids) {
@@ -275,6 +309,19 @@
       const q = new URLSearchParams(location.search);
       const people = { dana: { owner: false, name: 'דנה', key: 'dev-dana-000000000000' }, avi: { owner: false, name: 'אבי', key: 'dev-avi-0000000000000' }, owner: { owner: true, name: 'בעלים', key: null } };
       const me = people[q.get('as')] ?? people.dana;
+      if (op === 'shifts' || op.startsWith('shift')) {
+        const S = await import('../cloud/stock/shifts.js');
+        const saved = JSON.parse(localStorage.getItem('dev-shifts') ?? '{}');
+        const staff = Object.values(people).filter((p) => !p.owner).map((p) => ({ key: p.key, name: p.name }));
+        const ops = S.shiftOps(S.memoryShifts(saved, staff, () => localStorage.setItem('dev-shifts', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b));
+        return structuredClone(await ops[op](me, body));
+      }
+      if (op.startsWith('request')) {
+        const R = await import('../cloud/stock/requests.js');
+        const saved = JSON.parse(localStorage.getItem('dev-requests') ?? '{}');
+        const ops = R.requestOps(R.memoryRequests(saved, () => localStorage.setItem('dev-requests', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b));
+        return structuredClone(await ops[op](me, body));
+      }
       if (op.startsWith('debt')) {
         const D = await import('../cloud/stock/debts.js');
         const saved = JSON.parse(localStorage.getItem('dev-debts') ?? '{}');
@@ -323,6 +370,10 @@
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
+      'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'יותר מדי אנשים במשמרת אחת.',
+      'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.',
+      'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.', 'employees only': 'רק העובדים מוסיפים הצעות למוצרים.',
+      'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
     };
 
     /**
@@ -1127,7 +1178,7 @@
     function paySeen(at) {
       if (at <= +(localStorage.getItem(PAY_SEEN) ?? 0)) return;
       try { localStorage.setItem(PAY_SEEN, String(at)); } catch {}
-      document.querySelector('nav.tabs .new-dot')?.remove();
+      document.querySelector('nav.tabs .new-dot[title="סיכום שכר חדש"]')?.remove();
     }
     function payCard(p, dayLetter) {
       const sent = new Date(p.sentAt);
@@ -1339,28 +1390,337 @@
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean), h('button', { class: 'ghost', onclick: close }, 'סגור'))];
     }
 
+    // --- the week's shifts ("סידור משמרות", owner 2026-12-15) ----------------------------------------
+    // Everyone builds it and changes it: each puts themselves in, or anyone else. A morning and an
+    // evening shift a day. Who changed it last shows under it; a change by someone else puts a red
+    // dot on the tab until it is seen.
+    const SLOTS = [['morning', 'בוקר'], ['evening', 'ערב']];
+    const SHIFTS_SEEN = 'shifts-seen-at';
+    const shiftsNew = () => !!s.shiftNews && s.shiftNews.at > +(localStorage.getItem(SHIFTS_SEEN) ?? 0);
+    function shiftsSeen() {
+      const at = s.shiftNews?.at;
+      if (!at || at <= +(localStorage.getItem(SHIFTS_SEEN) ?? 0)) return;
+      try { localStorage.setItem(SHIFTS_SEEN, String(at)); } catch {}
+    }
+    const clock = (ms) => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+    const whenText = (ms) => `${daysAgo(ms)} ${clock(ms)}`;
+    function gotShifts(r) {
+      s.shifts = r.shifts; s.shiftWeek = r.shifts.week; s.shiftNews = r.news;
+      if (s.tab === 'shifts') shiftsSeen();
+    }
+    async function loadShifts() {
+      try { gotShifts(await call('shifts', s.shiftWeek ? { week: s.shiftWeek } : {})); }
+      catch (e) { s.shifts = { error: e.message }; }
+      if (s.tab === 'shifts' && !s.ss) render();
+      else document.querySelector('nav.tabs')?.replaceWith(tabbar((s.data?.me ?? s.day?.me)?.owner));
+    }
+    async function shiftCall(op, body) {
+      if (s.busy) return false;
+      s.busy = true;
+      try { gotShifts(await call(op, { week: s.shiftWeek, ...body })); return true; }
+      catch (e) { alert(e.message); return false; }
+      finally { s.busy = false; }
+    }
+    const goWeek = (week) => { s.shiftWeek = week; s.shifts = null; render(); loadShifts(); };
+
+    function renderShifts() {
+      const w = s.shifts;
+      if (!w) return [h('p', { class: 'muted' }, 'טוען…')];
+      if (w.error) return [h('div', { class: 'error' }, w.error), h('button', { class: 'ghost', onclick: () => goWeek(null) }, 'לשבוע הזה')];
+      const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
+      const cells = w.days.flatMap((d, i) => [
+        h('div', { class: 'day' + (d.today ? ' today' : '') }, d.name, h('span', {}, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`)),
+        ...SLOTS.map(([slot, name]) => {
+          const c = d.slots[slot];
+          return h('button', { class: 'cell' + (d.today ? ' today' : '') + (!c.people.length && !c.note ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
+            onclick: () => { s.ss = { day: i, slot }; render(); } },
+            c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)),
+            c.note ? h('span', { class: 'nt' }, c.note) : null);
+        }),
+      ]);
+      const mine = w.days.flatMap((d) => SLOTS.filter(([slot]) => d.slots[slot].people.some((p) => p.mine)).map(([, name]) => `${d.name} ${name}`));
+      return [
+        h('div', { class: 'week-nav' },
+          h('button', { class: 'chip-btn', 'aria-label': 'שבוע קודם', onclick: () => goWeek(w.prev) }, '→'),
+          h('div', { class: 't' }, h('b', {}, w.title), h('span', {}, rel)),
+          h('button', { class: 'chip-btn', 'aria-label': 'שבוע הבא', onclick: () => goWeek(w.next) }, '←')),
+        w.week !== w.now ? h('button', { class: 'link', onclick: () => goWeek(w.now) }, 'חזרה לשבוע הזה') : null,
+        h('div', { class: 'card' },
+          h('div', { class: 'grid' }, h('div', {}), SLOTS.map(([, name]) => h('div', { class: 'hd' }, name)), cells),
+          h('div', { class: 'note-line' }, w.changed ? `עודכן לאחרונה ע"י ${w.changed.mine ? 'אותך' : w.changed.name}, ${whenText(w.changed.at)}` : 'הסידור של השבוע הזה עוד ריק. לחץ על משמרת כדי לשבץ.')),
+        !w.me.owner ? h('div', { class: 'note-line' }, mine.length ? `המשמרות שלך: ${mine.join(', ')}` : 'עוד לא שובצת השבוע.') : null,
+        h('button', { class: 'ghost', onclick: async () => {
+          if (!w.empty && !confirm(`להעתיק את הסידור מהשבוע הקודם? מה שכבר כתוב בשבוע ${w.title} יוחלף.`)) return;
+          if (await shiftCall('shiftCopy', {})) { toast('הסידור הועתק מהשבוע הקודם'); render(); }
+        } }, 'העתק מהשבוע הקודם'),
+        w.log.length ? h('div', { class: 'card' }, h('h2', {}, 'שינויים אחרונים'),
+          h('div', { class: 'log' }, w.log.slice(0, 12).map((x) => h('div', {}, h('b', {}, x.mine ? 'אתה' : x.name), ` · ${whenText(x.at)}: ${x.text}`)))) : null,
+      ].filter(Boolean);
+    }
+
+    function shiftSheet() {
+      const w = s.shifts, ss = s.ss;
+      if (!w?.days) return [];
+      const d = w.days[ss.day], c = d.slots[ss.slot];
+      const name = SLOTS.find(([x]) => x === ss.slot)[1];
+      const close = () => { s.ss = null; render(); };
+      const meIn = c.people.some((p) => p.mine);
+      const others = [...w.people, ...c.people.filter((p) => !w.people.some((x) => x.key === p.key))];
+      const boxes = others.map((p) => {
+        const box = h('input', { type: 'checkbox', checked: c.people.some((x) => x.key === p.key) });
+        return { p, box, el: h('label', { class: 'check' }, box, p.me ? `${p.name} (אני)` : p.name) };
+      });
+      const noteIn = h('input', { type: 'text', value: c.note, maxlength: 80, placeholder: 'למשל: עד 15:00', autocomplete: 'off' });
+      const save = async () => {
+        const add = boxes.filter((b) => b.box.checked).map((b) => b.p.key);
+        const remove = boxes.filter((b) => !b.box.checked && c.people.some((x) => x.key === b.p.key)).map((b) => b.p.key);
+        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, add, remove, note: noteIn.value.trim() })) { s.ss = null; toast('הסידור נשמר'); render(); }
+      };
+      const quick = async () => {
+        const k = w.me.key;
+        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, ...(meIn ? { remove: [k] } : { add: [k] }) })) { s.ss = null; toast(meIn ? 'הוסרת מהמשמרת' : 'שובצת במשמרת'); render(); }
+      };
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
+        h('h3', {}, `משמרת ${name}, יום ${d.name}`),
+        h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`),
+        h('button', { class: 'primary', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : 'שבץ אותי במשמרת'),
+        h('div', { class: 'note-line' }, 'או בחר מי במשמרת:'),
+        boxes.map((b) => b.el),
+        h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
+        h('button', { class: 'ghost', onclick: save }, 'שמור'),
+        h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+    }
+
+    // --- customers' special requests and suggestions for products (owner, 2026-12-15) ---------------
+    // One inbox of both. A request: what a customer asked for, ordered for them, and when it arrives
+    // they get a WhatsApp message. A suggestion: what the employees think the store should have, with
+    // "+1" each time another customer asks. Everyone sees and changes everything; each thing keeps who
+    // did what and when. A change by someone else puts a red dot on the tab until it is seen.
+    const ORDER_STEPS = [['new', 'חדשה'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
+    const IDEA_STEPS = [['open', 'פתוחה'], ['taken', 'הוכנס לחנות'], ['no', 'לא מתאים']];
+    /** The next step of a request, as its button says it. */
+    const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
+    const REQ_PILL = { new: 'advance', ordered: 'other', arrived: 'out', told: 'now', collected: 'wage', cancelled: 'low', open: 'advance', taken: 'now', no: 'low' };
+    const REQS_SEEN = 'requests-seen-at';
+    const reqsNew = () => !!s.reqNews && s.reqNews.at > +(localStorage.getItem(REQS_SEEN) ?? 0);
+    function reqsSeen() {
+      const at = s.reqNews?.at;
+      if (!at || at <= +(localStorage.getItem(REQS_SEEN) ?? 0)) return;
+      try { localStorage.setItem(REQS_SEEN, String(at)); } catch {}
+    }
+    async function loadReqs() {
+      try {
+        s.reqs = await call('requests');
+        s.reqNews = s.reqs.news;
+        if (s.tab === 'requests') reqsSeen();
+        if (s.reqId) s.req = (await call('request', { id: s.reqId })).request;
+      } catch (e) { s.reqs = { error: e.message }; }
+      if (s.tab === 'requests' && !s.rs) render();
+      else document.querySelector('nav.tabs')?.replaceWith(tabbar((s.data?.me ?? s.day?.me)?.owner));
+    }
+    async function openReq(id) {
+      s.reqId = id; s.req = null; render(); scrollTo(0, 0);
+      try { s.req = (await call('request', { id })).request; } catch (e) { alert(e.message); s.reqId = null; }
+      render();
+    }
+    /** Sends a change of a request or a suggestion; the answer is it again. */
+    async function reqCall(op, body) {
+      if (s.busy) return null;
+      s.busy = true;
+      try {
+        const r = await call(op, body);
+        s.req = r.request; s.reqId = r.request.id;
+        call('requests').then((d) => { s.reqs = d; s.reqNews = d.news; reqsSeen(); if (s.tab === 'requests' && !s.rs) render(); }, () => {});
+        return r;
+      } catch (e) { alert(e.message); return null; }
+      finally { s.busy = false; }
+    }
+    const who = (x) => (x.mine ? 'אתה' : x.name);
+
+    function reqRow(r) {
+      const meta = r.type === 'order'
+        ? [r.what, r.deposit ? `מקדמה ${ils(r.deposit)}` : null, `${who(r.created)}, ${daysAgo(r.created.at)}`]
+        : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, `ביקשו לאחרונה ${daysAgo(r.lastAsk)}`, r.last && !['new', 'plus'].includes(r.last.kind) ? `${who(r.last)}: ${r.last.text}` : null];
+      return h('div', { class: 'item', style: 'padding:0;overflow:hidden' },
+        h('button', { class: 'item', style: 'border:0;flex:1', onclick: () => openReq(r.id) },
+          h('div', { class: 't' }, h('div', { class: 'name' }, r.type === 'order' ? r.name : r.what),
+            h('div', { class: 'meta' }, meta.filter(Boolean).join(' · '))),
+          r.type === 'idea' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, r.count === 1 ? 'ביקש' : 'ביקשו')) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
+        r.type === 'idea' && !r.done ? h('button', { class: 'plus1', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
+          if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ביקשו`); render(); }
+        } }, '+1') : null);
+    }
+
+    function renderReqs() {
+      if (s.reqId) return renderReq();
+      const d = s.reqs;
+      if (!d) return [h('p', { class: 'muted' }, 'טוען…')];
+      if (d.error) return [h('div', { class: 'error' }, d.error)];
+      const ideas = s.reqKind === 'ideas';
+      const open = (list) => list.filter((r) => !r.done);
+      const done = (ideas ? d.ideas : d.orders).filter((r) => r.done);
+      const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
+      const list = open(ideas ? d.ideas : d.orders);
+      return [
+        seg([['orders', `בקשות לקוחות (${open(d.orders).length})`], ['ideas', `הצעות למוצרים (${open(d.ideas).length})`]], ideas ? 'ideas' : 'orders',
+          (v) => { s.reqKind = v; s.reqAll = false; render(); }),
+        !ideas && waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
+        ideas ? (d.me.owner ? h('p', { class: 'note-line' }, 'העובדים מוסיפים הצעות. אפשר לסמן +1, להגיב ולהחליט מה נכנס לחנות.')
+          : h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'idea' }; render(); } }, '+ הצעה חדשה למוצר'))
+          : h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'order' }; render(); } }, '+ בקשה חדשה מלקוח'),
+        h('div', { class: 'card' },
+          ideas ? h('div', { class: 'shift-head' }, h('h2', {}, 'הצעות פתוחות'), list.length ? h('span', { class: 'hrs' }, 'הכי מבוקש למעלה') : null) : h('h2', {}, 'בקשות פתוחות'),
+          list.length ? list.map(reqRow) : h('p', { class: 'muted' }, ideas ? 'אין הצעות פתוחות. לקוח ביקש משהו שאין? הוסיפו הצעה.' : 'אין בקשות פתוחות.')),
+        done.length ? h('div', { class: 'card' }, h('h2', {}, ideas ? 'הוחלט' : 'סגורות'),
+          (s.reqAll ? done : done.slice(0, 5)).map(reqRow),
+          done.length > 5 && !s.reqAll ? h('button', { class: 'link', onclick: () => { s.reqAll = true; render(); } }, `הצג את כל ${done.length}`) : null) : null,
+      ].filter(Boolean);
+    }
+
+    /** The WhatsApp message to the customer that what they asked for arrived; written down as "the customer was told". */
+    function tellCustomer(r) {
+      const digits = r.phone.replace(/\D/g, '');
+      const intl = r.phone.startsWith('+') ? digits : digits.startsWith('0') ? '972' + digits.slice(1) : digits;
+      const msg = `שלום ${r.name}, ההזמנה שביקשת (${r.what}) הגיעה לחנות ומחכה לך.${r.deposit ? ` שילמת עליה מקדמה של ${ils(r.deposit)}.` : ''} נשמח לראותך!`;
+      open(`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`, '_blank');
+      reqCall('requestStatus', { id: r.id, status: 'told', note: 'נשלחה הודעה בוואטסאפ' }).then((x) => { if (x) { toast('נרשם שהלקוח עודכן'); render(); } });
+    }
+
+    function renderReq() {
+      const r = s.req;
+      const back = h('button', { class: 'link', style: 'align-self:flex-start;padding:4px 2px', onclick: () => { s.reqId = null; s.req = null; render(); } }, '→ כל הבקשות וההצעות');
+      if (!r) return [back, h('p', { class: 'muted' }, 'טוען…')];
+      const order = r.type === 'order';
+      const steps = order ? ORDER_STEPS : IDEA_STEPS;
+      const at = steps.findIndex(([v]) => v === r.status);
+      const step = async (status, note) => { if (await reqCall('requestStatus', { id: r.id, status, note })) { toast('נשמר'); render(); } };
+      const next = order ? ORDER_NEXT[r.status] : null;
+      const actions = order ? [
+        r.status === 'arrived' && r.phone ? h('button', { class: 'primary', style: 'background:#25D366', onclick: () => tellCustomer(r) }, 'שלח ללקוח הודעה בוואטסאפ') : null,
+        r.status === 'arrived' ? h('button', { class: r.phone ? 'ghost' : 'primary', onclick: () => step('told') }, r.phone ? 'עדכנתי אותו בדרך אחרת' : 'הלקוח עודכן (בטלפון או בחנות)') : null,
+        next ? h('button', { class: 'primary', onclick: () => step(next[0]) }, next[1]) : null,
+      ] : [
+        !r.done ? h('button', { class: 'primary', onclick: async () => { if (await reqCall('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } } }, '+1, עוד לקוח ביקש') : null,
+        !r.done ? h('div', { class: 'two' },
+          h('button', { class: 'ghost', onclick: () => step('taken') }, 'הוכנס לחנות'),
+          h('button', { class: 'ghost', onclick: () => step('no') }, 'לא מתאים')) : null,
+      ];
+      return [
+        back,
+        h('div', { class: 'card' },
+          h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, order ? r.name : r.what),
+            order ? (r.phone ? h('a', { class: 'n', href: `tel:${r.phone}`, style: 'color:var(--primary);direction:ltr;display:inline-block' }, r.phone) : h('div', { class: 'n' }, 'אין טלפון'))
+              : h('div', { class: 'n' }, `${r.count} ${r.count === 1 ? 'ביקש' : 'ביקשו'}`)),
+            h('button', { class: 'chip-btn', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'עריכה')),
+          order ? h('div', { class: 'closebox', style: 'padding:4px 0' },
+            h('div', { class: 'kv' }, h('span', {}, 'מה ביקש'), h('b', {}, r.what)),
+            r.deposit ? kv('מקדמה ששולמה', ils(r.deposit)) : null) : null,
+          r.note ? h('div', { class: 'note-line' }, r.note) : null,
+          h('div', { class: 'steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
+            h('span', { class: 'step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
+          ...actions.filter(Boolean),
+          h('div', { class: 'two' },
+            h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'note' }; render(); } }, 'הוספת הערה'),
+            h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'status' }; render(); } }, 'שינוי מצב'))),
+        h('div', { class: 'card' },
+          h('h2', {}, 'היסטוריה'),
+          h('div', { class: 'log' }, r.log.map((x) => h('div', {}, h('b', {}, who(x)), ` · ${whenText(x.at)}: ${x.text}`)))),
+      ];
+    }
+
+    function reqSheet() {
+      const r = s.req, rs = s.rs;
+      const close = () => { s.rs = null; render(); };
+      let body = null;
+      if (rs.kind === 'save') {
+        const ex = rs.edit ? r : null;
+        const order = rs.type === 'order';
+        const nameIn = h('input', { value: ex?.name ?? '', placeholder: 'שם הלקוח' });
+        const phoneIn = h('input', { type: 'tel', inputmode: 'tel', value: ex?.phone ?? '', placeholder: 'להודעה בוואטסאפ כשזה מגיע', style: 'direction:ltr;text-align:end' });
+        const whatIn = h('input', { value: ex?.what ?? '', placeholder: order ? 'למשל: כפפות טקטיות מידה L, שחור' : 'למשל: פודים ל-Xros 4' });
+        const depositIn = moneyInput(ex?.deposit, 'לא חובה');
+        const noteIn = h('input', { value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : 'לא חובה, למשל: לקוחות שואלים כל שבוע' });
+        async function save() {
+          const what = whatIn.value.trim();
+          if (order && !nameIn.value.trim()) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
+          if (!what) { whatIn.focus(); toast(order ? 'כתוב מה הלקוח מבקש' : 'כתוב מה ההצעה'); return; }
+          const deposit = amountOf(depositIn.value);
+          if (order && Number.isNaN(deposit)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
+          if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
+          const x = await reqCall('requestSave', { id: ex?.id, type: rs.type, what, note: noteIn.value.trim(),
+            ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
+          if (!x) return;
+          s.rs = null;
+          if (x.merged) { toast(`ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`); }
+          else toast(ex ? 'נשמר' : order ? 'הבקשה נרשמה' : 'ההצעה נוספה');
+          if (!ex && !x.merged) { s.reqId = null; s.req = null; }
+          render();
+        }
+        setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50);
+        body = [h('h3', {}, ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : 'הצעה חדשה למוצר'),
+          !order && !ex ? h('div', { class: 'sub' }, 'רעיון שלך או משהו שלקוחות מבקשים ואין בחנות. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
+          order ? h('label', { class: 'field' }, 'שם הלקוח', nameIn) : null,
+          order ? h('label', { class: 'field' }, 'טלפון', phoneIn) : null,
+          h('label', { class: 'field' }, order ? 'מה הוא מבקש' : 'איזה מוצר', whatIn),
+          order ? h('label', { class: 'field' }, 'מקדמה', depositIn) : null,
+          h('label', { class: 'field' }, 'הערה', noteIn),
+          h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף')];
+      } else if (rs.kind === 'note') {
+        const noteIn = h('textarea', { rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : 'למשל: אפשר להזמין מהספק של הוויפים' });
+        async function save() {
+          if (!noteIn.value.trim()) { noteIn.focus(); toast('כתוב הערה'); return; }
+          if (await reqCall('requestNote', { id: r.id, note: noteIn.value.trim() })) { s.rs = null; toast('נרשם'); render(); }
+        }
+        setTimeout(() => noteIn.focus(), 50);
+        body = [h('h3', {}, 'הערה'), h('div', { class: 'sub' }, 'כולם יראו אותה ומי כתב.'), h('label', { class: 'field' }, 'מה לרשום', noteIn), h('button', { class: 'primary', onclick: save }, 'רשום')];
+      } else if (rs.kind === 'status') {
+        const steps = r.type === 'order' ? [...ORDER_STEPS, ['cancelled', 'בוטלה']] : IDEA_STEPS;
+        let pick = r.status;
+        const noteIn = h('input', { placeholder: 'לא חובה, למשל: הלקוח ביטל' });
+        async function save() {
+          if (await reqCall('requestStatus', { id: r.id, status: pick, note: noteIn.value.trim() })) { s.rs = null; toast('נשמר'); render(); }
+        }
+        body = [h('h3', {}, 'שינוי מצב'), h('div', { class: 'sub' }, 'אפשר גם לחזור אחורה אם משהו נרשם בטעות.'),
+          h('div', { class: 'choices' }, steps.map(([v, label]) => {
+            const box = h('input', { type: 'radio', name: 'st', checked: v === r.status, onchange: () => { pick = v; } });
+            return h('label', { class: 'check' }, box, label);
+          })),
+          h('label', { class: 'field' }, 'הערה', noteIn),
+          h('button', { class: 'primary', onclick: save }, 'שמור')];
+      }
+      if (!body) return [];
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean), h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+    }
+
     // --- the tabs ---------------------------------------------------------------------------------
     const TAB_ICONS = {
       today: '<svg viewBox="0 0 24 24"><path d="M19 14V6c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zm-9-1c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-6v11c0 1.1-.9 2-2 2H4v-2h17V7h2z"/></svg>',
       stock: '<svg viewBox="0 0 24 24"><path d="M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4l16-.02V7z"/></svg>',
       debts: '<svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zM8 13h8v2H8v-2zm0 4h8v2H8v-2z"/></svg>',
+      shifts: '<svg viewBox="0 0 24 24"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z"/></svg>',
+      requests: '<svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 12h-4c0 1.66-1.35 3-3 3s-3-1.34-3-3H5V5h14v10z"/></svg>',
       mine: '<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     };
-    const TAB_TITLES = { today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', mine: 'המקדמות והשכר שלי' };
+    const TAB_TITLES = { today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
-      s.tab = t; s.cs = null; s.ds = null;
+      s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null;
       try { localStorage.setItem('stock-tab', t); } catch {}
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
       if (t === 'debts') { s.debtId = null; s.debt = null; loadDebts(); }
+      if (t === 'requests') { s.reqId = null; s.req = null; reqsSeen(); loadReqs(); }
+      // A change someone made opens the week it was made in.
+      if (t === 'shifts') { if (shiftsNew() && s.shiftNews.week !== s.shiftWeek) { s.shiftWeek = s.shiftNews.week; s.shifts = null; } shiftsSeen(); loadShifts(); }
       render();
       scrollTo(0, 0);
     }
     function tabbar(owner) {
-      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], ['debts', 'חובות'], owner ? null : ['mine', 'שלי']].filter(Boolean);
+      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], ['debts', 'חובות'], ['shifts', 'משמרות'], ['requests', 'בקשות'], owner ? null : ['mine', 'שלי']].filter(Boolean);
       return h('nav', { class: 'tabs' }, tabs.map(([t, label]) =>
         h('button', { class: s.tab === t ? 'on' : null, onclick: () => goTab(t) }, h('span', { class: 'ic', html: TAB_ICONS[t] },
-          t === 'mine' && payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null), label)));
+          t === 'mine' && payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null,
+          t === 'shifts' && s.tab !== 'shifts' && shiftsNew() ? h('i', { class: 'new-dot', title: 'הסידור עודכן' }) : null,
+          t === 'requests' && s.tab !== 'requests' && reqsNew() ? h('i', { class: 'new-dot', title: 'יש חדש בבקשות' }) : null), label)));
     }
 
     // --- voice search -------------------------------------------------------------------------
@@ -1400,7 +1760,7 @@
     // --- the back button ------------------------------------------------------------------------
     // Inside a product, a category, a search or a scan, the phone's back button returns towards the
     // main page (one history entry while away from it) instead of leaving the page.
-    const away = () => !!s.cs || !!s.ds || (s.tab === 'debts' && !!s.debtId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
+    const away = () => !!s.cs || !!s.ds || !!s.ss || !!s.rs || (s.tab === 'debts' && !!s.debtId) || (s.tab === 'requests' && !!s.reqId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
     let leaving = false;
     function syncHistory() {
       const inner = history.state?.inner;
@@ -1419,6 +1779,9 @@
       // A sheet of the day closes; on the other tabs nothing else is open.
       if (s.cs) { s.cs = null; render(); return; }
       if (s.ds) { s.ds = null; render(); return; }
+      if (s.ss) { s.ss = null; render(); return; }
+      if (s.rs) { s.rs = null; render(); return; }
+      if (s.tab === 'requests' && s.reqId) { s.reqId = null; s.req = null; render(); return; }
       if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; render(); return; }
       if (s.tab !== 'stock') { render(); return; }
       // One level back: the product, the model, the sub-category, the category, then the search.
@@ -1441,9 +1804,11 @@
       document.body.append(tabbar(me?.owner));
       const header = h('header', {}, h('h1', {}, TAB_TITLES[s.tab]), me ? h('span', { class: 'hello' }, `שלום ${me.name}`) : null);
       if (s.tab !== 'stock') {
-        app.append(header, ...(s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : renderToday()));
+        app.append(header, ...(s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : renderToday()));
         if (s.cs && s.tab === 'today') document.body.append(...cashSheet());
         if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
+        if (s.ss && s.tab === 'shifts') document.body.append(...shiftSheet());
+        if (s.rs && s.tab === 'requests') document.body.append(...reqSheet());
         syncHistory();
         return;
       }
@@ -1489,10 +1854,12 @@
 
     if (s.tab === 'mine') loadMine();
     if (s.tab === 'debts') loadDebts();
+    loadShifts();
+    loadReqs();
     load();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && key && !document.querySelector('.reader') && document.activeElement?.id !== 'q' && s.tab !== 'mine';
-    const refresh = () => { load(); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); };
+    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && key && !document.querySelector('.reader') && document.activeElement?.id !== 'q' && s.tab !== 'mine';
+    const refresh = () => { load(); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); loadShifts(); loadReqs(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
   </script>
