@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=72';
-import { Data } from './data.js?v=72';
-import { timeChart } from './charts.js?v=72';
-import * as M from './money.js?v=72';
-import { account, matchAll, merge, parseStatement } from './card.js?v=72';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=72';
-import * as S from './orders.js?v=72';
-import * as Pay from './pay.js?v=72';
+import { CONFIG } from './config.js?v=73';
+import { Data } from './data.js?v=73';
+import { timeChart } from './charts.js?v=73';
+import * as M from './money.js?v=73';
+import { account, matchAll, merge, parseStatement } from './card.js?v=73';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=73';
+import * as S from './orders.js?v=73';
+import * as Pay from './pay.js?v=73';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=72';
+} from './logic.js?v=73';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';

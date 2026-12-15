@@ -239,7 +239,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=72';
+    import { PAY_ROWS, cellText } from './pay.js?v=73';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -286,6 +286,8 @@
       shifts: null, shiftWeek: null, shiftNews: null, ss: null,
       /** Requests and suggestions: the answer of "requests", which list is shown, the one open and its answer, others' last change (the red dot), a sheet open. */
       reqs: null, reqKind: 'orders', reqAll: false, reqId: null, req: null, reqNews: null, rs: null,
+      /** The stock count: the answer of "count", the search, an unknown barcode scanned, the product being counted ({pid} | {text, code} | {lid}). */
+      cnt: null, cntQuery: '', cntLinking: null, ct: null,
     };
 
     function h(tag, attrs, ...kids) {
@@ -328,7 +330,20 @@
         const ops = D.debtOps(D.memoryDebts(saved, () => localStorage.setItem('dev-debts', JSON.stringify(saved))));
         return structuredClone(await ops[op](me, body));
       }
-      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [], products: [], categories: [], reports: [] };
+      // A few products to count (?dev&as=owner can open a count from the console: devCall('countOpen', {date})).
+      const devProducts = [
+        { id: 'd1', sid: 's1', name: 'Oxva Xlim V5 3ml Pods 3pcs (0.6ohm)', codes: ['7290012345678'], cat: 'אידוי', sub: '' },
+        { id: 'd2', sid: 's1', name: 'חולצת ציצית דרייפיט - XL', codes: [], cat: 'ביגוד', sub: '' },
+        { id: 'd3', sid: 's2', name: 'XL פחית 250 מ"ל', codes: ['7290000000123'], cat: 'שתייה', sub: '' },
+      ];
+      if (op === 'count' || op.startsWith('count')) {
+        const K = await import('../cloud/stock/counts.js');
+        const saved = JSON.parse(localStorage.getItem('dev-counts') ?? '{}');
+        const ops = K.countOps(K.memoryCounts(saved, () => localStorage.setItem('dev-counts', JSON.stringify(saved))), async () => devProducts);
+        return structuredClone(await ops[op](me, body));
+      }
+      if (op === 'link') return {};
+      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: [], reports: [] };
       if (!devOps) {
         const C = await import('../cloud/stock/cash.js');
         const saved = JSON.parse(localStorage.getItem('dev-cash') ?? '{"days":{},"schedule":null}');
@@ -355,8 +370,11 @@
 
     async function call(op, body = {}) {
       if (DEV) {
-        try { return await devCall(op, body); }
-        catch (e) { throw new Error(ERRORS[e.message] ?? e.message); }
+        try {
+          // localStorage "dev-offline" set: as with no signal (the request never leaves).
+          if (localStorage.getItem('dev-offline')) throw new TypeError('Failed to fetch');
+          return await devCall(op, body);
+        } catch (e) { if (e instanceof TypeError) throw e; throw new Error(ERRORS[e.message] ?? e.message); }
       }
       const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body }) });
       const j = await r.json().catch(() => ({}));
@@ -374,6 +392,8 @@
       'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.',
       'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.', 'employees only': 'רק העובדים מוסיפים הצעות למוצרים.',
       'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
+      'no count': 'הספירה כבר נסגרה.', 'count closed': 'הספירה כבר נסגרה.', 'bad qty': 'הכמות לא תקינה.', 'no product': 'צריך לבחור מוצר או לכתוב שם.',
+      'unknown product': 'המוצר לא נמצא ברשימה. רענן את הדף.', 'unknown line': 'השורה כבר לא קיימת.', 'bad line': 'שגיאה בשורה. רענן את הדף.',
     };
 
     /**
@@ -592,7 +612,8 @@
       return scannerLoaded;
     }
 
-    async function scan() {
+    /** Reads a barcode with the camera; [onCode] gets it (the stock tab's, or the count's). */
+    async function scan(onCode = found) {
       const overlay = h('div', { class: 'reader' }, h('div', { id: 'cam' }),
         h('div', { class: 'bar' }, h('span', {}, 'כוון את המצלמה לברקוד'), h('button', { onclick: () => stop() }, 'סגור')));
       document.body.append(overlay);
@@ -602,7 +623,7 @@
         done = true;
         try { await cam?.stop(); } catch {}
         overlay.remove();
-        if (code) found(code);
+        if (code) onCode(code);
       }
       try {
         await loadScanner();
@@ -1692,6 +1713,215 @@
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean), h('button', { class: 'ghost', onclick: close }, 'סגור'))];
     }
 
+    // --- the stock count (owner, 2026-12-15) -------------------------------------------------------
+    // While the owner has a count open, a tab of its own: scan or find a product, type how many units
+    // are on the shelf, save. The same product counted in two places adds up. Each line is kept in
+    // this phone until the server has it: with no signal it waits, and goes by itself later (its id,
+    // made here, keeps it from being written twice). Quantities only, no prices.
+    const QUEUE = 'count-queue';
+    let countQueue = (() => { try { return JSON.parse(localStorage.getItem(QUEUE) ?? '[]'); } catch { return []; } })();
+    const keepQueue = () => { try { localStorage.setItem(QUEUE, JSON.stringify(countQueue)); } catch {} };
+    const newLid = () => `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const sameName = (a) => String(a ?? '').toLowerCase().replace(/["'״׳.,()\-]/g, ' ').replace(/\s+/g, ' ').trim();
+    /** What a line counts (cloud/stock/counts.js itemKey): its product, else its barcode, else its name. */
+    const countKey = (l) => (l.pid ? `p:${l.pid}` : l.code ? `c:${l.code}` : `t:${sameName(l.text)}`);
+    const qtyText = (n) => Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 });
+
+    async function loadCount() {
+      try { s.cnt = await call('count'); } catch (e) { if (!s.cnt) s.cnt = { error: e.message }; }
+      flushCount();
+      if (s.tab === 'count' && !s.cs && !s.ct && document.activeElement?.id !== 'cq') render();
+      else document.querySelector('nav.tabs')?.replaceWith(tabbar((s.data?.me ?? s.day?.me)?.owner));
+    }
+
+    /**
+     * The count as this phone sees it: the server's, with the lines still waiting to be sent on top.
+     * {title, totals: Map key → units, lines (one's own, newest first), items, waiting}.
+     */
+    function countView() {
+      const c = s.cnt?.count;
+      if (!c) return null;
+      const totals = new Map(c.totals.map((t) => [countKey(t), t.qty]));
+      const add = (l, d) => totals.set(countKey(l), Math.round(((totals.get(countKey(l)) ?? 0) + d) * 100) / 100);
+      let lines = c.lines.filter((l) => l.mine);
+      for (const q of countQueue) {
+        const b = q.body;
+        const at = lines.findIndex((l) => l.lid === b.lid);
+        if (q.op === 'countAdd' && at < 0) { lines = [{ ...b, text: b.text ?? '', code: b.code ?? '', at: q.at, mine: true, waiting: true }, ...lines]; add(b, b.qty); }
+        else if ((q.op === 'countAdd' || q.op === 'countEdit') && at >= 0) { add(lines[at], b.qty - lines[at].qty); lines[at] = { ...lines[at], qty: b.qty, waiting: true }; }
+        else if (q.op === 'countDelete' && at >= 0) { add(lines[at], -lines[at].qty); lines = lines.filter((l) => l.lid !== b.lid); }
+      }
+      return { ...c, totals, lines, items: [...totals.values()].filter((x) => x > 0).length };
+    }
+
+    /** A change of the count: kept in this phone first, then sent. */
+    function countSend(op, body) {
+      countQueue.push({ op, body, at: Date.now() });
+      keepQueue();
+      flushCount();
+    }
+    let flushing = false;
+    /** Sends what waits, in order; stops while there is no signal and goes on by itself later. */
+    async function flushCount() {
+      if (flushing || !countQueue.length) return;
+      flushing = true;
+      try {
+        while (countQueue.length) {
+          const q = countQueue[0];
+          try {
+            const r = await call(q.op, q.body);
+            s.cnt = { ...s.cnt, count: r.count };
+          } catch (e) {
+            // No signal (the request never reached the server): wait.
+            if (e instanceof TypeError || e.name === 'TypeError') break;
+            // Refused (the count was closed, a line someone else removed): not sent again.
+            alert(`שורה בספירה לא נשמרה: ${e.message}`);
+          }
+          countQueue.shift();
+          keepQueue();
+        }
+      } finally {
+        flushing = false;
+        if (s.tab === 'count' && !s.ct && document.activeElement?.id !== 'cq') render();
+      }
+    }
+    addEventListener('online', () => flushCount());
+    setInterval(() => { if (countQueue.length) flushCount(); }, 20000);
+
+    const countName = (l) => { const p = l.pid ? product(l.pid) : null; return p ? shown(p) : l.text || 'מוצר'; };
+
+    /** A barcode scanned in the count: its product, a name typed for it earlier in this count, or find it once. */
+    function countFound(code) {
+      const p = byCode(code);
+      s.cntQuery = '';
+      if (p) { s.cntLinking = null; s.ct = { pid: p.id }; render(); return; }
+      const c = digits(code) || code;
+      const known = s.cnt?.count?.totals.find((t) => !t.pid && t.code && noZeros(t.code) === noZeros(c));
+      if (known) { s.cntLinking = null; s.ct = { text: known.text, code: known.code }; render(); return; }
+      s.cntLinking = c;
+      render();
+    }
+
+    /** A product picked from the search: a pending unknown barcode is tied to it (as on the stock tab). */
+    function countPick(p) {
+      if (s.cntLinking) {
+        const code = s.cntLinking;
+        s.cntLinking = null;
+        call('link', { pid: p.id, code }).then(() => { p.codes = [...(p.codes ?? []), code]; hayCache.delete(p); }).catch(() => {});
+      }
+      s.cntQuery = '';
+      s.ct = { pid: p.id };
+      render();
+    }
+
+    function countLineRow(l) {
+      const p = l.pid ? product(l.pid) : null;
+      return h('button', { class: 'item', onclick: () => { s.ct = { lid: l.lid }; render(); } },
+        p?.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+        h('div', { class: 't' }, h('div', { class: 'name' }, countName(l)),
+          h('div', { class: 'meta' }, [l.waiting ? 'ממתין לשליחה' : null, when(l.at), !p && l.code ? `ברקוד ${l.code}` : null].filter(Boolean).join(' · '))),
+        h('span', { class: 'count' }, qtyText(l.qty), h('small', {}, 'יח\'')));
+    }
+
+    function renderCount() {
+      if (!s.cnt) return [h('p', { class: 'muted' }, 'טוען…')];
+      if (s.cnt.error && !s.cnt.count) return [h('div', { class: 'error' }, s.cnt.error)];
+      const v = countView();
+      if (!v) return [h('p', { class: 'muted' }, 'אין ספירת מלאי פתוחה כרגע.')];
+      if (!s.data) return [h('p', { class: 'muted' }, s.error ?? 'טוען…')];
+      const q = s.cntQuery.trim();
+      const search = h('input', { id: 'cq', type: 'search', placeholder: 'חפש מוצר לספירה…', value: s.cntQuery, autocomplete: 'off', enterkeyhint: 'search',
+        oninput: (e) => { s.cntQuery = e.target.value; const at = e.target.selectionStart; render(); const el = document.getElementById('cq'); el.focus(); el.setSelectionRange(at, at); } });
+      const waiting = countQueue.length;
+      const found = q ? search_(q) : null;
+      return [
+        h('div', { class: 'card' },
+          h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, v.title),
+            h('div', { class: 'n' }, `נספרו ${v.items} מוצרים · ${v.lines.length} שורות שלך`))),
+          h('div', { class: 'note-line' }, 'סורקים או מחפשים מוצר, וכותבים כמה יחידות יש על המדף. מוצר שנמצא בכמה מקומות סופרים בכל מקום, והכמויות מתחברות.')),
+        waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, `${waiting === 1 ? 'שורה אחת ממתינה' : `${waiting} שורות ממתינות`} לשליחה (אין קליטה?). הן נשמרו בטלפון וישלחו לבד.`)) : null,
+        s.cntLinking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.cntLinking} עוד לא מוכר. חפש את המוצר פעם אחת והוא יישמר, או רשום אותו בשם.`),
+          h('div', { class: 'acts' },
+            h('button', { onclick: () => { s.ct = { text: '', code: s.cntLinking }; s.cntLinking = null; render(); } }, 'לא ברשימה'),
+            h('button', { onclick: () => { s.cntLinking = null; render(); } }, 'ביטול'))) : null,
+        h('div', { class: 'search' }, h('div', { class: 'searchrow' }, search,
+          h('button', { class: 'scan', onclick: () => scan(countFound), 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
+        found ? h('div', { class: 'card' },
+          found.map((p) => {
+            const n = v.totals.get(`p:${p.id}`);
+            return h('button', { class: 'item', onclick: () => countPick(p) },
+              p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+              h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+              n ? h('span', { class: 'pill now' }, `נספרו ${qtyText(n)}`) : null);
+          }),
+          !found.length ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת או סרוק את הברקוד.') : null,
+          h('button', { class: 'link', onclick: () => { s.ct = { text: q, code: s.cntLinking ?? '' }; s.cntLinking = null; s.cntQuery = ''; render(); } }, `לא ברשימה? רשום "${q}" בשם`)) : null,
+        !q ? h('div', { class: 'card' },
+          h('h2', {}, v.lines.length ? `מה שספרת (${v.lines.length})` : 'עוד לא ספרת'),
+          v.lines.length ? v.lines.map(countLineRow) : h('p', { class: 'muted' }, 'סרוק מוצר או חפש אותו כדי להתחיל.')) : null,
+      ].filter(Boolean);
+    }
+    /** The search of the stock tab, the products only. */
+    function search_(q) {
+      const code = byCode(q);
+      const list = search(q).map((x) => x.p);
+      return code && !list.includes(code) ? [code, ...list] : list;
+    }
+
+    /** Counting one product ({pid}, or {text, code} not in the list), or fixing one's line ({lid}). */
+    function countSheet() {
+      const v = countView();
+      const ct = s.ct;
+      const close = () => { s.ct = null; render(); };
+      if (!v) { s.ct = null; return []; }
+      const line = ct.lid ? v.lines.find((l) => l.lid === ct.lid) : null;
+      if (ct.lid && !line) { s.ct = null; return []; }
+      const pid = line ? line.pid : ct.pid ?? null;
+      const p = pid ? product(pid) : null;
+      const free = !pid;
+      const nameIn = free && !line ? h('input', { placeholder: 'שם המוצר, למשל: מרלבורו גולד', value: ct.text ?? '' }) : null;
+      const code = line ? line.code : ct.code ?? '';
+      const qtyIn = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', placeholder: '0', value: line ? line.qty : '',
+        style: 'font-size:28px;font-weight:800;text-align:center', onkeydown: (e) => { if (e.key === 'Enter') save(); } });
+      const item = line ?? (p ? { pid: p.id } : { text: ct.text ?? '', code });
+      const before = free && !line && !code && !item.text ? null : v.totals.get(countKey(item));
+      function save() {
+        const qty = Number(String(qtyIn.value).replace(',', '.'));
+        if (!(qty > 0) || qty >= 1e5) { qtyIn.focus(); toast('כתוב כמה יחידות'); return; }
+        const rounded = Math.round(qty * 100) / 100;
+        if (line) countSend('countEdit', { lid: line.lid, qty: rounded });
+        else if (p) countSend('countAdd', { lid: newLid(), pid: p.id, qty: rounded });
+        else {
+          const text = nameIn.value.trim();
+          if (!text) { nameIn.focus(); toast('כתוב את שם המוצר'); return; }
+          countSend('countAdd', { lid: newLid(), text, code: code || undefined, qty: rounded });
+        }
+        s.ct = null;
+        toast(`נשמר: ${qtyText(rounded)} × ${line ? countName(line) : p ? shown(p) : nameIn.value.trim()}`);
+        render();
+      }
+      function remove() {
+        if (!confirm(`למחוק את השורה "${countName(line)}: ${qtyText(line.qty)}"?`)) return;
+        countSend('countDelete', { lid: line.lid });
+        s.ct = null; toast('השורה נמחקה'); render();
+      }
+      setTimeout(() => (nameIn && !nameIn.value ? nameIn : qtyIn).focus(), 50);
+      return [
+        h('div', { class: 'scrim', onclick: close }),
+        h('div', { class: 'sheet', role: 'dialog' },
+          h('h3', {}, line ? countName(line) : p ? shown(p) : 'מוצר שלא ברשימה'),
+          p ? h('div', { class: 'sub' }, [p.sub || p.cat, supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
+          p?.image ? h('img', { class: 'photo', src: p.image, alt: shown(p), style: 'max-height:140px' }) : null,
+          code && free ? h('div', { class: 'sub' }, `ברקוד ${code}`) : null,
+          nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
+          before ? h('div', { class: 'calc' }, line ? `בסך הכל נספרו מהמוצר הזה ${qtyText(before)} (כולל אחרים)` : `כבר נספרו ${qtyText(before)} (בכל המקומות). מה שתכתוב יתווסף.`) : null,
+          h('label', { class: 'field' }, line ? 'כמה יחידות' : 'כמה יחידות יש כאן?', qtyIn),
+          h('button', { class: 'primary', onclick: save }, line ? 'שמור תיקון' : 'שמור'),
+          line ? h('button', { class: 'ghost danger-text', onclick: remove }, 'מחק את השורה') : null,
+          h('button', { class: 'ghost', onclick: close }, 'סגור')),
+      ];
+    }
+
     // --- the tabs ---------------------------------------------------------------------------------
     const TAB_ICONS = {
       today: '<svg viewBox="0 0 24 24"><path d="M19 14V6c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zm-9-1c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-6v11c0 1.1-.9 2-2 2H4v-2h17V7h2z"/></svg>',
@@ -1699,11 +1929,13 @@
       debts: '<svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zM8 13h8v2H8v-2zm0 4h8v2H8v-2z"/></svg>',
       shifts: '<svg viewBox="0 0 24 24"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z"/></svg>',
       requests: '<svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 12h-4c0 1.66-1.35 3-3 3s-3-1.34-3-3H5V5h14v10z"/></svg>',
+      count: '<svg viewBox="0 0 24 24"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm-2 14l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>',
       mine: '<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     };
-    const TAB_TITLES = { today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', mine: 'המקדמות והשכר שלי' };
+    const TAB_TITLES = { today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
-      s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null;
+      s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null;
+      if (t === 'count') { s.cntQuery = ''; s.cntLinking = null; loadCount(); }
       try { localStorage.setItem('stock-tab', t); } catch {}
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
@@ -1715,7 +1947,9 @@
       scrollTo(0, 0);
     }
     function tabbar(owner) {
-      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], ['debts', 'חובות'], ['shifts', 'משמרות'], ['requests', 'בקשות'], owner ? null : ['mine', 'שלי']].filter(Boolean);
+      // The count's tab only while a count is open (or while one is on it).
+      const counting = !!s.cnt?.count || s.tab === 'count';
+      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], counting ? ['count', 'ספירה'] : null, ['debts', 'חובות'], ['shifts', 'משמרות'], ['requests', 'בקשות'], owner ? null : ['mine', 'שלי']].filter(Boolean);
       return h('nav', { class: 'tabs' }, tabs.map(([t, label]) =>
         h('button', { class: s.tab === t ? 'on' : null, onclick: () => goTab(t) }, h('span', { class: 'ic', html: TAB_ICONS[t] },
           t === 'mine' && payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null,
@@ -1760,7 +1994,7 @@
     // --- the back button ------------------------------------------------------------------------
     // Inside a product, a category, a search or a scan, the phone's back button returns towards the
     // main page (one history entry while away from it) instead of leaving the page.
-    const away = () => !!s.cs || !!s.ds || !!s.ss || !!s.rs || (s.tab === 'debts' && !!s.debtId) || (s.tab === 'requests' && !!s.reqId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
+    const away = () => !!s.cs || !!s.ds || !!s.ss || !!s.rs || !!s.ct || (s.tab === 'count' && !!(s.cntQuery.trim() || s.cntLinking)) ||(s.tab === 'debts' && !!s.debtId) || (s.tab === 'requests' && !!s.reqId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
     let leaving = false;
     function syncHistory() {
       const inner = history.state?.inner;
@@ -1771,7 +2005,7 @@
       if (leaving) { leaving = false; return; }
       // Typing in the search (keyboard open): back only closes the keyboard, the text stays
       // (Android sent it to the page, which went back and cleared the search, 2026-12-03).
-      if (document.activeElement?.id === 'q') {
+      if (['q', 'cq'].includes(document.activeElement?.id)) {
         document.activeElement.blur();
         history.pushState({ inner: true }, '');
         return;
@@ -1781,6 +2015,8 @@
       if (s.ds) { s.ds = null; render(); return; }
       if (s.ss) { s.ss = null; render(); return; }
       if (s.rs) { s.rs = null; render(); return; }
+      if (s.ct) { s.ct = null; render(); return; }
+      if (s.tab === 'count') { s.cntQuery = ''; s.cntLinking = null; render(); return; }
       if (s.tab === 'requests' && s.reqId) { s.reqId = null; s.req = null; render(); return; }
       if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; render(); return; }
       if (s.tab !== 'stock') { render(); return; }
@@ -1804,7 +2040,8 @@
       document.body.append(tabbar(me?.owner));
       const header = h('header', {}, h('h1', {}, TAB_TITLES[s.tab]), me ? h('span', { class: 'hello' }, `שלום ${me.name}`) : null);
       if (s.tab !== 'stock') {
-        app.append(header, ...(s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : renderToday()));
+        app.append(header, ...(s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()));
+        if (s.ct && s.tab === 'count') document.body.append(...countSheet());
         if (s.cs && s.tab === 'today') document.body.append(...cashSheet());
         if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
         if (s.ss && s.tab === 'shifts') document.body.append(...shiftSheet());
@@ -1843,7 +2080,7 @@
             h('button', { onclick: () => { s.linking = null; render(); } }, 'ביטול'))) : null,
         h('div', { class: 'search' }, h('div', { class: 'searchrow' }, q,
           Speech ? h('button', { class: 'mic', 'aria-label': 'חיפוש קולי', html: MIC, onclick: (e) => listen(e.currentTarget) }) : null,
-          h('button', { class: 'scan', onclick: scan, 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
+          h('button', { class: 'scan', onclick: () => scan(), 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
         main,
       ].filter(Boolean));
       renderMain();
@@ -1856,10 +2093,11 @@
     if (s.tab === 'debts') loadDebts();
     loadShifts();
     loadReqs();
+    loadCount();
     load();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && key && !document.querySelector('.reader') && document.activeElement?.id !== 'q' && s.tab !== 'mine';
-    const refresh = () => { load(); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); loadShifts(); loadReqs(); };
+    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine';
+    const refresh = () => { load(); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); loadShifts(); loadReqs(); loadCount(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
   </script>
