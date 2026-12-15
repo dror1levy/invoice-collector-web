@@ -209,7 +209,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=70';
+    import { PAY_ROWS, cellText } from './pay.js?v=71';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -250,6 +250,8 @@
       cs: null,
       /** One's own history: the month's answer. */
       mine: null, mineMonth: null,
+      /** Customers' debts: the list ("debts" op), the search, the customer open and its answer, and a sheet open. */
+      debts: null, debtQuery: '', debtId: null, debt: null, ds: null,
     };
 
     function h(tag, attrs, ...kids) {
@@ -273,6 +275,12 @@
       const q = new URLSearchParams(location.search);
       const people = { dana: { owner: false, name: 'דנה', key: 'dev-dana-000000000000' }, avi: { owner: false, name: 'אבי', key: 'dev-avi-0000000000000' }, owner: { owner: true, name: 'בעלים', key: null } };
       const me = people[q.get('as')] ?? people.dana;
+      if (op.startsWith('debt')) {
+        const D = await import('../cloud/stock/debts.js');
+        const saved = JSON.parse(localStorage.getItem('dev-debts') ?? '{}');
+        const ops = D.debtOps(D.memoryDebts(saved, () => localStorage.setItem('dev-debts', JSON.stringify(saved))));
+        return structuredClone(await ops[op](me, body));
+      }
       if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [], products: [], categories: [], reports: [] };
       if (!devOps) {
         const C = await import('../cloud/stock/cash.js');
@@ -313,6 +321,8 @@
       'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
+      'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
+      'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
     };
 
     /**
@@ -1140,23 +1150,214 @@
       ];
     }
 
+    // --- customers' debts ("הקפה", owner 2026-12-15) ------------------------------------------------
+    // Everyone sees and writes all of it, so anyone can follow up. Nothing is deleted: a mistake gets
+    // a correction line. Each line and follow-up keeps who wrote it and when.
+    const DEBT_KIND = { buy: 'קנה בהקפה', pay: 'שילם', fix: 'תיקון', contact: 'פנייה' };
+    const daysAgo = (ms) => {
+      if (!ms) return '';
+      const days = Math.round((new Date(new Date().toDateString()) - new Date(new Date(ms).toDateString())) / 864e5);
+      return days <= 0 ? 'היום' : days === 1 ? 'אתמול' : `לפני ${days} ימים`;
+    };
+    const signedIls = (kind, amount) => (kind === 'pay' || amount < 0 ? `−${ils(Math.abs(amount))}` : `+${ils(amount)}`);
+    async function loadDebts() {
+      try {
+        s.debts = await call('debts');
+        if (s.debtId) s.debt = (await call('debt', { id: s.debtId })).customer;
+      } catch (e) { s.debts = { error: e.message }; }
+      if (s.tab === 'debts') render();
+    }
+    async function openDebt(id) {
+      s.debtId = id; s.debt = null; render(); scrollTo(0, 0);
+      try { s.debt = (await call('debt', { id })).customer; } catch (e) { alert(e.message); s.debtId = null; }
+      render();
+    }
+    /** Sends a change of a customer; the answer is the customer again. */
+    async function debtCall(op, body) {
+      if (s.busy) return false;
+      s.busy = true;
+      try {
+        const r = await call(op, body);
+        s.debt = r.customer; s.debtId = r.customer.id;
+        call('debts').then((d) => { s.debts = d; if (s.tab === 'debts' && !s.ds) render(); }, () => {});
+        return true;
+      } catch (e) { alert(e.message); return false; }
+      finally { s.busy = false; }
+    }
+    const openDebtSheet = (ds) => { s.ds = ds; render(); };
+
+    function debtRow(c) {
+      const meta = [
+        c.balance > 0 && c.since ? `חייב מ${daysAgo(c.since)}` : null,
+        c.lastContact ? `פנייה אחרונה: ${daysAgo(c.lastContact.at)}, ${c.lastContact.mine ? 'אתה' : c.lastContact.name}` : c.balance > 0 ? 'עוד לא פנו אליו' : null,
+      ].filter(Boolean).join(' · ');
+      return h('button', { class: 'item', onclick: () => openDebt(c.id) },
+        h('div', { class: 't' }, h('div', { class: 'name' }, c.name, c.over ? h('span', { class: 'pill out', style: 'margin-inline-start:8px' }, 'מעל התקרה') : null),
+          meta ? h('div', { class: 'meta' }, meta) : null),
+        h('span', { class: 'amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance)));
+    }
+
+    function renderDebts() {
+      if (s.debtId) return renderDebt();
+      const d = s.debts;
+      if (!d) return [h('p', { class: 'muted' }, 'טוען…')];
+      if (d.error) return [h('div', { class: 'error' }, d.error)];
+      const q = norm(s.debtQuery);
+      const match = (c) => !q || norm(c.name).includes(q) || c.phone.includes(q.replace(/\D/g, '') || '@');
+      const all = d.customers.filter(match);
+      const owing = all.filter((c) => c.balance > 0);
+      const clear = all.filter((c) => c.balance <= 0 && (!c.archived || q));
+      const archived = d.customers.filter((c) => c.archived && c.balance <= 0).length;
+      const search = h('input', { id: 'dq', type: 'search', placeholder: 'חפש לקוח לפי שם או טלפון…', value: s.debtQuery, autocomplete: 'off',
+        oninput: (e) => { s.debtQuery = e.target.value; const at = e.target.selectionStart; render(); const el = document.getElementById('dq'); el.focus(); el.setSelectionRange(at, at); } });
+      return [
+        h('div', { class: 'totals' },
+          h('div', {}, h('span', {}, 'סה"כ חובות'), h('b', {}, ils(d.owed))),
+          h('div', {}, h('span', {}, 'לקוחות שחייבים'), h('b', {}, String(d.customers.filter((c) => c.balance > 0).length)))),
+        h('div', { class: 'search' }, search),
+        h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'new', name: s.debtQuery.trim() }) }, '+ לקוח חדש בהקפה'),
+        h('div', { class: 'card' },
+          h('div', { class: 'shift-head' }, h('h2', {}, 'חייבים'), owing.length ? h('span', { class: 'hrs' }, 'החוב הוותיק ביותר למעלה') : null),
+          owing.length ? owing.map(debtRow) : h('p', { class: 'muted' }, q ? 'לא נמצא לקוח שחייב בשם הזה.' : 'אף לקוח לא חייב כרגע.')),
+        clear.length ? h('div', { class: 'card' }, h('h2', {}, 'בלי חוב'), clear.map(debtRow)) : null,
+        archived && !q ? h('p', { class: 'muted' }, `${archived} לקוחות בארכיון (מופיעים בחיפוש)`) : null,
+      ].filter(Boolean);
+    }
+
+    /** A WhatsApp message to the customer with what they owe; written down as a follow-up. */
+    function remind(c) {
+      const digits = c.phone.replace(/\D/g, '');
+      const intl = c.phone.startsWith('+') ? digits : digits.startsWith('0') ? '972' + digits.slice(1) : digits;
+      const msg = `שלום ${c.name}, תזכורת ידידותית מהחנות: היתרה הפתוחה שלך היא ${ils(c.balance)}. תודה!`;
+      open(`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`, '_blank');
+      debtCall('debtContact', { id: c.id, note: `נשלחה תזכורת בוואטסאפ על ${ils(c.balance)}` });
+    }
+
+    function renderDebt() {
+      const c = s.debt;
+      const back = h('button', { class: 'link', style: 'align-self:flex-start;padding:4px 2px', onclick: () => { s.debtId = null; s.debt = null; render(); } }, '→ כל הלקוחות');
+      if (!c) return [back, h('p', { class: 'muted' }, 'טוען…')];
+      const lines = [...c.entries.map((e) => ({ ...e, type: e.kind })), ...c.contacts.map((x) => ({ ...x, type: 'contact' }))].sort((a, b) => b.at - a.at);
+      const pill = { buy: 'out', pay: 'now', fix: 'other', contact: 'advance' };
+      return [
+        back,
+        h('div', { class: 'card' },
+          h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, c.name),
+            c.phone ? h('a', { class: 'n', href: `tel:${c.phone}`, style: 'color:var(--primary);direction:ltr;display:inline-block' }, c.phone) : h('div', { class: 'n' }, 'אין טלפון')),
+            h('button', { class: 'chip-btn', onclick: () => openDebtSheet({ kind: 'edit' }) }, 'עריכה')),
+          h('div', { class: 'closebox', style: 'padding:4px 0' },
+            h('div', { class: 'kv' }, h('span', {}, 'חוב כרגע'), h('b', { class: 'big amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance))),
+            c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null,
+            c.limit != null ? kv('תקרת אשראי', ils(c.limit)) : null),
+          c.over ? h('div', { class: 'error' }, `הלקוח עבר את תקרת האשראי (${ils(c.limit)}). כדאי לא להוסיף לו עוד בהקפה לפני שישלם.`) : null,
+          c.note ? h('div', { class: 'note-line' }, c.note) : null,
+          h('div', { class: 'two' },
+            h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ קנה בהקפה'),
+            h('button', { class: 'primary', style: 'background:var(--success)', onclick: () => openDebtSheet({ kind: 'entry', entry: 'pay' }) }, 'שילם')),
+          h('div', { class: 'two' },
+            h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, 'תיעוד פנייה'),
+            c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => remind(c) }, 'תזכורת בוואטסאפ')
+              : h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'entry', entry: 'fix' }) }, 'תיקון')),
+          c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'entry', entry: 'fix' }) }, 'תיקון טעות') : null,
+          c.balance <= 0 ? h('button', { class: 'ghost', onclick: async () => {
+            if (await debtCall('debtArchive', { id: c.id, archived: !c.archived })) { toast(c.archived ? 'הלקוח חזר לרשימה' : 'הלקוח הועבר לארכיון'); render(); }
+          } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null),
+        h('div', { class: 'card' },
+          h('h2', {}, 'היסטוריה'),
+          lines.length ? lines.map((x) => h('div', { class: 'item' },
+            h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
+            h('div', { class: 't' }, x.note ? h('div', { class: 'name' }, x.note) : null,
+              h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)),
+            x.type === 'contact' ? null : h('span', { class: 'amt' }, signedIls(x.type, x.amount))))
+            : h('p', { class: 'muted' }, 'אין עדיין רישומים.'),
+          h('div', { class: 'note-line' }, `נפתח על ידי ${c.created.mine ? 'אתה' : c.created.name} ב-${new Date(c.created.at).toLocaleDateString('he-IL')}`)),
+      ];
+    }
+
+    function debtSheet() {
+      const c = s.debt, ds = s.ds;
+      const close = () => { s.ds = null; render(); };
+      let body = null;
+      if (ds.kind === 'new' || ds.kind === 'edit') {
+        const ex = ds.kind === 'edit' ? c : null;
+        const nameIn = h('input', { value: ex?.name ?? ds.name ?? '', placeholder: 'שם הלקוח' });
+        const phoneIn = h('input', { type: 'tel', inputmode: 'tel', value: ex?.phone ?? '', placeholder: 'לא חובה', style: 'direction:ltr;text-align:end' });
+        const amountIn = moneyInput(null), whatIn = h('input', { placeholder: 'לא חובה, למשל: קופסת סיגריות' });
+        const limitIn = moneyInput(ex?.limit, 'לא חובה'), noteIn = h('input', { value: ex?.note ?? '', placeholder: 'לא חובה' });
+        async function save() {
+          const name = nameIn.value.trim();
+          if (!name) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
+          const amount = amountOf(amountIn.value), limit = amountOf(limitIn.value);
+          if (Number.isNaN(amount)) { amountIn.focus(); toast('הסכום לא תקין'); return; }
+          if (Number.isNaN(limit)) { limitIn.focus(); toast('התקרה לא תקינה'); return; }
+          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit, note: noteIn.value.trim(), ...(ex ? {} : { amount, what: whatIn.value.trim() }) })) {
+            s.ds = null; s.debtQuery = ''; toast(ex ? 'הפרטים נשמרו' : 'הלקוח נוסף'); render();
+          }
+        }
+        setTimeout(() => (ex ? null : (nameIn.value ? amountIn : nameIn).focus()), 50);
+        body = [h('h3', {}, ex ? 'פרטי הלקוח' : 'לקוח חדש בהקפה'),
+          h('label', { class: 'field' }, 'שם', nameIn),
+          h('label', { class: 'field' }, 'טלפון (לתזכורת בוואטסאפ)', phoneIn),
+          ex ? null : h('div', { class: 'two' }, h('label', { class: 'field' }, 'קנה עכשיו ב-', amountIn), h('label', { class: 'field' }, 'מה קנה', whatIn)),
+          h('label', { class: 'field' }, 'תקרת אשראי', limitIn),
+          h('label', { class: 'field' }, 'הערה', noteIn),
+          h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף')];
+      } else if (ds.kind === 'entry') {
+        let sign = 1;
+        const amountIn = moneyInput(null), noteIn = h('input', { placeholder: ds.entry === 'fix' ? 'חובה: מה תוקן ולמה' : ds.entry === 'buy' ? 'לא חובה, למשל: נוזל ופודים' : 'לא חובה, למשל: מזומן' });
+        const title = { buy: `${c.name} קנה בהקפה`, pay: `${c.name} שילם`, fix: 'תיקון טעות' }[ds.entry];
+        async function save() {
+          const amount = amountOf(amountIn.value);
+          if (!amount) { amountIn.focus(); toast('כתוב סכום'); return; }
+          if (ds.entry === 'fix' && !noteIn.value.trim()) { noteIn.focus(); toast('כתוב מה תוקן ולמה'); return; }
+          if (ds.entry === 'pay' && amount > c.balance && !confirm(`הלקוח חייב רק ${ils(c.balance)}. לרשום תשלום של ${ils(amount)}? היתרה תהיה זכות לטובתו.`)) return;
+          if (ds.entry === 'buy' && c.limit != null && c.balance + amount > c.limit && !confirm(`זה יעביר את הלקוח את תקרת האשראי (${ils(c.limit)}). לרשום בכל זאת?`)) return;
+          if (await debtCall('debtEntry', { id: c.id, kind: ds.entry, amount: ds.entry === 'fix' ? sign * amount : amount, note: noteIn.value.trim() })) {
+            s.ds = null; toast('נרשם'); render();
+          }
+        }
+        setTimeout(() => amountIn.focus(), 50);
+        body = [h('h3', {}, title),
+          h('div', { class: 'sub' }, `חוב כרגע: ${ils(c.balance)} · כל העובדים יראו את הרישום ומי רשם אותו.`),
+          ds.entry === 'fix' ? seg([[1, 'להוסיף לחוב'], [-1, 'להוריד מהחוב']], sign, (v) => { sign = v; }) : null,
+          h('label', { class: 'field' }, 'סכום', amountIn),
+          h('label', { class: 'field' }, ds.entry === 'fix' ? 'סיבה' : 'הערה', noteIn),
+          h('button', { class: 'primary', onclick: save }, 'רשום')];
+      } else if (ds.kind === 'contact') {
+        const noteIn = h('textarea', { rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
+        async function save() {
+          if (!noteIn.value.trim()) { noteIn.focus(); toast('כתוב מה היה'); return; }
+          if (await debtCall('debtContact', { id: c.id, note: noteIn.value.trim() })) { s.ds = null; toast('נרשם'); render(); }
+        }
+        setTimeout(() => noteIn.focus(), 50);
+        body = [h('h3', {}, `פנייה ל${c.name}`),
+          h('div', { class: 'sub' }, 'כך כולם יודעים מי דיבר איתו ומה סוכם.'),
+          h('label', { class: 'field' }, 'מה היה', noteIn),
+          h('button', { class: 'primary', onclick: save }, 'רשום')];
+      }
+      if (!body) return [];
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean), h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+    }
+
     // --- the tabs ---------------------------------------------------------------------------------
     const TAB_ICONS = {
       today: '<svg viewBox="0 0 24 24"><path d="M19 14V6c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zm-9-1c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-6v11c0 1.1-.9 2-2 2H4v-2h17V7h2z"/></svg>',
       stock: '<svg viewBox="0 0 24 24"><path d="M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4l16-.02V7z"/></svg>',
+      debts: '<svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zM8 13h8v2H8v-2zm0 4h8v2H8v-2z"/></svg>',
       mine: '<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     };
-    const TAB_TITLES = { today: 'קופה', stock: 'דיווח מלאי', mine: 'המקדמות והשכר שלי' };
+    const TAB_TITLES = { today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
-      s.tab = t; s.cs = null;
+      s.tab = t; s.cs = null; s.ds = null;
       try { localStorage.setItem('stock-tab', t); } catch {}
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
+      if (t === 'debts') { s.debtId = null; s.debt = null; loadDebts(); }
       render();
       scrollTo(0, 0);
     }
     function tabbar(owner) {
-      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], owner ? null : ['mine', 'שלי']].filter(Boolean);
+      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], ['debts', 'חובות'], owner ? null : ['mine', 'שלי']].filter(Boolean);
       return h('nav', { class: 'tabs' }, tabs.map(([t, label]) =>
         h('button', { class: s.tab === t ? 'on' : null, onclick: () => goTab(t) }, h('span', { class: 'ic', html: TAB_ICONS[t] },
           t === 'mine' && payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null), label)));
@@ -1199,7 +1400,7 @@
     // --- the back button ------------------------------------------------------------------------
     // Inside a product, a category, a search or a scan, the phone's back button returns towards the
     // main page (one history entry while away from it) instead of leaving the page.
-    const away = () => !!s.cs || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
+    const away = () => !!s.cs || !!s.ds || (s.tab === 'debts' && !!s.debtId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
     let leaving = false;
     function syncHistory() {
       const inner = history.state?.inner;
@@ -1217,6 +1418,8 @@
       }
       // A sheet of the day closes; on the other tabs nothing else is open.
       if (s.cs) { s.cs = null; render(); return; }
+      if (s.ds) { s.ds = null; render(); return; }
+      if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; render(); return; }
       if (s.tab !== 'stock') { render(); return; }
       // One level back: the product, the model, the sub-category, the category, then the search.
       if (s.open) s.open = null;
@@ -1238,8 +1441,9 @@
       document.body.append(tabbar(me?.owner));
       const header = h('header', {}, h('h1', {}, TAB_TITLES[s.tab]), me ? h('span', { class: 'hello' }, `שלום ${me.name}`) : null);
       if (s.tab !== 'stock') {
-        app.append(header, ...(s.tab === 'mine' ? renderMine() : renderToday()));
+        app.append(header, ...(s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : renderToday()));
         if (s.cs && s.tab === 'today') document.body.append(...cashSheet());
+        if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
         syncHistory();
         return;
       }
@@ -1284,11 +1488,13 @@
     }
 
     if (s.tab === 'mine') loadMine();
+    if (s.tab === 'debts') loadDebts();
     load();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && key && !document.querySelector('.reader') && document.activeElement?.id !== 'q' && s.tab !== 'mine';
-    setInterval(() => { if (idle()) load(); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (idle()) load(); });
+    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && key && !document.querySelector('.reader') && document.activeElement?.id !== 'q' && s.tab !== 'mine';
+    const refresh = () => { load(); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); };
+    setInterval(() => { if (idle()) refresh(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
   </script>
 </body>
 </html>
