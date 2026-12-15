@@ -729,3 +729,16 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .mn-tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .mn-sub-actions { flex-wrap: wrap; }
 .mn-sub .cash-entry:first-of-type { border-top: 0; }
+/* The manual advances (owner, 2026-12-16): a section of their own that stands out. */
+.manual-card { display: flex; flex-direction: column; gap: 10px; background: var(--primary-bg); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--primary-ink) 35%, transparent); border-radius: 24px; padding: 16px; }
+.manual-card .mn-card-title { color: var(--primary-ink); }
+.manual-total { font-size: 22px; font-weight: 800; color: var(--primary-ink); font-variant-numeric: tabular-nums; }
+.manual-hint { color: var(--ink-2); }
+.manual-list { display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; overflow: hidden; }
+.manual-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; border-top: 1px solid var(--surface-2); }
+.manual-row:first-child { border-top: 0; }
+.manual-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.manual-date { display: flex; flex-direction: column; align-items: center; min-width: 44px; }
+.manual-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.manual-amount { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.manual-sums { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }

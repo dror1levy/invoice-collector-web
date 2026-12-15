@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=75';
-import { Data } from './data.js?v=75';
-import { timeChart } from './charts.js?v=75';
-import * as M from './money.js?v=75';
-import { account, matchAll, merge, parseStatement } from './card.js?v=75';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=75';
-import * as S from './orders.js?v=75';
-import * as Pay from './pay.js?v=75';
+import { CONFIG } from './config.js?v=76';
+import { Data } from './data.js?v=76';
+import { timeChart } from './charts.js?v=76';
+import * as M from './money.js?v=76';
+import { account, matchAll, merge, parseStatement } from './card.js?v=76';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=76';
+import * as S from './orders.js?v=76';
+import * as Pay from './pay.js?v=76';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=75';
+} from './logic.js?v=76';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2648,27 +2648,29 @@ function empMonthCard(ym, day, today, link) {
   const m = cashMonth(ym);
   const head = [h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('list'), 'החודש'), pick),
     // The month's pay, for the accountant and the employees (owner, 2026-12-14).
-    h('a', { class: 'button outlined pay-open', href: payLink(ym) }, micon('wallet'), 'שכר לחודש: לרואה החשבון ולעובדים'),
-    h('button', { class: 'text emp-add', type: 'button', onclick: () => manualDialog(null, null, ym) }, '+ מקדמה ידנית (לא מהקופה)')];
+    h('a', { class: 'button outlined pay-open', href: payLink(ym) }, micon('wallet'), 'שכר לחודש: לרואה החשבון ולעובדים')];
   if (!m) return h('section', { class: 'card mn-history' }, head, h('p', { class: 'muted' }, 'טוען…'));
   if (m.error) return h('section', { class: 'card mn-history' }, head, h('p', { class: 'error' }, m.error));
   const cell = (v) => h('td', { class: 'num' }, wholeAmount(v));
-  const manualCol = m.people.some((p) => p.manual);
-  return h('section', { class: 'card mn-history' }, head,
-    h('h3', { class: 'mn-label' }, 'מקדמות ושכר יומי לפי עובד'),
-    m.people.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
-      h('thead', {}, h('tr', {}, ['עובד', 'שעות', 'שכר יומי', 'מקדמות', manualCol ? 'ידניות' : null, 'סה"כ'].filter(Boolean).map((x) => h('th', {}, x)))),
-      h('tbody', {}, m.people.map((p) => h('tr', { class: 'clickable', title: 'כל המקדמות והשכר', onclick: () => { location.hash = personLink(p.name, ym); } },
+  // Out of the register here; the manual advances in a card of their own below (owner, 2026-12-16).
+  const fromRegister = m.people.filter((p) => p.advance || p.wage);
+  return [h('section', { class: 'card mn-history' }, head,
+    h('h3', { class: 'mn-label' }, 'מהקופה: מקדמות ושכר יומי לפי עובד'),
+    fromRegister.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
+      h('thead', {}, h('tr', {}, ['עובד', 'שעות', 'שכר יומי', 'מקדמות', 'סה"כ'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, fromRegister.map((p) => h('tr', { class: 'clickable', title: 'כל המקדמות והשכר', onclick: () => { location.hash = personLink(p.name, ym); } },
         h('td', { class: 'strong' }, p.name, ' ‹'), h('td', { class: 'num' }, p.hours ? ltr(String(p.hours)) : ''), cell(p.wage), cell(p.advance),
-        manualCol ? cell(p.manual) : null,
-        h('td', { class: 'num strong' }, wholeAmount(personTotal(p))))))))
-      : h('p', { class: 'muted' }, 'אין מקדמות או שכר יומי בחודש הזה.'),
+        h('td', { class: 'num strong' }, wholeAmount(p.advance + p.wage)))))))
+      : h('p', { class: 'muted' }, 'לא יצאו מהקופה מקדמות או שכר יומי בחודש הזה.')),
+    // The manual advances between the employees and the days, to stand out (owner, 2026-12-16).
+    manualCard(manualItems(m.people), ym, null),
+    h('section', { class: 'card mn-history' },
     h('h3', { class: 'mn-label' }, 'ימים'),
     m.days.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
       h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סה"כ קופה', 'מזומן', 'חובות', 'חוסרים', 'נסגרה על ידי'].map((x) => h('th', {}, x)))),
       h('tbody', {}, m.days.map((x) => h('tr', { class: x.date === day ? 'on' : '', onclick: () => { location.hash = moneyDayLink(x.date); } },
         h('td', {}, +x.date.slice(8, 10)), h('td', {}, dayLetter(x.date)), cell(x.register), cell(x.cash), cell(x.debts), cell(x.taken), h('td', {}, x.closedBy ?? ''))))))
-      : h('p', { class: 'muted' }, 'העובדים עוד לא רשמו כלום בחודש הזה.'));
+      : h('p', { class: 'muted' }, 'העובדים עוד לא רשמו כלום בחודש הזה.'))];
 }
 
 /** One employee's advances and daily wages, month by month (no attendance: that is in the register's system). */
@@ -2684,20 +2686,23 @@ function personView(name, ym, today, link) {
     h('section', { class: 'mn-card mn-stack' },
       h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('person'), 'החודש'), pick),
       !m ? h('p', { class: 'muted' }, 'טוען…') : m.error ? h('p', { class: 'error' }, m.error) : [
-        h('div', { class: 'mn-wm three' }, tile('שכר יומי', money(p?.wage ?? 0)), tile('מקדמות', money((p?.advance ?? 0) + (p?.manual ?? 0))), tile('סה"כ', money(p ? personTotal(p) : 0))),
-        p?.manual ? h('div', { class: 'mn-small muted' }, `מתוכן ידניות (לא מהקופה) ${money(p.manual)}`) : null,
+        // From the register, the manual advances, and both (owner, 2026-12-16).
+        h('div', { class: 'mn-wm three' }, tile('מהקופה', money((p?.advance ?? 0) + (p?.wage ?? 0))), tile('מקדמות ידניות', money(p?.manual ?? 0)), tile('סה"כ', money(p ? personTotal(p) : 0))),
         p?.hours ? h('div', { class: 'mn-small muted' }, `${hoursText(p.hours)} בשכר יומי`) : null,
         !p ? h('p', { class: 'muted' }, `ל${name} אין מקדמות או שכר יומי בחודש הזה.`) : null,
-        who ? h('button', { class: 'text emp-add', type: 'button', onclick: () => manualDialog(null, { key: who.key, name: who.name }, ym) }, '+ מקדמה ידנית (לא מהקופה)') : null,
       ]),
-    p ? h('section', { class: 'mn-card mn-stack' }, personTable(p, (date) => { location.hash = moneyDayLink(date); }, (it) => manualDialog(it, p, ym))) : null));
+    // The manual advances above the register's long table, to stand out (owner, 2026-12-16).
+    m && !m.error && who ? manualCard(manualItems(p ? [p] : []), ym, { key: who.key, name: who.name }) : null,
+    p && (p.advance || p.wage) ? h('section', { class: 'mn-card mn-stack' },
+      h('h2', { class: 'mn-card-title' }, micon('cash'), 'מהקופה: מקדמות ושכר יומי'),
+      personTable(p, (date) => { location.hash = moneyDayLink(date); })) : null));
 }
 
 /** An employee's advances and wages as a table (owner, 2026-12-14): by date, a row each, the totals below. A row opens its day. */
-function personTable(p, openDay, openManual) {
-  const open = (it) => (it.type === 'manual' ? openManual(it) : openDay(it.date));
-  const noteOf = (it) => (it.type === 'manual' ? [it.note, it.deduct ? null : 'לא מנוכה מהשכר', it.show ? null : 'לא מוצג לעובד'].filter(Boolean).join(' · ') : it.note);
-  const items = [...p.items].sort((a, b) => a.date.localeCompare(b.date));
+function personTable(p, openDay) {
+  const open = (it) => openDay(it.date);
+  const noteOf = (it) => it.note;
+  const items = p.items.filter((it) => it.type !== 'manual').sort((a, b) => a.date.localeCompare(b.date));
   const hours = items.some((it) => it.from);
   return h('div', { class: 'table-wrap' }, h('table', { class: 'money-table emp-table' },
     h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סוג', 'סכום', hours ? 'שעות' : null].filter(Boolean).map((x) => h('th', {}, x)))),
@@ -2709,9 +2714,43 @@ function personTable(p, openDay, openManual) {
         hours ? h('td', { class: 'nowrap' }, it.from ? [entryHours(it), h('div', { class: 'muted' }, hoursText(it.hours))] : '') : null),
       noteOf(it) ? h('tr', { class: 'emp-note-row', onclick: () => open(it) }, h('td', { colspan: hours ? 5 : 4 }, noteOf(it))) : null])),
     h('tfoot', {},
-      [['advance', 'מקדמות'], ['manual', 'מקדמות ידניות'], ['wage', 'שכר יומי']].filter(([t]) => p[t]).map(([t, label]) => h('tr', {},
+      [['advance', 'מקדמות'], ['wage', 'שכר יומי']].filter(([t]) => p[t]).map(([t, label]) => h('tr', {},
         h('td', { colspan: 3 }, label), h('td', { class: 'num' }, money(p[t])), hours ? h('td', {}, t === 'wage' && p.hours ? hoursText(p.hours) : '') : null)),
-      h('tr', {}, h('td', { colspan: 3 }, 'סה"כ'), h('td', { class: 'num' }, money(personTotal(p))), hours ? h('td', {}) : null))));
+      h('tr', {}, h('td', { colspan: 3 }, 'סה"כ מהקופה'), h('td', { class: 'num' }, money(Math.round((p.advance + p.wage) * 100) / 100)), hours ? h('td', {}) : null))));
+}
+
+/** The manual advances of [people] (cashMonth's), each with whose it is, by date. */
+const manualItems = (people) => people.flatMap((p) => p.items.filter((it) => it.type === 'manual').map((it) => ({ ...it, key: it.key ?? p.key, name: p.name })))
+  .sort((a, b) => a.date.localeCompare(b.date));
+
+/**
+ * The manual advances (owner, 2026-12-16: paid not out of the register, a section of their own,
+ * standing out): a row each with its date, whose, amount, note, and whether it is taken off the pay
+ * and shown to the employee; the totals; one tapped is changed. [person] the employee's page's.
+ */
+function manualCard(list, ym, person) {
+  const sum = (xs) => Math.round(xs.reduce((x, it) => x + it.amount, 0) * 100) / 100;
+  const total = sum(list), notDeducted = sum(list.filter((it) => !it.deduct));
+  const names = [...new Set(list.map((it) => it.name))];
+  return h('section', { class: 'manual-card' },
+    h('div', { class: 'mn-row' },
+      h('h2', { class: 'mn-card-title grow' }, micon('wallet'), 'מקדמות ידניות'),
+      list.length ? h('div', { class: 'manual-total' }, money(total)) : null),
+    h('div', { class: 'mn-small manual-hint' }, 'ששולמו לא מהקופה (למשל בהעברה). לא נכללות בחוסרים של הקופה.'),
+    list.length ? h('div', { class: 'manual-list' }, list.map((it) =>
+      h('div', { class: 'manual-row', role: 'button', tabindex: 0, onclick: () => manualDialog(it, { key: it.key, name: it.name }, ym) },
+        h('div', { class: 'manual-date' }, h('b', {}, ltr(shortDate(it.date))), h('span', { class: 'mn-small muted' }, `יום ${dayLetter(it.date)}'`)),
+        h('div', { class: 'grow' },
+          person ? null : h('div', { class: 'strong' }, it.name),
+          it.note ? h('div', {}, it.note) : null,
+          h('div', { class: 'manual-tags' }, it.deduct ? pill('מנוכה מהשכר', 'success') : pill('לא מנוכה מהשכר', 'warning'),
+            it.show ? pill('מוצג לעובד', 'neutral') : pill('לא מוצג לעובד', 'neutral'))),
+        h('b', { class: 'manual-amount' }, money(it.amount)))))
+      : h('p', { class: 'mn-small muted' }, 'אין מקדמות ידניות בחודש הזה.'),
+    // Each employee's total when there are several; what is not taken off the pay.
+    !person && names.length > 1 ? h('div', { class: 'manual-sums' }, names.map((n) => h('span', {}, `${n}: `, h('b', {}, money(sum(list.filter((it) => it.name === n))))))) : null,
+    notDeducted ? h('div', { class: 'mn-small' }, 'מנוכה מהשכר ', h('b', {}, money(total - notDeducted)), ' · לא מנוכה ', h('b', {}, money(notDeducted))) : null,
+    h('button', { class: 'button outlined', type: 'button', onclick: () => manualDialog(null, person, ym) }, oicon('add'), 'מקדמה ידנית'));
 }
 
 /** All an employee had in the month: advances (from the register and manual) and daily wages. */
