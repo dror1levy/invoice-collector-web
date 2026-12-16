@@ -208,30 +208,40 @@
     .mine-pill svg { width: 17px; height: 17px; fill: currentColor; }
     .mine-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
     .mine-pill .new-dot { position: absolute; top: -3px; inset-inline-end: -3px; width: 12px; height: 12px; border-radius: 50%; background: #d93025; border: 2px solid var(--bg); }
-    /* Home: every part as a tile, with how it stands now. */
-    .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; min-height: 132px;
-      background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 20px; padding: 16px; text-align: start; transition: transform .1s; }
-    .tile:active { transform: scale(.98); }
-    .tile .ic { flex: none; width: 46px; height: 46px; border-radius: 14px; background: #CCFBF1; color: var(--primary); display: flex; align-items: center; justify-content: center; }
-    .tile .ic svg { width: 24px; height: 24px; }
-    .tile .ic svg:not([fill="none"]) { fill: currentColor; }
-    .tile .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .tile b { font-size: 17px; font-weight: 800; color: var(--ink); }
-    .tile .st { font-size: 13px; color: var(--ink-2); line-height: 1.35; }
-    .tile .st.warn { color: var(--warning); font-weight: 700; }
-    .tile .st.ok { color: var(--success); font-weight: 700; }
-    .tile.main { background: var(--primary); border-color: var(--primary); }
-    .tile.main .ic { background: rgba(255,255,255,.16); color: #fff; }
-    .tile.main b { color: #fff; }
-    .tile.main .st, .tile.main .st.warn, .tile.main .st.ok { color: #CCFBF1; }
-    .tile.wide { grid-column: span 2; flex-direction: row; align-items: center; min-height: 0; }
-    .tile.wide .tx { flex: 1; }
-    .tile .go { flex: none; color: var(--ink-2); font-size: 20px; }
-    .tile.counting { background: #FFFBEB; border-color: #FDE68A; }
-    .tile.counting .ic { background: #FEF3C7; color: var(--warning); }
-    .tile.counting b, .tile.counting .st, .tile.counting .go { color: var(--warning); }
-    .tile .new-dot { position: absolute; top: 14px; inset-inline-end: 14px; width: 11px; height: 11px; border-radius: 50%; background: #d93025; }
+    /* Home (owner, 2026-12-17): what one does most, what needs handling now, and today in the store. */
+    .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .quick button { background: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); min-width: 0; }
+    .quick .ic { width: 100%; max-width: 76px; height: 64px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
+      color: var(--primary); display: flex; align-items: center; justify-content: center; transition: transform .1s; }
+    .quick button:active .ic { transform: scale(.94); }
+    .quick .first .ic { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .quick svg { width: 28px; height: 28px; }
+    .quick svg:not([fill="none"]), .todo svg:not([fill="none"]) { fill: currentColor; }
+    .home-head { display: flex; align-items: center; gap: 8px; }
+    .home-head h2 { flex: 1; }
+    .home-head .n { background: #d93025; color: #fff; font-size: 12px; font-weight: 800; border-radius: 99px; min-width: 22px; padding: 1px 7px; text-align: center; }
+    .todo { display: flex; flex-direction: column; }
+    .todo button { display: flex; align-items: center; gap: 12px; background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; text-align: start; width: 100%; }
+    .todo button:first-child { border-top: 0; }
+    .todo .ic { flex: none; width: 38px; height: 38px; border-radius: 12px; background: #CCFBF1; color: var(--primary); display: flex; align-items: center; justify-content: center; }
+    .todo .ic svg { width: 20px; height: 20px; }
+    .todo .warn .ic { background: var(--warning-bg); color: var(--warning); }
+    .todo .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .todo .t b { font-size: 15px; font-weight: 700; }
+    .todo .t span { font-size: 13px; color: var(--ink-2); }
+    .todo .warn .t span { color: var(--warning); font-weight: 600; }
+    .todo .go { color: var(--ink-2); font-size: 20px; }
+    .all-done { display: flex; align-items: center; gap: 10px; color: var(--success); font-weight: 700; padding: 4px 2px; }
+    .all-done i { width: 30px; height: 30px; border-radius: 50%; background: var(--success-bg); display: flex; align-items: center; justify-content: center; font-style: normal; }
+    .today-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; }
+    .today-row + .today-row { border-top: 1px solid var(--surface-2); }
+    .today-row > span:first-child { width: 72px; flex: none; color: var(--ink-2); font-size: 14px; }
+    .today-row .names { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+    .today-row .who { background: var(--surface-2); border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 700; }
+    .today-row .who.me { background: #CCFBF1; color: var(--primary); }
+    .today-row .hrs { font-size: 13px; color: var(--ink-2); unicode-bidi: plaintext; white-space: nowrap; }
+    .today-row .none { color: var(--warning); font-weight: 600; font-size: 14px; }
+    .more-link { align-self: center; background: none; border: 0; color: var(--primary); font-weight: 700; padding: 6px 12px; }
     .day-top { display: flex; align-items: center; gap: 10px; }
     .day-top .t { flex: 1; }
     .day-top .d { font-size: 20px; font-weight: 800; }
@@ -1458,7 +1468,7 @@
         s.debts = await call('debts');
         if (s.debtId) s.debt = (await call('debt', { id: s.debtId })).customer;
       } catch (e) { s.debts = { error: e.message }; }
-      if (s.tab === 'debts' || s.tab === 'home') render();
+      if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') render();
     }
     async function openDebt(id) {
       s.debtId = id; s.debt = null; render(); scrollTo(0, 0);
@@ -2675,56 +2685,74 @@
         h('span', { class: 'date' }, `יום ${DAYS[now.getDay()]} · ${ddmm(iso)}`));
     }
 
-    /** One's next shift this week (an employee), or who is on today (the owner). */
-    function shiftLine(me) {
-      const w = s.shifts;
-      if (!w || w.error || w.week !== w.now) return { text: 'הסידור של השבוע' };
-      const at = w.days.findIndex((d) => d.today);
-      if (me?.owner) {
-        const d = w.days[at];
-        if (!d || d.closed) return { text: 'היום החנות סגורה' };
-        const names = [...new Set(SLOTS.flatMap(([slot]) => d.slots[slot].people.map((p) => p.name)))];
-        return names.length ? { text: `היום: ${names.join(', ')}` } : { text: 'היום עוד אין אף אחד במשמרת', cls: 'warn' };
-      }
-      for (const d of w.days.slice(Math.max(at, 0))) {
-        if (d.closed) continue;
-        const mine = SLOTS.filter(([slot]) => d.slots[slot].people.some((p) => p.mine)).map(([, name]) => name);
-        if (mine.length) return { text: `${d.today ? 'היום' : `יום ${d.name}`}: ${mine.length === 2 ? 'בוקר וערב' : mine[0]}`, cls: d.today ? 'ok' : '' };
-      }
-      return { text: 'אין לך עוד משמרות השבוע' };
+    /** Home (owner, 2026-12-17): quick actions, what needs handling now, and today in the store. */
+    function renderHome(me) {
+      const cv = countView();
+      // The quick actions open the form itself, not just the tab.
+      const quick = [
+        ['first', CAMERA, 'סרוק מוצר', () => { goTab('stock'); scan(); }],
+        ['', TAB_ICONS.today, 'כסף מהקופה', () => { if (!s.day) { goTab('today'); return; } s.tab = 'today'; s.cs = { kind: 'entry' }; render(); scrollTo(0, 0); }],
+        ['', TAB_ICONS.debts, 'חוב ללקוח', () => { s.debtQuery = ''; goTab('debts'); document.getElementById('dq')?.focus(); }],
+        ['', TAB_ICONS.requests, 'הזמנת לקוח', () => { goTab('requests'); s.reqKind = 'orders'; s.rs = { kind: 'save', type: 'order' }; render(); }],
+      ];
+      const todo = homeTodo(me, cv);
+      return [
+        h('div', { class: 'quick' }, quick.map(([cls, icon, label, go]) => h('button', { class: cls || null, onclick: go }, h('span', { class: 'ic', html: icon }), label))),
+        h('div', { class: 'card' },
+          h('div', { class: 'home-head' }, h('h2', {}, 'לטיפול עכשיו'), todo.length ? h('span', { class: 'n' }, String(todo.length)) : null),
+          todo.length ? h('div', { class: 'todo' }, todo.map((x) => h('button', { class: x.warn ? 'warn' : null, onclick: x.go },
+            h('span', { class: 'ic', html: TAB_ICONS[x.icon] }), h('span', { class: 't' }, h('b', {}, x.title), x.sub ? h('span', {}, x.sub) : null), h('span', { class: 'go', 'aria-hidden': 'true' }, '‹'))))
+            : h('div', { class: 'all-done' }, h('i', {}, '✓'), 'הכל מטופל, אין משהו פתוח')),
+        todayCard(me),
+        h('button', { class: 'more-link', onclick: () => goTab('requests') }, 'כל הבקשות וההצעות ‹'),
+      ];
     }
 
-    /** Home (owner, 2026-12-17): every part as a tile, with how it stands now. */
-    function renderHome(me) {
-      const tile = (t, label, st, cls = '', dot = null) => h('button', { class: `tile ${cls}`.trim(), onclick: () => goTab(t) },
-        h('span', { class: 'ic', html: TAB_ICONS[t] }),
-        h('span', { class: 'tx' }, h('b', {}, label), st ? h('span', { class: 'st' + (st.cls ? ` ${st.cls}` : '') }, st.text) : null),
-        cls.includes('wide') ? h('span', { class: 'go', 'aria-hidden': 'true' }, '‹') : null,
-        dot ? h('i', { class: 'new-dot', title: dot }) : null);
+    /** What needs someone now, the most urgent first: each {icon, title, sub, warn, go}. */
+    function homeTodo(me, cv) {
+      const out = [];
       const d = s.day;
-      const register = !d ? { text: s.dayError ? 'לא נטען' : 'טוען…' }
-        : d.close ? { text: `נסגרה · ${ils(d.close.register)}` }
-        : { text: d.taken ? `יצאו ${ils(d.taken)} · טרם נסגרה` : 'טרם נסגרה היום' };
-      const reported = s.data ? s.data.reports.filter((r) => !r.closed).length : null;
-      const stock = { text: reported === 1 ? 'מוצר אחד דווח' : reported ? `${reported} מוצרים דווחו` : 'סריקה ודיווח מוצרים' };
-      const owing = s.debts?.customers?.filter((c) => c.balance > 0) ?? null;
-      const debts = !owing ? { text: s.debts?.error ? 'לא נטען' : 'טוען…' }
-        : owing.length ? { text: `${owing.length === 1 ? 'לקוח אחד חייב' : `${owing.length} לקוחות חייבים`} · ${ils(owing.reduce((n, c) => n + c.balance, 0))}` }
-        : { text: 'אין חובות פתוחים', cls: 'ok' };
-      const orders = (s.reqs?.orders ?? []).filter((r) => !r.done);
-      const arrived = orders.filter((r) => r.status === 'arrived').length;
-      const reqs = !s.reqs || s.reqs.error ? { text: 'הזמנות לקוחות והצעות' }
-        : { text: [orders.length === 1 ? 'הזמנה פתוחה אחת' : orders.length ? `${orders.length} הזמנות פתוחות` : 'אין הזמנות פתוחות', arrived === 1 ? 'אחת הגיעה, לעדכן לקוח' : arrived ? `${arrived} הגיעו, לעדכן לקוחות` : null].filter(Boolean).join(' · '), cls: arrived ? 'warn' : '' };
-      const cv = countView();
-      return [
-        cv ? tile('count', 'ספירת מלאי פתוחה', { text: cv.items === 1 ? 'נספר מוצר אחד · להמשך' : cv.items ? `נספרו ${cv.items} מוצרים · להמשך` : 'לחץ כדי להתחיל לספור' }, 'wide counting') : null,
-        h('div', { class: 'home-grid' },
-          tile('today', 'קופה', register, 'main'),
-          tile('stock', 'מלאי', stock, 'main'),
-          tile('debts', 'חובות', debts),
-          tile('shifts', 'משמרות', shiftLine(me), '', shiftsNew() ? 'הסידור עודכן' : null),
-          tile('requests', 'בקשות והצעות', reqs, 'wide', reqsNew() ? 'יש חדש בבקשות' : null)),
-      ].filter(Boolean);
+      if (d && !d.close && new Date().getHours() >= 20) out.push({ icon: 'today', title: 'הקופה עוד לא נסגרה', sub: 'בסוף היום: סגירת קופה', warn: true, go: () => { if (s.day) { s.tab = 'today'; s.cs = { kind: 'close' }; render(); } else goTab('today'); } });
+      for (const r of (s.reqs?.orders ?? []).filter((x) => !x.done && x.status === 'arrived'))
+        out.push({ icon: 'requests', title: `ההזמנה של ${r.name} הגיעה`, sub: 'לעדכן את הלקוח שאפשר לאסוף', warn: true, go: () => { goTab('requests'); s.reqKind = 'orders'; openReq(r.id); } });
+      if (cv) out.push({ icon: 'count', title: 'ספירת מלאי פתוחה', sub: cv.items ? `נספרו ${cv.items} מוצרים, להמשך ספירה` : 'להתחיל לספור', go: () => goTab('count') });
+      const w = s.shifts, today = w && !w.error && w.week === w.now ? w.days.find((x) => x.today) : null;
+      if (today && !today.closed) for (const [slot, name] of SLOTS) if (!today.slots[slot].people.length)
+        out.push({ icon: 'shifts', title: `אין אף אחד במשמרת ה${name} היום`, sub: 'לשבץ בסידור', warn: true, go: () => goTab('shifts') });
+      // Debts nobody followed up on for a week: the longest first.
+      const week = 7 * 864e5;
+      const stale = (s.debts?.customers ?? []).filter((c) => c.balance > 0 && Date.now() - (c.lastContact?.at ?? c.since ?? Date.now()) > week)
+        .sort((a, b) => (a.lastContact?.at ?? a.since) - (b.lastContact?.at ?? b.since));
+      for (const c of stale.slice(0, 3))
+        out.push({ icon: 'debts', title: `${c.name}: חוב ${ils(c.balance)}`, sub: c.lastContact ? `לא פנו אליו מאז ${daysAgo(c.lastContact.at).replace('לפני ', '')}` : `עוד לא פנו אליו, החוב ${daysAgo(c.since)}`,
+          go: () => { goTab('debts'); openDebt(c.id); } });
+      if (stale.length > 3) out.push({ icon: 'debts', title: `ועוד ${stale.length - 3} חובות שלא טופלו`, go: () => goTab('debts') });
+      if (reqsNew()) out.push({ icon: 'requests', title: 'יש חדש בבקשות ובהצעות', go: () => goTab('requests') });
+      if (shiftsNew()) out.push({ icon: 'shifts', title: 'הסידור עודכן', sub: w?.changed ? `על ידי ${w.changed.name}` : null, go: () => goTab('shifts') });
+      if (!me?.owner && payNew()) out.push({ icon: 'mine', title: 'סיכום שכר חדש', sub: 'המקדמות והשכר של החודש', go: () => goTab('mine') });
+      return out;
+    }
+
+    /** Today in the store: who is on each shift and when, the register, the debts. */
+    function todayCard(me) {
+      const w = s.shifts, d = s.day;
+      const today = w && !w.error && w.week === w.now ? w.days.find((x) => x.today) : null;
+      const rows = [];
+      if (!w) rows.push(h('div', { class: 'today-row' }, h('span', {}, 'משמרות'), h('span', { class: 'hrs' }, 'טוען…')));
+      else if (!today) rows.push(h('div', { class: 'today-row' }, h('span', {}, 'משמרות'), h('button', { class: 'link', style: 'padding:0', onclick: () => goTab('shifts') }, 'לסידור השבוע')));
+      else if (today.closed) rows.push(h('div', { class: 'today-row' }, h('span', {}, 'משמרות'), h('span', {}, 'היום החנות סגורה')));
+      else for (const [, name, c] of shiftBoxes(today)) {
+        const hrs = shiftHours(c.from, c.to);
+        rows.push(h('div', { class: 'today-row' }, h('span', {}, name),
+          h('span', { class: 'names' }, c.people.length ? c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)) : h('span', { class: 'none' }, 'אין אף אחד')),
+          hrs ? h('span', { class: 'hrs' }, hrs) : null));
+      }
+      rows.push(h('div', { class: 'today-row' }, h('span', {}, 'קופה'),
+        h('span', { style: 'flex:1' }, !d ? 'טוען…' : d.close ? `נסגרה על ${ils(d.close.register)}` : d.taken ? `יצאו ${ils(d.taken)} · עוד לא נסגרה` : 'עוד לא נסגרה')));
+      const owing = s.debts?.customers?.filter((c) => c.balance > 0);
+      if (owing) rows.push(h('div', { class: 'today-row' }, h('span', {}, 'חובות'),
+        h('span', { style: 'flex:1' }, owing.length ? `${owing.length === 1 ? 'לקוח אחד' : `${owing.length} לקוחות`} · ${ils(owing.reduce((n, c) => n + c.balance, 0))}` : 'אין חובות פתוחים')));
+      return h('div', { class: 'card' }, h('h2', {}, 'היום בחנות'), h('div', {}, rows));
     }
 
     // --- voice search -------------------------------------------------------------------------
