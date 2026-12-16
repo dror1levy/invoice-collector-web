@@ -425,7 +425,7 @@
     const ERRORS = {
       'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
-      'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
+      'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
@@ -1120,7 +1120,8 @@
       const wageRate = () => (ex?.type === 'wage' && ex.rate ? ex.rate : rate);
       // Paid by the month: no day's wage (owner, 2026-12-16). By the day with travel: added to the
       // wage, on a line of its own (as written, else today's), and can be taken off for the day.
-      const monthly = d.me.kind === 'monthly' && ex?.type !== 'wage';
+      // Not paid at all (the owner on the list): no day's wage either.
+      const monthly = (d.me.kind === 'monthly' || d.me.kind === 'none') && ex?.type !== 'wage';
       const travel = ex?.type === 'wage' && ex.travel ? ex.travel : d.me.travel;
       const travelBox = h('input', { type: 'checkbox', checked: !(ex?.type === 'wage' && ex.travel == null) || null });
       const travelField = h('label', { class: 'check' }, travelBox, `כולל דמי נסיעה (${ils(travel)})`);
