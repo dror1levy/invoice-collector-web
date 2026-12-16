@@ -709,6 +709,8 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-pay-row:last-child { border-bottom: 0; }
 .emp-seg { display: flex; }
 .emp-seg .seg { flex: 1; }
+.emp-seg.wrap { flex-wrap: wrap; border-radius: 12px; }
+.emp-seg.wrap .seg { flex: 1 1 30%; }
 .emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .emp-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }

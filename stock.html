@@ -202,6 +202,8 @@
     .pill.off { background: var(--surface-2); color: var(--ink-2); }
     .off-head { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 12px 0 2px; display: flex; justify-content: space-between; }
     .item.off .amt { color: var(--ink-2); }
+    .seg.many { flex-wrap: wrap; }
+    .seg.many button { flex: 1 1 30%; }
     .src-label { font-size: 14px; font-weight: 600; color: var(--ink-2); margin-bottom: -6px; }
     .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; unicode-bidi: plaintext; }
     .add { background: none; border: 1.5px dashed var(--outline); border-radius: 14px; padding: 12px; font-weight: 700; color: var(--primary); }
@@ -465,6 +467,7 @@
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'daily no advance': 'עובד יומי לא לוקח מקדמה: רק שכר יומי או "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'dup off': 'כבר נרשם לך היום כסף מהסוג הזה שלא מהקופה.',
+      'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
@@ -1055,6 +1058,8 @@
     // the one who wrote it; and its close. Anyone may write, correct the close or take it back.
     // A manual advance: paid not out of the register, shown when the owner chose to (owner, 2026-12-16).
     const TYPE_TEXT = { advance: 'מקדמה', wage: 'שכר יומי', other: 'אחר', manual: 'מקדמה ידנית' };
+    /** Where an advance's or a wage's money came from (owner, 2026-12-16); all but Dror's in the shortages. */
+    const SRC_TEXT = { debts: 'מזומן מהחובות', bit: 'ביט מלקוח', bank: 'העברה בנקאית מלקוח', dror: 'העברה מדרור', other: 'מקור אחר' };
     const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
     const ils = (x) => (x == null ? '—' : `₪${Number(x).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`);
     /** A typed amount: null when empty, NaN when not a number. */
@@ -1091,7 +1096,7 @@
       return h(e.mine ? 'button' : 'div', { class: e.off ? 'item off' : 'item', onclick: e.mine ? () => openSheet({ kind: 'entry', id: e.id }) : null },
         h('span', { class: `pill ${e.off ? 'off' : e.type}` }, TYPE_TEXT[e.type]),
         h('div', { class: 't' }, h('div', { class: 'name' }, e.note || (e.type === 'other' ? TYPE_TEXT[e.type] : e.mine ? 'אתה' : e.by)),
-          h('div', { class: 'meta' }, [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, hours, hhmm(e.at)].filter(Boolean).join(' · '))),
+          h('div', { class: 'meta' }, [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, SRC_TEXT[e.src], hours, hhmm(e.at)].filter(Boolean).join(' · '))),
         h('span', { class: 'amt' }, ils(e.amount)));
     }
 
@@ -1193,33 +1198,51 @@
           plus ? h('div', {}, `נסיעות ${ils(plus)}`) : null, plus ? h('div', { class: 'wage-total' }, `סה"כ ${ils(w.amount + plus)}`) : null);
       };
       fromIn.oninput = toIn.oninput = travelBox.onchange = showWage;
-      // Where the money came from (owner, 2026-12-16): the register, or not (the owner, a transfer,
-      // anyone else). An advance or a wage only; "other" is always out of the register.
-      let off = !!ex?.off;
+      // Where the money came from (owner, 2026-12-16): a source each, a choice needed. All but the
+      // owner's transfer (Dror) are the business's income and in the shortages; "another source" asks.
+      // An advance or a wage only; "other" is always out of the register. One written before keeps its {off}.
+      let src = ex?.src ?? null, biz = ex?.src === 'other' ? !ex.off : null;
       const title = h('h3', {});
       const srcLabel = h('div', { class: 'src-label' }, 'מאיפה הכסף?');
-      const srcSeg = seg([['reg', 'מהקופה'], ['off', 'לא מהקופה']], off ? 'off' : 'reg', (v) => { off = v === 'off'; show(); });
+      const srcSeg = seg(Object.entries(SRC_TEXT), src, (v) => { src = v; show(); });
+      srcSeg.classList.add('many');
+      const bizLabel = h('div', { class: 'src-label' }, 'הכסף יצא מהכנסות העסק?');
+      const bizSeg = seg([['yes', 'כן'], ['no', 'לא']], biz == null ? null : biz ? 'yes' : 'no', (v) => { biz = v === 'yes'; show(); });
+      const offNow = () => (src ? src === 'dror' || (src === 'other' && biz === false) : !!ex?.off);
       const show = () => {
-        const wage = type === 'wage', away = off && type !== 'other';
+        const wage = type === 'wage', away = offNow() && type !== 'other', otherSrc = src === 'other' && type !== 'other';
         amountField.hidden = wage; hoursField.hidden = !wage; wageLine.hidden = !wage; travelField.hidden = true;
         srcLabel.hidden = srcSeg.hidden = type === 'other';
+        bizLabel.hidden = bizSeg.hidden = !otherSrc;
         if (wage) showWage();
         title.textContent = ex ? 'תיקון רישום' : away ? 'כסף שקיבלתי לא מהקופה' : 'כסף שיצא מהקופה';
-        noteLabel.textContent = away ? 'ממי / איך (לא חובה)' : wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
-        noteIn.placeholder = away ? 'למשל: העברה בנקאית, מזומן מהבעלים' : type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
+        noteLabel.textContent = otherSrc ? 'ממי / איך' : away ? 'ממי / איך (לא חובה)' : wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
+        noteIn.placeholder = otherSrc ? 'למשל: מזומן מספק, כסף מהבית' : away ? 'למשל: העברה בנקאית, מזומן מהבעלים' : type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
         who.textContent = (wage ? 'כולם רואים את הסכום. את השעות רואים רק אתה והמנהל.' : 'כל העובדים יראו את זה היום.') + (away ? ' לא נכנס לחוסרים של הקופה.' : '');
       };
       show();
+      /** The source as sent, or null (and why) when not chosen yet. */
+      const source = () => {
+        if (type === 'other' || boss) return { off: false };
+        if (!src && !ex) { toast('בחר מאיפה הכסף'); return null; }
+        if (src === 'other' && biz == null) { toast('בחר אם הכסף יצא מהכנסות העסק'); return null; }
+        if (src === 'other' && !noteIn.value.trim()) { noteIn.focus(); toast('כתוב ממי או איך'); return null; }
+        return src ? { src, off: src === 'other' ? biz === false : src === 'dror' } : { off: !!ex.off };
+      };
       async function save() {
         if (type === 'wage') {
           if (!wageRate()) { toast('אין עדיין שכר שעתי'); return; }
           if (!fromIn.value || !toIn.value || toIn.value <= fromIn.value) { fromIn.focus(); toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה'); return; }
-          if (await dayCall('entry', { id: ex?.id, type, from: fromIn.value, to: toIn.value, note: noteIn.value.trim(), travel: !travel || travelBox.checked, off })) { s.cs = null; toast('נרשם'); render(); }
+          const from = source();
+          if (!from) return;
+          if (await dayCall('entry', { id: ex?.id, type, from: fromIn.value, to: toIn.value, note: noteIn.value.trim(), travel: !travel || travelBox.checked, ...from })) { s.cs = null; toast('נרשם'); render(); }
           return;
         }
         const amount = amountOf(amountIn.value);
         if (!amount) { amountIn.focus(); toast('כתוב סכום'); return; }
-        if (await dayCall('entry', { id: ex?.id, type, amount, note: noteIn.value.trim(), off: off && type !== 'other' })) { s.cs = null; toast('נרשם'); render(); }
+        const from = source();
+        if (!from) return;
+        if (await dayCall('entry', { id: ex?.id, type, amount, note: noteIn.value.trim(), ...from })) { s.cs = null; toast('נרשם'); render(); }
       }
       async function remove() {
         if (!confirm('למחוק את הרישום?')) return;
@@ -1228,7 +1251,7 @@
       setTimeout(() => (ex ? null : type === 'wage' ? fromIn.focus() : amountIn.focus()), 50);
       return [title,
         boss && type === 'other' ? null : seg([boss || daily ? null : ['advance', 'מקדמה'], monthly || boss ? null : ['wage', 'שכר יומי'], ['other', 'אחר']].filter(Boolean), type, (v) => { type = v; show(); }),
-        boss ? null : [srcLabel, srcSeg], who,
+        boss ? null : [srcLabel, srcSeg, bizLabel, bizSeg], who,
         amountField, hoursField, travelField, wageLine,
         h('label', { class: 'field' }, noteLabel, noteIn),
         h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'רשום'),
@@ -1300,7 +1323,7 @@
             h('tbody', {}, items.map((it) => [
               h('tr', { class: it.note ? 'has-note' : null },
                 h('td', { class: 'nowrap' }, ddmm(it.date)), h('td', {}, dayLetter(it.date)),
-                h('td', {}, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type]), it.off ? h('div', { class: 'sub' }, 'לא מהקופה') : null),
+                h('td', {}, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type]), it.src ? h('div', { class: 'sub' }, SRC_TEXT[it.src]) : it.off ? h('div', { class: 'sub' }, 'לא מהקופה') : null),
                 h('td', { class: 'num' }, ils(it.amount), it.travel ? h('div', { class: 'sub' }, `כולל נסיעות ${ils(it.travel)}`) : null),
                 hours ? h('td', { class: 'nowrap' }, it.from ? h('span', { class: 'ltr' }, `${it.from}–${it.to}`) : '', it.from ? h('div', { class: 'sub' }, hoursText(it.hours)) : null) : null),
               it.note ? h('tr', { class: 'note-row' }, h('td', { class: 'note', colspan: hours ? 5 : 4 }, it.note)) : null])),

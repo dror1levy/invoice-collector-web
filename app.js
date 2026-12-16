@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=92';
-import { Data } from './data.js?v=92';
-import { timeChart } from './charts.js?v=92';
-import * as M from './money.js?v=92';
-import { account, matchAll, merge, parseStatement } from './card.js?v=92';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=92';
-import * as S from './orders.js?v=92';
-import * as Pay from './pay.js?v=92';
-import * as R from './rises.js?v=92';
+import { CONFIG } from './config.js?v=93';
+import { Data } from './data.js?v=93';
+import { timeChart } from './charts.js?v=93';
+import * as M from './money.js?v=93';
+import { account, matchAll, merge, parseStatement } from './card.js?v=93';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=93';
+import * as S from './orders.js?v=93';
+import * as Pay from './pay.js?v=93';
+import * as R from './rises.js?v=93';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=92';
+} from './logic.js?v=93';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2471,7 +2471,7 @@ function takenPart(d) {
   const row = (e) =>
       h('div', { class: 'mn-row cash-entry clickable', role: 'button', tabindex: 0, onclick: () => entryDialog(d, e) }, pill(CASH_TYPE[e.type], e.off ? 'neutral' : CASH_TONE[e.type]),
         h('div', { class: 'grow' }, e.note || (e.type === 'other' ? CASH_TYPE[e.type] : e.by),
-          h('span', { class: 'mn-small muted' }, ' · ', [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` : null,
+          h('span', { class: 'mn-small muted' }, ' · ', [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, CASH_SRC[e.src], e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` : null,
             e.travel ? `שכר ${money(e.amount - e.travel)} + נסיעות ${money(e.travel)}` : null, hhmm(e.at)].filter(Boolean).join(' · '))),
         h('b', { class: e.off ? 'muted' : null }, money(e.amount)));
   return h('div', { class: 'mn-sub' },
@@ -2489,6 +2489,8 @@ function takenPart(d) {
 // 2026-12-14). Each employee has a page of their own advances and daily wages, month by month. The
 // bell and the count on the tab: what the employees wrote since last time.
 const CASH_TYPE = { advance: 'מקדמה', wage: 'שכר יומי', other: 'אחר', manual: 'מקדמה ידנית' };
+/** Where an advance's or a wage's money came from (owner, 2026-12-16), as the employees' page has it. */
+const CASH_SRC = { debts: 'מזומן מהחובות', bit: 'ביט מלקוח', bank: 'העברה בנקאית מלקוח', dror: 'העברה מדרור', other: 'מקור אחר' };
 const CASH_TONE = { advance: 'info', wage: 'success', other: 'warning', manual: 'primary' };
 const cashState = { months: {}, days: {}, misc: {}, loading: new Set() };
 const empPath = (hash) => /^#\/employees/.test(hash);
@@ -2499,6 +2501,7 @@ const CASH_ERRORS = {
   'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'bad employee': 'בחר עובד.', 'no rate': 'לעובד הזה עוד אין שכר שעתי. מגדירים אותו בדף העובד (צוות ← השם שלו).',
   'monthly': 'העובד מוגדר חודשי: הוא מקבל תלוש, בלי שכר יומי מהקופה.', 'no pay': 'מוגדר ללא שכר: אין לו שכר יומי מהקופה.', 'owner other only': 'הוא מסומן כבעלים: בלי מקדמה ובלי שכר יומי, רק "אחר".', 'daily no advance': 'העובד מוגדר יומי: בלי מקדמה, רק שכר יומי או "אחר".', 'bad travel': 'כתוב כמה דמי נסיעה ליום.', 'bad kind': 'בחר עובד יומי או חודשי.',
   'dup off': 'כבר נרשם באותו יום כסף מהסוג הזה שלא מהקופה.',
+  'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
 };
 
 let devCashOps = null;
@@ -3084,25 +3087,44 @@ function entryDialog(d, ex) {
       : hours ? `${hoursText(hours.hours)} × ${money(r)} = ${money(hours.amount)}${plus ? ` + נסיעות ${money(t)} = ${money(hours.amount + t)}` : ''}` : `${money(r)} לשעה`;
   };
   fromIn.oninput = toIn.oninput = whoSel.onchange = travelBox.onchange = showWage;
-  // Where the money came from (owner, 2026-12-16): the register, or not (no shortage of the day).
-  let off = !!ex?.off;
-  const srcRow = field('מאיפה הכסף?', segRow([['reg', 'מהקופה'], ['off', 'לא מהקופה']], off ? 'off' : 'reg', (v) => { off = v === 'off'; show(); }));
+  // Where the money came from (owner, 2026-12-16): a source each, a choice needed. All but Dror's
+  // transfer are the business's income and in the shortages; "another source" asks, with who or how.
+  // One written before (no source) keeps its {off}.
+  let src = ex?.src ?? null, biz = ex?.src === 'other' ? !ex.off : null;
+  const srcSeg = segRow(Object.entries(CASH_SRC), src, (v) => { src = v; show(); });
+  srcSeg.classList.add('wrap');
+  const srcRow = field('מאיפה הכסף?', srcSeg);
+  const bizRow = field('הכסף יצא מהכנסות העסק?', segRow([['yes', 'כן'], ['no', 'לא']], biz == null ? null : biz ? 'yes' : 'no', (v) => { biz = v === 'yes'; show(); }));
+  const srcWarn = h('div', { class: 'emp-wage warn' });
+  const offNow = () => (src ? src === 'dror' || (src === 'other' && biz === false) : !!ex?.off);
   const title = h('span', {});
   const show = () => {
-    const wage = type === 'wage', away = off && type !== 'other';
+    const wage = type === 'wage', away = offNow() && type !== 'other', otherSrc = src === 'other' && type !== 'other';
     title.textContent = ex ? 'תיקון רישום' : away ? 'כסף ששולם לא מהקופה' : 'כסף שיצא מהקופה';
-    noteLabel.textContent = away ? 'ממי / איך (לא חובה)' : wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
-    noteIn.placeholder = away ? 'למשל: העברה בנקאית, מזומן ממני' : type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
+    noteLabel.textContent = otherSrc ? 'ממי / איך' : away ? 'ממי / איך (לא חובה)' : wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
+    noteIn.placeholder = otherSrc ? 'למשל: מזומן מספק, כסף מהבית' : away ? 'למשל: העברה בנקאית, מזומן ממני' : type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
     who.textContent = (wage ? 'כל העובדים רואים את הסכום. את השעות רואים רק העובד ואתה.' : 'כל העובדים יראו את זה באותו יום.') + (away ? ' לא נכנס לחוסרים של הקופה.' : '');
     const vis = (el, on) => { el.style.display = on ? '' : 'none'; };
-    vis(whoRow, type !== 'other'); vis(srcRow, type !== 'other'); vis(amountRow, !wage); vis(hoursRow, wage); vis(wageLine, wage); vis(travelRow, false);
+    vis(whoRow, type !== 'other'); vis(srcRow, type !== 'other'); vis(bizRow, otherSrc); vis(srcWarn, false);
+    vis(amountRow, !wage); vis(hoursRow, wage); vis(wageLine, wage); vis(travelRow, false);
     if (wage) showWage();
   };
   show();
+  /** The source as sent, or null (with why) when not chosen yet. */
+  const source = () => {
+    const no = (text) => { srcWarn.textContent = text; srcWarn.style.display = ''; return null; };
+    if (type === 'other') return { off: false };
+    if (!src && !ex) return no('בחר מאיפה הכסף.');
+    if (src === 'other' && biz == null) return no('בחר אם הכסף יצא מהכנסות העסק.');
+    if (src === 'other' && !noteIn.value.trim()) { noteIn.focus(); return no('כתוב ממי או איך.'); }
+    return src ? { src, off: src === 'other' ? biz === false : src === 'dror' } : { off: !!ex.off };
+  };
   const save = h('button', { class: 'text', onclick: async () => {
     const w = type === 'other' ? null : staff.find((x) => x.key === whoSel.value);
     if (type !== 'other' && !w && !(ex?.mine && !whoSel.value)) { whoSel.focus(); return; }
-    const base = { id: ex?.id, type, note: noteIn.value.trim(), off: off && type !== 'other', ...(w ? { key: w.key, name: w.name } : {}) };
+    const from = source();
+    if (!from) return;
+    const base = { id: ex?.id, type, note: noteIn.value.trim(), ...from, ...(w ? { key: w.key, name: w.name } : {}) };
     if (type === 'wage') {
       if (!fromIn.value || !toIn.value || toIn.value <= fromIn.value) { fromIn.focus(); return; }
       if (await empDayCall(d.date, 'entry', { ...base, from: fromIn.value, to: toIn.value, travel: !travelFor() || travelBox.checked })) dlg.close();
@@ -3119,7 +3141,7 @@ function entryDialog(d, ex) {
   } }, 'מחק') : null;
   const dlg = moneyDialog(title, h('div', { class: 'mn-form' },
     segRow([['advance', 'מקדמה'], ['wage', 'שכר יומי'], ['other', 'אחר']], type, (v) => { type = v; show(); }), who,
-    whoRow, srcRow, amountRow, hoursRow, travelRow, wageLine, h('label', { class: 'form-row' }, noteLabel, noteIn)),
+    whoRow, srcRow, bizRow, amountRow, hoursRow, travelRow, wageLine, h('label', { class: 'form-row' }, noteLabel, noteIn), srcWarn),
   [del, h('span', { class: 'grow' }), closeBtn(), save]);
   if (!ex) whoSel.focus();
 }
@@ -3243,7 +3265,7 @@ function personTable(p, openDay) {
     h('tbody', {}, items.map((it) => [
       h('tr', { class: noteOf(it) ? 'has-note' : '', onclick: () => open(it) },
         h('td', { class: 'nowrap' }, ltr(shortDate(it.date))), h('td', {}, dayLetter(it.date)),
-        h('td', {}, pill(CASH_TYPE[it.type], CASH_TONE[it.type]), it.off ? h('div', { class: 'mn-small muted' }, 'לא מהקופה') : null),
+        h('td', {}, pill(CASH_TYPE[it.type], CASH_TONE[it.type]), it.src ? h('div', { class: 'mn-small muted' }, CASH_SRC[it.src]) : it.off ? h('div', { class: 'mn-small muted' }, 'לא מהקופה') : null),
         // A wage with travel: the whole, and under it the wage and the travel (owner, 2026-12-16).
         h('td', { class: 'num strong' }, money(it.amount), it.travel ? h('div', { class: 'mn-small muted' }, `שכר ${money(it.amount - it.travel)} + נסיעות ${money(it.travel)}`) : null),
         hours ? h('td', { class: 'nowrap' }, it.from ? [entryHours(it), h('div', { class: 'muted' }, hoursText(it.hours))] : '') : null),
