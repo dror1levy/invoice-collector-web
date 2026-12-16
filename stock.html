@@ -221,6 +221,8 @@
     .grid .cell.today { border-color: var(--primary); }
     .grid .cell.double { grid-column: span 2; }
     .grid .cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
+    .note-line.pending { color: var(--primary); font-weight: 700; }
+    .note-line.pending:empty { display: none; }
     .grid .cell.closed { background: none; border: 1px dashed var(--line); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; }
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
     .grid .who.me { background: #CCFBF1; color: var(--primary); }
@@ -270,7 +272,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=77';
+    import { PAY_ROWS, cellText } from './pay.js?v=78';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -1594,8 +1596,9 @@
     /**
      * A shift's sheet (owner, 2026-12-16): one employee a shift. The quick button puts me in, takes me
      * off, or puts me in instead of whoever is in it (asked first); or one is chosen from the list, with
-     * the hours and a note. A merged box (the same one morning and evening) opens on both: its button
-     * acts on both, and a tab for each changes one shift only.
+     * the hours and a note. A merged box (the same one morning and evening) opens with a choice: it stays
+     * a double (who, the start and the end), or only the morning or only the evening is kept: the other
+     * shift goes and the box splits (owner, 2026-12-16). Saving with nothing changed says so.
      */
     function shiftSheet() {
       const w = s.shifts, ss = s.ss;
@@ -1604,131 +1607,186 @@
       if (d.closed) { s.ss = null; return []; }
       const close = () => { s.ss = null; render(); };
       const names = (c) => c.people.map((p) => p.name).join(', ');
+      const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
       const merged = shiftBoxes(d)[0][3];
-      const tabs = merged ? h('div', { class: 'seg' }, [['both', 'בוקר וערב'], ...SLOTS].map(([v, label]) => h('button', {
-        type: 'button', class: (ss.both ? 'both' : ss.slot) === v ? 'on' : null,
-        onclick: () => { s.ss = v === 'both' ? { day: ss.day, slot: 'morning', both: true } : { day: ss.day, slot: v, both: false }; render(); },
+      const view = merged ? (ss.both ? 'double' : ss.slot) : null;
+      const tabs = merged ? h('div', { class: 'seg' }, [['double', 'כפולה'], ['morning', 'רק בוקר'], ['evening', 'רק ערב']].map(([v, label]) => h('button', {
+        type: 'button', class: view === v ? 'on' : null,
+        onclick: () => { s.ss = { day: ss.day, slot: v === 'double' ? 'morning' : v, both: v === 'double' }; render(); },
       }, label))) : null;
       // People to choose from: one only, or no one; one who left and is still in the shift too.
-      const radios = (c, group) => {
+      const radios = (c, group, onChange) => {
         const list = [...w.people, ...c.people.filter((p) => !w.people.some((x) => x.key === p.key))];
         const now = c.people[0]?.key ?? '';
         const items = [...list.map((p) => [p.key, p.me ? `${p.name} (אני)` : p.name]), ['', 'אף אחד']].map(([key, label]) => {
-          const box = h('input', { type: 'radio', name: group, value: key, checked: key === now });
+          const box = h('input', { type: 'radio', name: group, value: key, checked: key === now, onchange: () => onChange?.() });
           return { key, box, el: h('label', { class: 'check' }, box, label) };
         });
-        return { els: items.map((x) => x.el), chosen: () => items.find((x) => x.box.checked)?.key ?? now, now };
+        return { els: items.map((x) => x.el), chosen: () => items.find((x) => x.box.checked)?.key ?? now, now, set: (k) => items.forEach((x) => { x.box.checked = x.key === k; }) };
       };
-      const others = (slot) => d.slots[slot].people.filter((p) => !p.mine);
-      const asked = (text) => confirm(text);
       const done = (msg) => { s.ss = null; toast(msg); render(); };
+      const unchanged = () => done('לא היה שינוי');
+      /** What "שמור" will do, after a button chose it (owner, 2026-12-16: the sheet stays open until saved). */
+      const pendingEl = h('div', { class: 'note-line pending' });
+      const pending = (text) => { pendingEl.textContent = text; };
       /** Asks before putting [who] in instead of those in the day's shifts ([slots]); false: not to. */
       const replaceOk = (slots, who) => {
         const taken = slots.map((slot) => [slot, d.slots[slot].people.filter((p) => p.key !== who)]).filter(([, ps]) => ps.length);
         if (!taken.length) return true;
-        const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
         const nm = (ps) => ps.map((p) => p.name).join(', ');
-        if (taken.length === 1) return asked(slots.length === 1 ? `${nm(taken[0][1])} משובץ/ת במשמרת הזו. להחליף?` : `המשמרת של ${nm(taken[0][1])} ב${slotName(taken[0][0])} תוחלף. להמשיך?`);
+        if (taken.length === 1) return confirm(slots.length === 1 ? `${nm(taken[0][1])} משובץ/ת במשמרת הזו. להחליף?` : `המשמרת של ${nm(taken[0][1])} ב${slotName(taken[0][0])} תוחלף. להמשיך?`);
         const [[, a], [, b]] = taken;
-        return asked(nm(a) === nm(b) ? `המשמרות של ${nm(a)} בבוקר ובערב יוחלפו. להמשיך?` : `${nm(a)} בבוקר ו-${nm(b)} בערב יוחלפו. להמשיך?`);
+        return confirm(nm(a) === nm(b) ? `המשמרות של ${nm(a)} בבוקר ובערב יוחלפו. להמשיך?` : `${nm(a)} בבוקר ו-${nm(b)} בערב יוחלפו. להמשיך?`);
       };
+      /** A double shift (no hours to choose); asks first before replacing others. */
       const double = async (person, off) => {
         if (!off && !replaceOk(['morning', 'evening'], person)) return;
         if (await shiftCall('shiftDouble', { day: ss.day, person, ...(off ? { off: true } : {}) })) {
           done(off ? (person === w.me.key ? 'הוסרת מהמשמרת הכפולה' : 'המשמרת הכפולה נמחקה') : person === w.me.key ? 'שובצת למשמרת כפולה' : 'המשמרת הכפולה נשמרה');
         }
       };
+      /**
+       * The hours, each optional: a tap opens a clock under them (the hour, then by itself the minutes).
+       * [guess]: the shift whose change of hands (14:00, Sunday 13:00) the clock opens at when an hour is empty.
+       */
+      const hoursField = (init, guess) => {
+        const hours = { from: init.from ?? '', to: init.to ?? '' };
+        let picking = null, pH = null, pM = 0, mode = 'h';
+        const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
+        const openHour = (k) => {
+          picking = picking === k ? null : k;
+          const t = /^(\d\d):(\d\d)$/.exec(hours[k] || (guess && (guess === 'morning') === (k === 'to') ? (ss.day === 0 ? '13:00' : '14:00') : ''));
+          pH = t ? +t[1] : null; pM = t ? (Math.round(+t[2] / 15) % 4) * 15 : 0; mode = 'h';
+          draw();
+        };
+        const draw = () => {
+          hoursEl.replaceChildren(...[['from', 'מ-'], ['to', 'עד']].map(([k, label]) => h('button', {
+            class: 'hour-btn' + (hours[k] ? ' set' : '') + (picking === k ? ' open' : ''), type: 'button', onclick: () => openHour(k),
+          }, h('span', { class: 'l' }, label), h('span', { class: 'v' }, hours[k] ? ltrText(hours[k]) : 'לא חובה'))));
+          if (!picking) { pickerEl.replaceChildren(); return; }
+          const hh = h('button', { class: 'part' + (mode === 'h' ? ' on' : ''), type: 'button', onclick: () => { mode = 'h'; draw(); } }, pH == null ? '--' : two(pH));
+          const mm = h('button', { class: 'part' + (mode === 'm' ? ' on' : ''), type: 'button', onclick: () => { mode = 'm'; draw(); } }, two(pM));
+          const dial = mode === 'h'
+            ? clockDial(HOUR_MARKS, pH, hourAt, (v) => { hh.textContent = two(v); }, (v) => { pH = v; pM = fitMinute(v, pM); mode = 'm'; draw(); }, hourOpen)
+            : clockDial(MINUTE_MARKS, pM, minuteAt, (v) => { mm.textContent = two(v); }, (v) => { pM = v; mm.textContent = two(v); }, (m) => minuteOpen(pH, m));
+          pickerEl.replaceChildren(h('div', { class: 'picker' },
+            h('div', { class: 'row' }, h('span', { class: 't' }, picking === 'from' ? 'מאיזו שעה?' : 'עד איזו שעה?'),
+              hours[picking] ? h('button', { class: 'link danger-text', type: 'button', onclick: () => { hours[picking] = ''; picking = null; draw(); } }, 'בלי שעה') : null),
+            h('div', { class: 'readout', dir: 'ltr' }, hh, h('span', {}, ':'), mm),
+            dial,
+            h('div', { class: 'acts' },
+              h('button', { class: 'primary', type: 'button', disabled: !(pH != null && hourOpen(pH) && minuteOpen(pH, pM)), onclick: () => { hours[picking] = `${two(pH)}:${two(pM)}`; picking = null; draw(); } }, 'אישור'),
+              h('button', { class: 'ghost', type: 'button', onclick: () => { picking = null; draw(); } }, 'ביטול'))));
+        };
+        draw();
+        // The end after the start (owner, 2026-12-16): said here before anything is sent.
+        const ok = () => (hours.from && hours.to && hours.to <= hours.from ? (alert('השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.'), false) : true);
+        return { hours, els: [hoursEl, pickerEl], ok };
+      };
+      const sheet = (title, ...body) => [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
+        h('h3', {}, title), h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`), tabs, ...body,
+        h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+      const noteField = (value) => h('input', { type: 'text', value, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
 
-      // Both shifts at once (a merged box).
-      if (ss.both && merged) {
-        const c = d.slots.morning, e = d.slots.evening, who = c.people[0], mine = !!who?.mine;
-        const pick = radios(c, 'both');
-        const hrs = shiftHours(c.from, e.to);
-        return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
-          h('h3', {}, `משמרת כפולה, יום ${d.name}`),
-          h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}${hrs ? ` · ${hrs}` : ''}`),
-          tabs,
-          h('button', { class: 'primary', onclick: () => double(w.me.key, mine) }, mine ? 'הסר אותי מהכפולה' : `שבץ אותי במקום ${names(c)}`),
+      // A merged box, kept a double: who is in both, the day's start (the morning's) and end (the evening's), a note.
+      if (view === 'double') {
+        const m = d.slots.morning, e = d.slots.evening, mine = !!m.people[0]?.mine;
+        const pick = radios(m, 'both', () => pending(''));
+        const hf = hoursField({ from: m.from, to: e.to }, null);
+        const noteWas = [m.note, e.note].filter(Boolean).join(' · ');
+        const noteIn = noteField(noteWas);
+        const save = async () => {
+          const k = pick.chosen(), note = noteIn.value.trim();
+          if (!k) return double(pick.now, true);
+          if (!hf.ok()) return;
+          const start = hf.hours.from !== (m.from ?? ''), end = hf.hours.to !== (e.to ?? ''), noted = note !== noteWas;
+          if (k === pick.now && !start && !end && !noted) return unchanged();
+          if (k !== pick.now && !replaceOk(['morning', 'evening'], k)) return;
+          if (k !== pick.now && !(await shiftCall('shiftDouble', { day: ss.day, person: k }))) return;
+          // The note goes on the morning, the evening's is cleared: the box shows them together.
+          if ((start || noted) && !(await shiftCall('shiftCell', { day: ss.day, slot: 'morning', ...(start ? { from: hf.hours.from } : {}), ...(noted ? { note } : {}) }))) return;
+          if ((end || (noted && e.note)) && !(await shiftCall('shiftCell', { day: ss.day, slot: 'evening', ...(end ? { to: hf.hours.to } : {}), ...(noted ? { note: '' } : {}) }))) return;
+          done('הסידור נשמר');
+        };
+        return sheet(`משמרת כפולה, יום ${d.name}`,
+          h('button', { class: 'ghost', onclick: () => { pick.set(mine ? '' : w.me.key); pending(mine ? 'בלחיצה על שמור: הסרה שלך מהכפולה.' : `בלחיצה על שמור: שיבוץ שלך במקום ${names(m)}, בוקר וערב.`); } }, mine ? 'הסר אותי מהכפולה' : `שבץ אותי במקום ${names(m)}`),
+          pendingEl,
           h('div', { class: 'note-line' }, 'או בחר מי בשתי המשמרות:'),
           pick.els,
-          h('div', { class: 'note-line' }, 'לשנות שעות, הערה או רק משמרת אחת: בוקר או ערב למעלה.'),
-          h('button', { class: 'ghost', onclick: () => { const k = pick.chosen(); if (k === pick.now) close(); else if (k) double(k, false); else double(pick.now, true); } }, 'שמור'),
-          h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+          h('div', { class: 'note-line' }, 'שעת התחלה (בוקר) ושעת סיום (ערב):'),
+          hf.els,
+          h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
+          h('button', { class: 'primary', onclick: save }, 'שמור'));
+      }
+
+      // A merged box, only one shift kept: the other goes, the box splits; the kept one's hours and note as shown.
+      if (view) {
+        const keep = view, drop = view === 'morning' ? 'evening' : 'morning';
+        const c = d.slots[keep];
+        const hf = hoursField({ from: c.from || c.usual?.from, to: c.to || c.usual?.to }, keep);
+        const noteIn = noteField(c.note);
+        const save = async () => {
+          if (!hf.ok()) return;
+          const note = noteIn.value.trim();
+          if (!(await shiftCall('shiftCell', { day: ss.day, slot: drop, person: '' }))) return;
+          const changed = { ...(hf.hours.from !== (c.from ?? '') ? { from: hf.hours.from } : {}), ...(hf.hours.to !== (c.to ?? '') ? { to: hf.hours.to } : {}), ...(note !== c.note ? { note } : {}) };
+          if (Object.keys(changed).length && !(await shiftCall('shiftCell', { day: ss.day, slot: keep, ...changed }))) return;
+          done(`נשארה רק משמרת ה${slotName(keep)}`);
+        };
+        return sheet(`משמרת ${slotName(keep)}, יום ${d.name}`,
+          h('div', { class: 'note-line' }, `רק משמרת ה${slotName(keep)} של ${names(c)} תישאר. משמרת ה${slotName(drop)} תימחק.`),
+          hf.els,
+          h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
+          h('button', { class: 'primary', onclick: save }, 'שמור'));
       }
 
       const c = d.slots[ss.slot];
-      const name = SLOTS.find(([x]) => x === ss.slot)[1];
       const meIn = c.people.some((p) => p.mine);
-      const pick = radios(c, 'who');
-      const noteIn = h('input', { type: 'text', value: c.note, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
-      // The hours, each optional: a tap opens a clock under them (the hour, then by itself the minutes).
+      const pick = radios(c, 'who', () => { dbl = false; pending(''); });
+      const noteIn = noteField(c.note);
       // Empty, the hours start as usual, as the server works them out (owner, 2026-12-16).
-      const hours = { from: c.from || c.usual?.from || '', to: c.to || c.usual?.to || '' };
-      let picking = null, pH = null, pM = 0, mode = 'h';
-      const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
-      const openHour = (k) => {
-        picking = picking === k ? null : k;
-        // The morning's end and the evening's start, not chosen yet, open when the shifts change hands: 14:00, on Sunday 13:00 (owner, 2026-12-16).
-        const t = /^(\d\d):(\d\d)$/.exec(hours[k] || ((ss.slot === 'morning') === (k === 'to') ? (ss.day === 0 ? '13:00' : '14:00') : ''));
-        pH = t ? +t[1] : null; pM = t ? (Math.round(+t[2] / 15) % 4) * 15 : 0; mode = 'h';
-        drawHours();
-      };
-      const drawHours = () => {
-        hoursEl.replaceChildren(...[['from', 'מ-'], ['to', 'עד']].map(([k, label]) => h('button', {
-          class: 'hour-btn' + (hours[k] ? ' set' : '') + (picking === k ? ' open' : ''), type: 'button', onclick: () => openHour(k),
-        }, h('span', { class: 'l' }, label), h('span', { class: 'v' }, hours[k] ? ltrText(hours[k]) : 'לא חובה'))));
-        if (!picking) { pickerEl.replaceChildren(); return; }
-        const hh = h('button', { class: 'part' + (mode === 'h' ? ' on' : ''), type: 'button', onclick: () => { mode = 'h'; drawHours(); } }, pH == null ? '--' : two(pH));
-        const mm = h('button', { class: 'part' + (mode === 'm' ? ' on' : ''), type: 'button', onclick: () => { mode = 'm'; drawHours(); } }, two(pM));
-        const dial = mode === 'h'
-          ? clockDial(HOUR_MARKS, pH, hourAt, (v) => { hh.textContent = two(v); }, (v) => { pH = v; pM = fitMinute(v, pM); mode = 'm'; drawHours(); }, hourOpen)
-          : clockDial(MINUTE_MARKS, pM, minuteAt, (v) => { mm.textContent = two(v); }, (v) => { pM = v; mm.textContent = two(v); }, (m) => minuteOpen(pH, m));
-        pickerEl.replaceChildren(h('div', { class: 'picker' },
-          h('div', { class: 'row' }, h('span', { class: 't' }, picking === 'from' ? 'מאיזו שעה?' : 'עד איזו שעה?'),
-            hours[picking] ? h('button', { class: 'link danger-text', type: 'button', onclick: () => { hours[picking] = ''; picking = null; drawHours(); } }, 'בלי שעה') : null),
-          h('div', { class: 'readout', dir: 'ltr' }, hh, h('span', {}, ':'), mm),
-          dial,
-          h('div', { class: 'acts' },
-            h('button', { class: 'primary', type: 'button', disabled: !(pH != null && hourOpen(pH) && minuteOpen(pH, pM)), onclick: () => { hours[picking] = `${two(pH)}:${two(pM)}`; picking = null; drawHours(); } }, 'אישור'),
-            h('button', { class: 'ghost', type: 'button', onclick: () => { picking = null; drawHours(); } }, 'ביטול'))));
-      };
-      drawHours();
-      /** The end after the start (owner, 2026-12-16): said here before anything is sent. */
-      const hoursOk = () => (hours.from && hours.to && hours.to <= hours.from ? (alert('השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.'), false) : true);
+      const hf = hoursField({ from: c.from || c.usual?.from, to: c.to || c.usual?.to }, ss.slot);
+      const hours = hf.hours;
       const changedHours = () => ({ ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) });
       const save = async () => {
+        if (dbl) return double(w.me.key, meBoth);
         const k = pick.chosen();
         if (!k) {
           if (!pick.now) return close();
-          if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: '' })) done('המשמרת נמחקה');
+          if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: '' })) done(meIn ? 'הוסרת מהמשמרת' : 'המשמרת נמחקה');
           return;
         }
+        if (k === pick.now && noteIn.value.trim() === c.note && !Object.keys(changedHours()).length) return unchanged();
         if (k !== pick.now && !replaceOk([ss.slot], k)) return;
-        if (!hoursOk()) return;
-        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: k, note: noteIn.value.trim(), from: hours.from, to: hours.to })) done('הסידור נשמר');
+        if (!hf.ok()) return;
+        // Instead of someone, the shift keeps its hours and note unless changed here (owner, 2026-12-16).
+        const instead = k !== pick.now && pick.now;
+        const body = instead ? { ...changedHours(), ...(noteIn.value.trim() !== c.note ? { note: noteIn.value.trim() } : {}) } : { note: noteIn.value.trim(), from: hours.from, to: hours.to };
+        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: k, ...body })) done(k === w.me.key && k !== pick.now ? (instead ? `שובצת במקום ${names(c)}` : 'שובצת במשמרת') : 'הסידור נשמר');
       };
-      const quick = async () => {
-        const k = w.me.key;
-        if (meIn) { if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: '' })) done('הוסרת מהמשמרת'); return; }
-        if (!replaceOk([ss.slot], k)) return;
-        // Into an empty shift with the hours shown; instead of someone, the shift keeps its hours (owner, 2026-12-16).
-        if (!c.people.length && !hoursOk()) return;
-        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: k, ...(c.people.length ? {} : changedHours()) })) done(c.people.length ? `שובצת במקום ${names(c)}` : 'שובצת במשמרת');
+      // The buttons only choose; "שמור" does it, and the sheet stays open until then (owner, 2026-12-16).
+      const quick = () => {
+        dbl = false;
+        pick.set(meIn ? '' : w.me.key);
+        pending(meIn ? 'בלחיצה על שמור: הסרה שלך מהמשמרת.' : c.people.length ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(c)}.` : 'בלחיצה על שמור: שיבוץ שלך במשמרת.');
       };
       // A double shift: the morning and the evening at once, no hours to choose (owner, 2026-12-16).
       const meBoth = SLOTS.every(([slot]) => d.slots[slot].people.some((p) => p.mine));
-      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
-        h('h3', {}, `משמרת ${name}, יום ${d.name}`),
-        h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`),
-        tabs,
-        h('button', { class: 'primary', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : c.people.length ? `שבץ אותי במקום ${names(c)}` : 'שבץ אותי במשמרת'),
-        d.double && !merged ? h('button', { class: 'ghost', onclick: () => double(w.me.key, meBoth) }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)') : null,
+      let dbl = false;
+      const pickDouble = () => {
+        dbl = true;
+        pick.set(pick.now);
+        pending(meBoth ? 'בלחיצה על שמור: הסרה שלך מהמשמרת הכפולה.' : 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.');
+      };
+      return sheet(`משמרת ${slotName(ss.slot)}, יום ${d.name}`,
+        h('button', { class: 'ghost', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : c.people.length ? `שבץ אותי במקום ${names(c)}` : 'שבץ אותי במשמרת'),
+        d.double ? h('button', { class: 'ghost', onclick: pickDouble }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)') : null,
+        pendingEl,
         h('div', { class: 'note-line' }, 'או בחר מי במשמרת:'),
         pick.els,
-        hoursEl, pickerEl,
+        hf.els,
         h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
-        h('button', { class: 'ghost', onclick: save }, 'שמור'),
-        h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+        h('button', { class: 'primary', onclick: save }, 'שמור'));
     }
 
     // --- customers' special requests and suggestions for products (owner, 2026-12-15) ---------------
