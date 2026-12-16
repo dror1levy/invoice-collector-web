@@ -209,7 +209,7 @@
     .mine-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
     .mine-pill .new-dot { position: absolute; top: -3px; inset-inline-end: -3px; width: 12px; height: 12px; border-radius: 50%; background: #d93025; border: 2px solid var(--bg); }
     /* Home (owner, 2026-12-17): what one does most, what needs handling now, and today in the store. */
-    .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .quick button { background: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); min-width: 0; }
     .quick .ic { width: 100%; max-width: 76px; height: 64px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
       color: var(--primary); display: flex; align-items: center; justify-content: center; transition: transform .1s; }
@@ -2689,14 +2689,26 @@
     function renderHome(me) {
       const cv = countView();
       // The quick actions open the form itself, not just the tab.
+      // A product's search as on the stock tab (owner, 2026-12-17): typing, a word heard or a barcode
+      // goes on there, with the same text and the keyboard still open.
+      const toStock = (text) => {
+        s.query = text; s.cat = null; s.open = null; s.tab = 'stock';
+        render(); scrollTo(0, 0);
+        const q = document.getElementById('q');
+        if (q) { q.focus(); q.setSelectionRange(text.length, text.length); }
+      };
+      const search = h('div', { class: 'search' }, h('div', { class: 'searchrow' },
+        h('input', { id: 'hq', type: 'search', placeholder: 'חפש מוצר…', autocomplete: 'off', enterkeyhint: 'search', oninput: (e) => toStock(e.target.value) }),
+        Speech ? h('button', { class: 'mic', 'aria-label': 'חיפוש קולי', html: MIC, onclick: (e) => listen(e.currentTarget) }) : null,
+        h('button', { class: 'scan', onclick: () => { goTab('stock'); scan(); }, 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' })));
       const quick = [
-        ['first', CAMERA, 'סרוק מוצר', () => { goTab('stock'); scan(); }],
         ['', TAB_ICONS.today, 'כסף מהקופה', () => { if (!s.day) { goTab('today'); return; } s.tab = 'today'; s.cs = { kind: 'entry' }; render(); scrollTo(0, 0); }],
         ['', TAB_ICONS.debts, 'חוב ללקוח', () => { s.debtQuery = ''; goTab('debts'); document.getElementById('dq')?.focus(); }],
         ['', TAB_ICONS.requests, 'הזמנת לקוח', () => { goTab('requests'); s.reqKind = 'orders'; s.rs = { kind: 'save', type: 'order' }; render(); }],
       ];
       const todo = homeTodo(me, cv);
       return [
+        search,
         h('div', { class: 'quick' }, quick.map(([cls, icon, label, go]) => h('button', { class: cls || null, onclick: go }, h('span', { class: 'ic', html: icon }), label))),
         h('div', { class: 'card' },
           h('div', { class: 'home-head' }, h('h2', {}, 'לטיפול עכשיו'), todo.length ? h('span', { class: 'n' }, String(todo.length)) : null),
@@ -2772,6 +2784,8 @@
         if (!best) return;
         if (!best.score) s.miss = null;
         s.query = best.t; s.cat = null;
+        // Heard on home: the search goes on on the stock tab.
+        if (s.tab !== 'stock') { s.tab = 'stock'; s.open = null; scrollTo(0, 0); }
         render();
       };
       rec.onerror = (e) => {
