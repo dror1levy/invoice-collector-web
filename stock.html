@@ -183,6 +183,11 @@
     .pill.wage { background: var(--success-bg); color: var(--success); }
     .pill.other { background: var(--warning-bg); color: var(--warning); }
     .pill.manual { background: var(--info-bg); color: var(--info); }
+    /* Paid not out of the register (owner, 2026-12-16): grey, apart from the shortages. */
+    .pill.off { background: var(--surface-2); color: var(--ink-2); }
+    .off-head { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 12px 0 2px; display: flex; justify-content: space-between; }
+    .item.off .amt { color: var(--ink-2); }
+    .src-label { font-size: 14px; font-weight: 600; color: var(--ink-2); margin-bottom: -6px; }
     .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; unicode-bidi: plaintext; }
     .add { background: none; border: 1.5px dashed var(--outline); border-radius: 14px; padding: 12px; font-weight: 700; color: var(--primary); }
     .closebox { background: var(--surface); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
@@ -426,6 +431,7 @@
       'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'daily no advance': 'עובד יומי לא לוקח מקדמה: רק שכר יומי או "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
+      'dup off': 'כבר נרשם לך היום כסף מהסוג הזה שלא מהקופה.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
@@ -1029,19 +1035,28 @@
     const kv = (k, v) => h('div', { class: 'kv' }, h('span', {}, k), h('b', { class: 'amt' }, v));
     const openSheet = (cs) => { s.cs = cs; render(); };
 
-    /** Sends a change of the day; the answer is the day again. */
+    /**
+     * Sends a change of the day; the answer is the day again. Money paid not out of the register a
+     * second time that day (owner, 2026-12-16) is asked about first, then sent again as meant.
+     */
     async function dayCall(op, body) {
       if (s.busy) return false;
       s.busy = true;
       try { s.day = await call(op, body); s.dayError = null; return true; }
-      catch (e) { alert(e.message); return false; }
+      catch (e) {
+        if (e.message === ERRORS['dup off'] && confirm('כבר נרשם לך היום כסף מהסוג הזה שלא מהקופה. לרשום עוד אחד?')) {
+          try { s.day = await call(op, { ...body, sure: true }); s.dayError = null; return true; } catch (x) { alert(x.message); return false; }
+        }
+        if (e.message !== ERRORS['dup off']) alert(e.message);
+        return false;
+      }
       finally { s.busy = false; }
     }
 
     function entryRow(e) {
       const hours = e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` + (e.travel ? ` · שכר ${ils(e.amount - e.travel)} + נסיעות ${ils(e.travel)}` : '') : null;
-      return h(e.mine ? 'button' : 'div', { class: 'item', onclick: e.mine ? () => openSheet({ kind: 'entry', id: e.id }) : null },
-        h('span', { class: `pill ${e.type}` }, TYPE_TEXT[e.type]),
+      return h(e.mine ? 'button' : 'div', { class: e.off ? 'item off' : 'item', onclick: e.mine ? () => openSheet({ kind: 'entry', id: e.id }) : null },
+        h('span', { class: `pill ${e.off ? 'off' : e.type}` }, TYPE_TEXT[e.type]),
         h('div', { class: 't' }, h('div', { class: 'name' }, e.note || (e.type === 'other' ? TYPE_TEXT[e.type] : e.mine ? 'אתה' : e.by)),
           h('div', { class: 'meta' }, [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, hours, hhmm(e.at)].filter(Boolean).join(' · '))),
         h('span', { class: 'amt' }, ils(e.amount)));
@@ -1054,10 +1069,13 @@
       out.push(h('div', { class: 'card' }, h('div', { class: 'day-top' },
         h('div', { class: 't' }, h('div', { class: 'd' }, `יום ${DAYS[d.weekday]} · ${ddmm(d.date)}`)))));
       if (s.dayError) out.push(h('div', { class: 'error' }, s.dayError));
-      const list = [...d.entries].sort((a, b) => a.at - b.at);
+      const all = [...d.entries].sort((a, b) => a.at - b.at);
+      const list = all.filter((e) => !e.off), off = all.filter((e) => e.off);
       out.push(h('div', { class: 'card' },
         h('div', { class: 'shift-head' }, h('h2', {}, 'כסף שיצא מהקופה'), d.taken ? h('span', { class: 'hrs' }, ils(d.taken)) : null),
         list.length ? list.map(entryRow) : h('p', { class: 'muted' }, 'עוד לא יצא כסף מהקופה היום.'),
+        // Paid not out of the register (owner, 2026-12-16): below, apart, not in the shortages.
+        off.length ? [h('div', { class: 'off-head' }, h('span', {}, 'לא מהקופה (לא נכנס לחוסרים)'), h('span', {}, ils(d.offTotal))), off.map(entryRow)] : null,
         h('button', { class: 'add', onclick: () => openSheet({ kind: 'entry' }) }, '+ כסף שיצא מהקופה')));
       out.push(closeCard(d));
       return out;
@@ -1071,9 +1089,10 @@
 
     /** What was taken out, summed, a line each below it (owner, 2026-12-14). */
     function shortages(d) {
-      if (!d.entries.length) return kv('חוסרים', ils(0));
+      const taken = d.entries.filter((e) => !e.off);
+      if (!taken.length) return kv('חוסרים', ils(0));
       return h('div', { class: 'shortages' }, kv('חוסרים', ils(d.taken)),
-        [...d.entries].sort((a, b) => a.at - b.at).map((e) => h('div', { class: 'kv sub' },
+        [...taken].sort((a, b) => a.at - b.at).map((e) => h('div', { class: 'kv sub' },
           h('span', {}, `${TYPE_TEXT[e.type]} · ${e.type === 'other' ? e.note || (e.mine ? 'אתה' : e.by) : e.mine ? 'אתה' : e.by}`), h('b', { class: 'amt' }, ils(e.amount)))));
     }
 
@@ -1092,7 +1111,7 @@
             h('button', { class: 'ghost', onclick: () => openSheet({ kind: 'close' }) }, 'תיקון'),
             h('button', { class: 'ghost danger-text', onclick: undoClose }, 'ביטול סגירה')))
           : [d.undone ? h('div', { class: 'note-line' }, `הסגירה על ${ils(d.undone.register)} בוטלה על ידי ${d.undone.name} ב-${hhmm(d.undone.at)}`) : null,
-            d.entries.length ? h('div', { class: 'closebox' }, shortages(d)) : null,
+            d.entries.some((e) => !e.off) ? h('div', { class: 'closebox' }, shortages(d)) : null,
             h('p', { class: 'muted' }, 'בסוף היום: כמה בקופה בסך הכל, כמה מזה במזומן, וחובות אם היו.'),
             h('button', { class: 'primary', onclick: () => openSheet({ kind: 'close' }) }, 'סגירת קופה')]);
     }
@@ -1141,33 +1160,42 @@
           plus ? h('div', {}, `נסיעות ${ils(plus)}`) : null, plus ? h('div', { class: 'wage-total' }, `סה"כ ${ils(w.amount + plus)}`) : null);
       };
       fromIn.oninput = toIn.oninput = travelBox.onchange = showWage;
+      // Where the money came from (owner, 2026-12-16): the register, or not (the owner, a transfer,
+      // anyone else). An advance or a wage only; "other" is always out of the register.
+      let off = !!ex?.off;
+      const title = h('h3', {});
+      const srcLabel = h('div', { class: 'src-label' }, 'מאיפה הכסף?');
+      const srcSeg = seg([['reg', 'מהקופה'], ['off', 'לא מהקופה']], off ? 'off' : 'reg', (v) => { off = v === 'off'; show(); });
       const show = () => {
-        const wage = type === 'wage';
+        const wage = type === 'wage', away = off && type !== 'other';
         amountField.hidden = wage; hoursField.hidden = !wage; wageLine.hidden = !wage; travelField.hidden = true;
+        srcLabel.hidden = srcSeg.hidden = type === 'other';
         if (wage) showWage();
-        noteLabel.textContent = wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
-        noteIn.placeholder = type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
-        who.textContent = wage ? 'כולם רואים את הסכום. את השעות רואים רק אתה והמנהל.' : 'כל העובדים יראו את זה היום.';
+        title.textContent = ex ? 'תיקון רישום' : away ? 'כסף שקיבלתי לא מהקופה' : 'כסף שיצא מהקופה';
+        noteLabel.textContent = away ? 'ממי / איך (לא חובה)' : wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
+        noteIn.placeholder = away ? 'למשל: העברה בנקאית, מזומן מהבעלים' : type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
+        who.textContent = (wage ? 'כולם רואים את הסכום. את השעות רואים רק אתה והמנהל.' : 'כל העובדים יראו את זה היום.') + (away ? ' לא נכנס לחוסרים של הקופה.' : '');
       };
       show();
       async function save() {
         if (type === 'wage') {
           if (!wageRate()) { toast('אין עדיין שכר שעתי'); return; }
           if (!fromIn.value || !toIn.value || toIn.value <= fromIn.value) { fromIn.focus(); toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה'); return; }
-          if (await dayCall('entry', { id: ex?.id, type, from: fromIn.value, to: toIn.value, note: noteIn.value.trim(), travel: !travel || travelBox.checked })) { s.cs = null; toast('נרשם'); render(); }
+          if (await dayCall('entry', { id: ex?.id, type, from: fromIn.value, to: toIn.value, note: noteIn.value.trim(), travel: !travel || travelBox.checked, off })) { s.cs = null; toast('נרשם'); render(); }
           return;
         }
         const amount = amountOf(amountIn.value);
         if (!amount) { amountIn.focus(); toast('כתוב סכום'); return; }
-        if (await dayCall('entry', { id: ex?.id, type, amount, note: noteIn.value.trim() })) { s.cs = null; toast('נרשם'); render(); }
+        if (await dayCall('entry', { id: ex?.id, type, amount, note: noteIn.value.trim(), off: off && type !== 'other' })) { s.cs = null; toast('נרשם'); render(); }
       }
       async function remove() {
         if (!confirm('למחוק את הרישום?')) return;
         if (await dayCall('entryDelete', { id: ex.id })) { s.cs = null; toast('נמחק'); render(); }
       }
       setTimeout(() => (ex ? null : type === 'wage' ? fromIn.focus() : amountIn.focus()), 50);
-      return [h('h3', {}, ex ? 'תיקון רישום' : 'כסף שיצא מהקופה'),
-        boss && type === 'other' ? null : seg([boss || daily ? null : ['advance', 'מקדמה'], monthly || boss ? null : ['wage', 'שכר יומי'], ['other', 'אחר']].filter(Boolean), type, (v) => { type = v; show(); }), who,
+      return [title,
+        boss && type === 'other' ? null : seg([boss || daily ? null : ['advance', 'מקדמה'], monthly || boss ? null : ['wage', 'שכר יומי'], ['other', 'אחר']].filter(Boolean), type, (v) => { type = v; show(); }),
+        boss ? null : [srcLabel, srcSeg], who,
         amountField, hoursField, travelField, wageLine,
         h('label', { class: 'field' }, noteLabel, noteIn),
         h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'רשום'),
@@ -1239,7 +1267,7 @@
             h('tbody', {}, items.map((it) => [
               h('tr', { class: it.note ? 'has-note' : null },
                 h('td', { class: 'nowrap' }, ddmm(it.date)), h('td', {}, dayLetter(it.date)),
-                h('td', {}, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type])),
+                h('td', {}, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type]), it.off ? h('div', { class: 'sub' }, 'לא מהקופה') : null),
                 h('td', { class: 'num' }, ils(it.amount), it.travel ? h('div', { class: 'sub' }, `כולל נסיעות ${ils(it.travel)}`) : null),
                 hours ? h('td', { class: 'nowrap' }, it.from ? h('span', { class: 'ltr' }, `${it.from}–${it.to}`) : '', it.from ? h('div', { class: 'sub' }, hoursText(it.hours)) : null) : null),
               it.note ? h('tr', { class: 'note-row' }, h('td', { class: 'note', colspan: hours ? 5 : 4 }, it.note)) : null])),
