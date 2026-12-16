@@ -174,16 +174,64 @@
     .tbl tfoot td { font-weight: 700; border-top: 0; padding-top: 4px; padding-bottom: 4px; }
     .tbl tfoot tr:first-child td { border-top: 1.5px solid var(--outline); padding-top: 10px; }
     .tbl tfoot tr.total td { font-size: 15px; padding-bottom: 10px; }
-    .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+    .wrap { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
     .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
-    nav.tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--outline);
-      display: flex; justify-content: center; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
-    nav.tabs button { flex: 1; min-width: 0; max-width: 180px; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
-      font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 4px 2px; }
-    nav.tabs button span.ic { width: 56px; max-width: 100%; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
-    nav.tabs button svg { width: 22px; height: 22px; fill: currentColor; }
+    /* Below (owner, 2026-12-17): the register and stock, home in the middle (bigger), debts and shifts. */
+    nav.tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--line);
+      box-shadow: 0 -2px 12px rgba(16,24,40,.06);
+      display: flex; justify-content: center; align-items: flex-end; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); }
+    nav.tabs button { flex: 1; min-width: 0; max-width: 112px; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2); padding: 4px 2px; }
+    nav.tabs button span.ic { width: 52px; max-width: 100%; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; transition: background .15s; }
+    nav.tabs button svg { width: 22px; height: 22px; }
+    nav.tabs button svg:not([fill="none"]) { fill: currentColor; }
     nav.tabs button.on { color: var(--primary); font-weight: 800; }
     nav.tabs button.on span.ic { background: #CCFBF1; color: var(--primary); }
+    nav.tabs button.home { flex: 0 0 84px; margin-top: -30px; color: var(--primary); font-weight: 800; }
+    nav.tabs button.home span.ic { width: 64px; height: 64px; border-radius: 50%; background: var(--primary); color: #fff;
+      border: 5px solid var(--surface); box-shadow: 0 6px 14px rgba(15,118,110,.32); }
+    nav.tabs button.home svg { width: 30px; height: 30px; }
+    nav.tabs button.home:active span.ic { transform: scale(.94); }
+    nav.tabs button.home .new-dot { top: 2px; inset-inline-end: 2px; border: 2px solid var(--surface); width: 14px; height: 14px; }
+    /* At the top: one's name, and next to it one's own (owner, 2026-12-17). */
+    header { flex-direction: column; align-items: stretch; gap: 10px; }
+    header h1 { flex: none; }
+    .me-row { display: flex; align-items: center; gap: 10px; }
+    .me-row .av { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #CCFBF1; color: var(--primary); font-weight: 800; font-size: 17px;
+      display: flex; align-items: center; justify-content: center; }
+    .me-row .who { display: flex; flex-direction: column; line-height: 1.2; }
+    .me-row .who small { font-size: 12px; color: var(--ink-2); }
+    .me-row .who b { font-size: 16px; font-weight: 800; }
+    .me-row .date { margin-inline-start: auto; font-size: 13px; color: var(--ink-2); }
+    .mine-pill { position: relative; display: flex; align-items: center; gap: 5px; border: 1px solid #99F6E4; background: #F0FDFA; color: var(--primary);
+      border-radius: 99px; padding: 6px 12px; font-size: 14px; font-weight: 700; }
+    .mine-pill svg { width: 17px; height: 17px; fill: currentColor; }
+    .mine-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .mine-pill .new-dot { position: absolute; top: -3px; inset-inline-end: -3px; width: 12px; height: 12px; border-radius: 50%; background: #d93025; border: 2px solid var(--bg); }
+    /* Home: every part as a tile, with how it stands now. */
+    .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; min-height: 132px;
+      background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 20px; padding: 16px; text-align: start; transition: transform .1s; }
+    .tile:active { transform: scale(.98); }
+    .tile .ic { flex: none; width: 46px; height: 46px; border-radius: 14px; background: #CCFBF1; color: var(--primary); display: flex; align-items: center; justify-content: center; }
+    .tile .ic svg { width: 24px; height: 24px; }
+    .tile .ic svg:not([fill="none"]) { fill: currentColor; }
+    .tile .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .tile b { font-size: 17px; font-weight: 800; color: var(--ink); }
+    .tile .st { font-size: 13px; color: var(--ink-2); line-height: 1.35; }
+    .tile .st.warn { color: var(--warning); font-weight: 700; }
+    .tile .st.ok { color: var(--success); font-weight: 700; }
+    .tile.main { background: var(--primary); border-color: var(--primary); }
+    .tile.main .ic { background: rgba(255,255,255,.16); color: #fff; }
+    .tile.main b { color: #fff; }
+    .tile.main .st, .tile.main .st.warn, .tile.main .st.ok { color: #CCFBF1; }
+    .tile.wide { grid-column: span 2; flex-direction: row; align-items: center; min-height: 0; }
+    .tile.wide .tx { flex: 1; }
+    .tile .go { flex: none; color: var(--ink-2); font-size: 20px; }
+    .tile.counting { background: #FFFBEB; border-color: #FDE68A; }
+    .tile.counting .ic { background: #FEF3C7; color: var(--warning); }
+    .tile.counting b, .tile.counting .st, .tile.counting .go { color: var(--warning); }
+    .tile .new-dot { position: absolute; top: 14px; inset-inline-end: 14px; width: 11px; height: 11px; border-radius: 50%; background: #d93025; }
     .day-top { display: flex; align-items: center; gap: 10px; }
     .day-top .t { flex: 1; }
     .day-top .d { font-size: 20px; font-weight: 800; }
@@ -360,8 +408,8 @@
       linking: null,
       /** A search that found nothing useful; if the product is then found by browsing, it learns these words. */
       miss: null,
-      /** The tab: "today" (the register), "stock" or "mine" (one's own advances and wages). */
-      tab: (() => { try { return localStorage.getItem('stock-tab') || 'today'; } catch { return 'today'; } })(),
+      /** The tab: "home" (every part, as tiles), "today" (the register), "stock", … "mine" (one's own advances and wages). Always opens at home (owner, 2026-12-17). */
+      tab: 'home',
       /** Today's register (the "day" op), and its error. */
       day: null, dayError: null,
       /** A sheet of the day open: {kind: 'entry' | 'close', ...}. */
@@ -1372,7 +1420,7 @@
     function paySeen(at) {
       if (at <= +(localStorage.getItem(PAY_SEEN) ?? 0)) return;
       try { localStorage.setItem(PAY_SEEN, String(at)); } catch {}
-      document.querySelector('nav.tabs .new-dot[title="סיכום שכר חדש"]')?.remove();
+      document.querySelector('.new-dot[title="סיכום שכר חדש"]')?.remove();
     }
     function payCard(p, dayLetter) {
       const sent = new Date(p.sentAt);
@@ -1410,7 +1458,7 @@
         s.debts = await call('debts');
         if (s.debtId) s.debt = (await call('debt', { id: s.debtId })).customer;
       } catch (e) { s.debts = { error: e.message }; }
-      if (s.tab === 'debts') render();
+      if (s.tab === 'debts' || s.tab === 'home') render();
     }
     async function openDebt(id) {
       s.debtId = id; s.debt = null; render(); scrollTo(0, 0);
@@ -1892,7 +1940,7 @@
       try { gotShifts(await call('shifts', s.shiftWeek ? { week: s.shiftWeek } : {})); }
       catch (e) { s.shifts = { error: e.message }; }
       if (s.tab === 'shifts' && !s.ss) render();
-      else document.querySelector('nav.tabs')?.replaceWith(tabbar((s.data?.me ?? s.day?.me)?.owner));
+      else redrawAround();
     }
     async function shiftCall(op, body) {
       if (s.busy) return false;
@@ -2163,7 +2211,7 @@
         if (s.reqId) s.req = (await call('request', { id: s.reqId })).request;
       } catch (e) { s.reqs = { error: e.message }; }
       if (s.tab === 'requests' && !s.rs) render();
-      else document.querySelector('nav.tabs')?.replaceWith(tabbar((s.data?.me ?? s.day?.me)?.owner));
+      else redrawAround();
     }
     async function openReq(id) {
       s.reqId = id; s.req = null; render(); scrollTo(0, 0);
@@ -2377,7 +2425,7 @@
       try { s.cnt = await call('count'); } catch (e) { if (!s.cnt) s.cnt = { error: e.message }; }
       flushCount();
       if (s.tab === 'count' && !s.cs && !s.ct && document.activeElement?.id !== 'cq') render();
-      else document.querySelector('nav.tabs')?.replaceWith(tabbar((s.data?.me ?? s.day?.me)?.owner));
+      else redrawAround();
     }
 
     /**
@@ -2578,11 +2626,13 @@
       count: '<svg viewBox="0 0 24 24"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm-2 14l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>',
       mine: '<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     };
-    const TAB_TITLES = { today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', mine: 'המקדמות והשכר שלי' };
+    TAB_ICONS.home = '<svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
+    const WALLET = '<svg viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
+    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
       s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null;
+      if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); }
       if (t === 'count') { s.cntQuery = ''; s.cntLinking = null; loadCount(); }
-      try { localStorage.setItem('stock-tab', t); } catch {}
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
       if (t === 'debts') { s.debtId = null; s.debt = null; loadDebts(); }
@@ -2592,15 +2642,89 @@
       render();
       scrollTo(0, 0);
     }
-    function tabbar(owner) {
-      // The count's tab only while a count is open (or while one is on it).
-      const counting = !!s.cnt?.count || s.tab === 'count';
-      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], counting ? ['count', 'ספירה'] : null, ['debts', 'חובות'], ['shifts', 'משמרות'], ['requests', 'בקשות'], owner ? null : ['mine', 'שלי']].filter(Boolean);
+    /**
+     * The bar below (owner, 2026-12-17): from the right the register and stock, home in the middle and
+     * bigger, then debts and shifts. Requests, the count and one's own are reached from home (and the
+     * top); while on one of them, home is the tab that is on.
+     */
+    function tabbar() {
+      const tabs = [['today', 'קופה'], ['stock', 'מלאי'], ['home', 'בית'], ['debts', 'חובות'], ['shifts', 'משמרות']];
+      const on = (t) => s.tab === t || (t === 'home' && !tabs.some(([x]) => x === s.tab));
       return h('nav', { class: 'tabs' }, tabs.map(([t, label]) =>
-        h('button', { class: s.tab === t ? 'on' : null, onclick: () => goTab(t) }, h('span', { class: 'ic', html: TAB_ICONS[t] },
-          t === 'mine' && payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null,
-          t === 'shifts' && s.tab !== 'shifts' && shiftsNew() ? h('i', { class: 'new-dot', title: 'הסידור עודכן' }) : null,
-          t === 'requests' && s.tab !== 'requests' && reqsNew() ? h('i', { class: 'new-dot', title: 'יש חדש בבקשות' }) : null), label)));
+        h('button', { class: [t === 'home' ? 'home' : '', on(t) ? 'on' : ''].join(' ').trim() || null, 'aria-label': label, onclick: () => goTab(t) },
+          h('span', { class: 'ic', html: TAB_ICONS[t] },
+            t === 'shifts' && s.tab !== 'shifts' && shiftsNew() ? h('i', { class: 'new-dot', title: 'הסידור עודכן' }) : null,
+            t === 'home' && s.tab !== 'home' && s.tab !== 'requests' && reqsNew() ? h('i', { class: 'new-dot', title: 'יש חדש בבקשות' }) : null), label)));
+    }
+    /** After data came in: home shows it all, elsewhere only the bar's dots change. */
+    function redrawAround() {
+      if (s.tab === 'home') render();
+      else document.querySelector('nav.tabs')?.replaceWith(tabbar());
+    }
+
+    /** At the top of every tab: one's name, next to it one's own (an employee's), today's date at the other end. */
+    function topRow(me) {
+      if (!me) return null;
+      const now = new Date();
+      const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      return h('div', { class: 'me-row' },
+        h('div', { class: 'av', 'aria-hidden': 'true' }, (me.name || '?').trim().charAt(0)),
+        h('div', { class: 'who' }, h('small', {}, 'שלום'), h('b', {}, me.name)),
+        me.owner ? null : h('button', { class: 'mine-pill' + (s.tab === 'mine' ? ' on' : ''), onclick: () => goTab('mine'), html: WALLET },
+          'שלי', payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null),
+        h('span', { class: 'date' }, `יום ${DAYS[now.getDay()]} · ${ddmm(iso)}`));
+    }
+
+    /** One's next shift this week (an employee), or who is on today (the owner). */
+    function shiftLine(me) {
+      const w = s.shifts;
+      if (!w || w.error || w.week !== w.now) return { text: 'הסידור של השבוע' };
+      const at = w.days.findIndex((d) => d.today);
+      if (me?.owner) {
+        const d = w.days[at];
+        if (!d || d.closed) return { text: 'היום החנות סגורה' };
+        const names = [...new Set(SLOTS.flatMap(([slot]) => d.slots[slot].people.map((p) => p.name)))];
+        return names.length ? { text: `היום: ${names.join(', ')}` } : { text: 'היום עוד אין אף אחד במשמרת', cls: 'warn' };
+      }
+      for (const d of w.days.slice(Math.max(at, 0))) {
+        if (d.closed) continue;
+        const mine = SLOTS.filter(([slot]) => d.slots[slot].people.some((p) => p.mine)).map(([, name]) => name);
+        if (mine.length) return { text: `${d.today ? 'היום' : `יום ${d.name}`}: ${mine.length === 2 ? 'בוקר וערב' : mine[0]}`, cls: d.today ? 'ok' : '' };
+      }
+      return { text: 'אין לך עוד משמרות השבוע' };
+    }
+
+    /** Home (owner, 2026-12-17): every part as a tile, with how it stands now. */
+    function renderHome(me) {
+      const tile = (t, label, st, cls = '', dot = null) => h('button', { class: `tile ${cls}`.trim(), onclick: () => goTab(t) },
+        h('span', { class: 'ic', html: TAB_ICONS[t] }),
+        h('span', { class: 'tx' }, h('b', {}, label), st ? h('span', { class: 'st' + (st.cls ? ` ${st.cls}` : '') }, st.text) : null),
+        cls.includes('wide') ? h('span', { class: 'go', 'aria-hidden': 'true' }, '‹') : null,
+        dot ? h('i', { class: 'new-dot', title: dot }) : null);
+      const d = s.day;
+      const register = !d ? { text: s.dayError ? 'לא נטען' : 'טוען…' }
+        : d.close ? { text: `נסגרה · ${ils(d.close.register)}` }
+        : { text: d.taken ? `יצאו ${ils(d.taken)} · טרם נסגרה` : 'טרם נסגרה היום' };
+      const reported = s.data ? s.data.reports.filter((r) => !r.closed).length : null;
+      const stock = { text: reported === 1 ? 'מוצר אחד דווח' : reported ? `${reported} מוצרים דווחו` : 'סריקה ודיווח מוצרים' };
+      const owing = s.debts?.customers?.filter((c) => c.balance > 0) ?? null;
+      const debts = !owing ? { text: s.debts?.error ? 'לא נטען' : 'טוען…' }
+        : owing.length ? { text: `${owing.length === 1 ? 'לקוח אחד חייב' : `${owing.length} לקוחות חייבים`} · ${ils(owing.reduce((n, c) => n + c.balance, 0))}` }
+        : { text: 'אין חובות פתוחים', cls: 'ok' };
+      const orders = (s.reqs?.orders ?? []).filter((r) => !r.done);
+      const arrived = orders.filter((r) => r.status === 'arrived').length;
+      const reqs = !s.reqs || s.reqs.error ? { text: 'הזמנות לקוחות והצעות' }
+        : { text: [orders.length === 1 ? 'הזמנה פתוחה אחת' : orders.length ? `${orders.length} הזמנות פתוחות` : 'אין הזמנות פתוחות', arrived === 1 ? 'אחת הגיעה, לעדכן לקוח' : arrived ? `${arrived} הגיעו, לעדכן לקוחות` : null].filter(Boolean).join(' · '), cls: arrived ? 'warn' : '' };
+      const cv = countView();
+      return [
+        cv ? tile('count', 'ספירת מלאי פתוחה', { text: cv.items === 1 ? 'נספר מוצר אחד · להמשך' : cv.items ? `נספרו ${cv.items} מוצרים · להמשך` : 'לחץ כדי להתחיל לספור' }, 'wide counting') : null,
+        h('div', { class: 'home-grid' },
+          tile('today', 'קופה', register, 'main'),
+          tile('stock', 'מלאי', stock, 'main'),
+          tile('debts', 'חובות', debts),
+          tile('shifts', 'משמרות', shiftLine(me), '', shiftsNew() ? 'הסידור עודכן' : null),
+          tile('requests', 'בקשות והצעות', reqs, 'wide', reqsNew() ? 'יש חדש בבקשות' : null)),
+      ].filter(Boolean);
     }
 
     // --- voice search -------------------------------------------------------------------------
@@ -2640,7 +2764,7 @@
     // --- the back button ------------------------------------------------------------------------
     // Inside a product, a category, a search or a scan, the phone's back button returns towards the
     // main page (one history entry while away from it) instead of leaving the page.
-    const away = () => !!s.cs || !!s.ds || !!s.ss || !!s.rs || !!s.ct || (s.tab === 'count' && !!(s.cntQuery.trim() || s.cntLinking)) ||(s.tab === 'debts' && !!s.debtId) || (s.tab === 'requests' && !!s.reqId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
+    const away = () => s.tab !== 'home' || !!s.cs || !!s.ds || !!s.ss || !!s.rs || !!s.ct || (s.tab === 'count' && !!(s.cntQuery.trim() || s.cntLinking)) ||(s.tab === 'debts' && !!s.debtId) || (s.tab === 'requests' && !!s.reqId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
     let leaving = false;
     function syncHistory() {
       const inner = history.state?.inner;
@@ -2662,16 +2786,17 @@
       if (s.ss) { s.ss = null; render(); return; }
       if (s.rs) { s.rs = null; render(); return; }
       if (s.ct) { s.ct = null; render(); return; }
-      if (s.tab === 'count') { s.cntQuery = ''; s.cntLinking = null; render(); return; }
+      if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) { s.cntQuery = ''; s.cntLinking = null; render(); return; }
       if (s.tab === 'requests' && s.reqId) { s.reqId = null; s.req = null; render(); return; }
       if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; render(); return; }
-      if (s.tab !== 'stock') { render(); return; }
+      if (s.tab !== 'stock') { goTab('home'); return; }
       // One level back: the product, the model, the sub-category, the category, then the search.
       if (s.open) s.open = null;
       else if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) s.model = s.model.key && s.model.family ? { cat: s.cat, sub: s.sub, family: s.model.family } : null;
       else if (s.cat && s.sub != null) s.sub = null;
       else if (s.cat) s.cat = null;
-      else { s.query = ''; s.linking = null; }
+      else if (s.query.trim() || s.linking) { s.query = ''; s.linking = null; }
+      else { goTab('home'); return; }
       render();
     });
 
@@ -2681,12 +2806,12 @@
       document.querySelectorAll('.scrim, .sheet, nav.tabs').forEach((e) => e.remove());
       if (!key) { app.append(h('div', { class: 'error' }, 'צריך להיכנס מהקישור האישי ששלחו לך.')); return; }
       const me = s.data?.me ?? s.day?.me;
-      if (me?.owner && s.tab === 'mine') s.tab = 'today';
-      if (!TAB_TITLES[s.tab]) s.tab = 'today';
-      document.body.append(tabbar(me?.owner));
-      const header = h('header', {}, h('h1', {}, TAB_TITLES[s.tab]), me ? h('span', { class: 'hello' }, `שלום ${me.name}`) : null);
+      if (me?.owner && s.tab === 'mine') s.tab = 'home';
+      if (!TAB_TITLES[s.tab]) s.tab = 'home';
+      document.body.append(tabbar());
+      const header = h('header', {}, topRow(me), s.tab === 'home' ? null : h('h1', {}, TAB_TITLES[s.tab]));
       if (s.tab !== 'stock') {
-        app.append(header, ...(s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()));
+        app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()));
         if (s.ct && s.tab === 'count') document.body.append(...countSheet());
         if (s.cs && s.tab === 'today') document.body.append(...cashSheet());
         if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
@@ -2735,15 +2860,14 @@
       syncHistory();
     }
 
-    if (s.tab === 'mine') loadMine();
-    if (s.tab === 'debts') loadDebts();
+    loadDebts();
     loadShifts();
     loadReqs();
     loadCount();
     load();
     // Others' reports and what they took out of the register, while the page is open.
     const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine';
-    const refresh = () => { load(); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); loadShifts(); loadReqs(); loadCount(); };
+    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
   </script>
