@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=94';
-import { Data } from './data.js?v=94';
-import { timeChart } from './charts.js?v=94';
-import * as M from './money.js?v=94';
-import { account, matchAll, merge, parseStatement } from './card.js?v=94';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=94';
-import * as S from './orders.js?v=94';
-import * as Pay from './pay.js?v=94';
-import * as R from './rises.js?v=94';
+import { CONFIG } from './config.js?v=95';
+import { Data } from './data.js?v=95';
+import { timeChart } from './charts.js?v=95';
+import * as M from './money.js?v=95';
+import { account, matchAll, merge, parseStatement } from './card.js?v=95';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=95';
+import * as S from './orders.js?v=95';
+import * as Pay from './pay.js?v=95';
+import * as R from './rises.js?v=95';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=94';
+} from './logic.js?v=95';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2491,10 +2491,10 @@ function takenPart(d) {
 const CASH_TYPE = { advance: 'מקדמה', wage: 'שכר יומי', other: 'אחר', manual: 'מקדמה ידנית' };
 /** Where an advance's or a wage's money came from (owner, 2026-12-16), as the employees' page has it. */
 const CASH_SRC = { debts: 'מזומן מהחובות', bit: 'ביט מלקוח', bank: 'העברה בנקאית מלקוח', dror: 'העברה מדרור', other: 'מקור אחר' };
-/** Each source's icon (owner, 2026-12-16): drawn here; Bit a badge of its word and color. */
+/** Each source's icon (owner, 2026-12-16): drawn here (cash of debts a jar with money); Bit its logo, as the owner gave it. */
 const SRC_SVG = {
-  debts: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 6H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zm-1 10H4V8h16v8zm-8-7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 10.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>',
-  bit: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="3" width="22" height="18" rx="6" fill="#14A89A"/><text x="12" y="16.2" text-anchor="middle" font-size="11" font-weight="800" font-family="Arial, sans-serif" fill="#fff">bit</text></svg>',
+  debts: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 9 9.6 3.4l6 1.7L14.4 9"/><circle cx="12.2" cy="6.1" r="1" fill="currentColor" stroke="none"/><path d="M4.5 9h15l-1.7 11.3a1.5 1.5 0 0 1-1.5 1.2H7.7a1.5 1.5 0 0 1-1.5-1.2L4.5 9z"/><circle cx="12" cy="13" r="1.7"/><circle cx="9.8" cy="17.2" r="1.7"/><circle cx="14.2" cy="17.2" r="1.7"/></svg>',
+  bit: '<img src="img/bit.png" alt="">',
   bank: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 2 7v2h20V7L12 2zm0 2.2L17.5 7h-11L12 4.2zM4 11v6h2.5v-6H4zm5 0v6h2.5v-6H9zm4.5 0v6H16v-6h-2.5zm4.5 0v6h2.5v-6H18zM2 19v3h20v-3H2z"/></svg>',
   dror: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h11.3a6.5 6.5 0 0 1 .9-5.6c-1.6-.3-3.1-.4-4.2-.4zm9 -1.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm.6 7v.8h-1.2v-.8c-.8-.2-1.4-.7-1.5-1.5h1.2c.1.4.4.6 1 .6s.9-.2.9-.5-.2-.5-1-.7c-1.1-.2-1.9-.6-1.9-1.5 0-.7.6-1.3 1.3-1.5v-.8h1.2v.8c.7.2 1.2.7 1.3 1.4h-1.2c-.1-.3-.4-.5-.8-.5s-.8.2-.8.5.3.4 1.1.6c1.1.3 1.8.6 1.8 1.6 0 .8-.6 1.3-1.4 1.5z"/></svg>',
   other: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',

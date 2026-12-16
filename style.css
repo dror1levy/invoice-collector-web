@@ -804,7 +804,8 @@ img.dpick-pic { background: #fff; }
 .src-tile:last-child { grid-column: 1 / -1; }
 .src-ic { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center; }
 .src-ic svg { width: 20px; height: 20px; }
-.src-ic.src-bit svg { width: 32px; height: 32px; }
+.src-ic.src-bit { overflow: hidden; }
+.src-ic.src-bit img { width: 32px; height: 32px; transform: scale(1.27); }
 .src-debts { background: var(--success-bg); color: var(--success); }
 .src-bank { background: var(--info-bg); color: var(--info); }
 .src-dror { background: #EDE9FE; color: #5B21B6; }
