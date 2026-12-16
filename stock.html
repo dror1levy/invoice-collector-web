@@ -1200,11 +1200,13 @@
       const noteIn = h('input', { value: ex?.note ?? '' });
       // A new day's wage starts from one's hours in the day's shifts, to change (owner, 2026-12-16).
       const shift = !ex && d.me.shift?.from && d.me.shift?.to ? d.me.shift : null;
-      const fromIn = h('input', { type: 'time', value: ex?.from ?? shift?.from ?? '' }), toIn = h('input', { type: 'time', value: ex?.to ?? shift?.to ?? '' });
+      // The hours on the clock of the shifts (owner, 2026-12-16), hours and quarter hours.
+      const hp = hourPicker({ from: ex?.from ?? shift?.from ?? '', to: ex?.to ?? shift?.to ?? '' }, () => '', 'בחר שעה', () => { shiftNote?.remove(); showWage(); });
+      const fromIn = { get value() { return hp.hours.from; }, focus() {} }, toIn = { get value() { return hp.hours.to; }, focus() {} };
       const noteLabel = h('span', {}), who = h('div', { class: 'sub' }), wageLine = h('div', { class: 'wage-line' });
       const amountField = h('label', { class: 'field' }, 'סכום', amountIn);
-      const hoursField = h('div', {}, h('div', { class: 'two' }, h('label', { class: 'field' }, 'משעה', fromIn), h('label', { class: 'field' }, 'עד שעה', toIn)),
-        shift ? h('div', { class: 'sub from-shift' }, 'השעות מהסידור של היום. אם עבדת אחרת, שנה אותן.') : null);
+      const shiftNote = shift ? h('div', { class: 'sub from-shift' }, 'השעות מהסידור של היום. אם עבדת אחרת, שנה אותן.') : null;
+      const hoursField = h('div', {}, ...hp.els, shiftNote);
       // The wage: the hours at one's rate (kept on a wage written before, if the rate changed since).
       const wageRate = () => (ex?.type === 'wage' && ex.rate ? ex.rate : rate);
       // Paid by the month: no day's wage (owner, 2026-12-16). By the day with travel: added to the
@@ -1833,6 +1835,46 @@
       svg.addEventListener('pointercancel', () => { down = null; });
       return svg;
     }
+    /**
+     * Hours from–to on a clock (owner, 2026-12-16): a tap opens it under them, the hour, then by itself
+     * the minutes. [guess](k): where it opens when that hour is empty; [empty]: shown for none; [onSet]: after a change.
+     * The shifts and a day's wage (owner, 2026-12-16: "בדיוק כמו בסידור משמרות").
+     */
+    function hourPicker(init, guess = () => "", empty = "לא חובה", onSet = () => {}) {
+      const hours = { from: init.from ?? '', to: init.to ?? '' };
+      let picking = null, pH = null, pM = 0, mode = 'h';
+      const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
+      const openHour = (k) => {
+        picking = picking === k ? null : k;
+        const t = /^(\d\d):(\d\d)$/.exec(hours[k] || guess(k));
+        pH = t ? +t[1] : null; pM = t ? (Math.round(+t[2] / 15) % 4) * 15 : 0; mode = 'h';
+        draw();
+      };
+      const draw = () => {
+        hoursEl.replaceChildren(...[['from', 'מ-'], ['to', 'עד']].map(([k, label]) => h('button', {
+          class: 'hour-btn' + (hours[k] ? ' set' : '') + (picking === k ? ' open' : ''), type: 'button', onclick: () => openHour(k),
+        }, h('span', { class: 'l' }, label), h('span', { class: 'v' }, hours[k] ? ltrText(hours[k]) : empty))));
+        if (!picking) { pickerEl.replaceChildren(); return; }
+        const hh = h('button', { class: 'part' + (mode === 'h' ? ' on' : ''), type: 'button', onclick: () => { mode = 'h'; draw(); } }, pH == null ? '--' : two(pH));
+        const mm = h('button', { class: 'part' + (mode === 'm' ? ' on' : ''), type: 'button', onclick: () => { mode = 'm'; draw(); } }, two(pM));
+        const dial = mode === 'h'
+          ? clockDial(HOUR_MARKS, pH, hourAt, (v) => { hh.textContent = two(v); }, (v) => { pH = v; pM = fitMinute(v, pM); mode = 'm'; draw(); }, hourOpen)
+          : clockDial(MINUTE_MARKS, pM, minuteAt, (v) => { mm.textContent = two(v); }, (v) => { pM = v; mm.textContent = two(v); }, (m) => minuteOpen(pH, m));
+        pickerEl.replaceChildren(h('div', { class: 'picker' },
+          h('div', { class: 'row' }, h('span', { class: 't' }, picking === 'from' ? 'מאיזו שעה?' : 'עד איזו שעה?'),
+            hours[picking] ? h('button', { class: 'link danger-text', type: 'button', onclick: () => { hours[picking] = ''; picking = null; draw(); onSet(); } }, 'בלי שעה') : null),
+          h('div', { class: 'readout', dir: 'ltr' }, hh, h('span', {}, ':'), mm),
+          dial,
+          h('div', { class: 'acts' },
+            h('button', { class: 'primary', type: 'button', disabled: !(pH != null && hourOpen(pH) && minuteOpen(pH, pM)), onclick: () => { hours[picking] = `${two(pH)}:${two(pM)}`; picking = null; draw(); onSet(); } }, 'אישור'),
+            h('button', { class: 'ghost', type: 'button', onclick: () => { picking = null; draw(); } }, 'ביטול'))));
+      };
+      draw();
+      // The end after the start (owner, 2026-12-16): said here before anything is sent.
+      const ok = () => (hours.from && hours.to && hours.to <= hours.from ? (alert('השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.'), false) : true);
+      const set = (v) => { hours.from = v.from ?? ''; hours.to = v.to ?? ''; picking = null; draw(); };
+      return { hours, els: [hoursEl, pickerEl], ok, set };
+    }
     const SHIFTS_SEEN = 'shifts-seen-at';
     const shiftsNew = () => !!s.shiftNews && s.shiftNews.at > +(localStorage.getItem(SHIFTS_SEEN) ?? 0);
     function shiftsSeen() {
@@ -1949,45 +1991,8 @@
           done(off ? (person === w.me.key ? 'הוסרת מהמשמרת הכפולה' : 'המשמרת הכפולה נמחקה') : person === w.me.key ? 'שובצת למשמרת כפולה' : 'המשמרת הכפולה נשמרה');
         }
       };
-      /**
-       * The hours, each optional: a tap opens a clock under them (the hour, then by itself the minutes).
-       * [guess]: the shift whose change of hands (14:00, Sunday 13:00) the clock opens at when an hour is empty.
-       */
-      const hoursField = (init, guess) => {
-        const hours = { from: init.from ?? '', to: init.to ?? '' };
-        let picking = null, pH = null, pM = 0, mode = 'h';
-        const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
-        const openHour = (k) => {
-          picking = picking === k ? null : k;
-          const t = /^(\d\d):(\d\d)$/.exec(hours[k] || (guess && (guess === 'morning') === (k === 'to') ? (ss.day === 0 ? '13:00' : '14:00') : ''));
-          pH = t ? +t[1] : null; pM = t ? (Math.round(+t[2] / 15) % 4) * 15 : 0; mode = 'h';
-          draw();
-        };
-        const draw = () => {
-          hoursEl.replaceChildren(...[['from', 'מ-'], ['to', 'עד']].map(([k, label]) => h('button', {
-            class: 'hour-btn' + (hours[k] ? ' set' : '') + (picking === k ? ' open' : ''), type: 'button', onclick: () => openHour(k),
-          }, h('span', { class: 'l' }, label), h('span', { class: 'v' }, hours[k] ? ltrText(hours[k]) : 'לא חובה'))));
-          if (!picking) { pickerEl.replaceChildren(); return; }
-          const hh = h('button', { class: 'part' + (mode === 'h' ? ' on' : ''), type: 'button', onclick: () => { mode = 'h'; draw(); } }, pH == null ? '--' : two(pH));
-          const mm = h('button', { class: 'part' + (mode === 'm' ? ' on' : ''), type: 'button', onclick: () => { mode = 'm'; draw(); } }, two(pM));
-          const dial = mode === 'h'
-            ? clockDial(HOUR_MARKS, pH, hourAt, (v) => { hh.textContent = two(v); }, (v) => { pH = v; pM = fitMinute(v, pM); mode = 'm'; draw(); }, hourOpen)
-            : clockDial(MINUTE_MARKS, pM, minuteAt, (v) => { mm.textContent = two(v); }, (v) => { pM = v; mm.textContent = two(v); }, (m) => minuteOpen(pH, m));
-          pickerEl.replaceChildren(h('div', { class: 'picker' },
-            h('div', { class: 'row' }, h('span', { class: 't' }, picking === 'from' ? 'מאיזו שעה?' : 'עד איזו שעה?'),
-              hours[picking] ? h('button', { class: 'link danger-text', type: 'button', onclick: () => { hours[picking] = ''; picking = null; draw(); } }, 'בלי שעה') : null),
-            h('div', { class: 'readout', dir: 'ltr' }, hh, h('span', {}, ':'), mm),
-            dial,
-            h('div', { class: 'acts' },
-              h('button', { class: 'primary', type: 'button', disabled: !(pH != null && hourOpen(pH) && minuteOpen(pH, pM)), onclick: () => { hours[picking] = `${two(pH)}:${two(pM)}`; picking = null; draw(); } }, 'אישור'),
-              h('button', { class: 'ghost', type: 'button', onclick: () => { picking = null; draw(); } }, 'ביטול'))));
-        };
-        draw();
-        // The end after the start (owner, 2026-12-16): said here before anything is sent.
-        const ok = () => (hours.from && hours.to && hours.to <= hours.from ? (alert('השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.'), false) : true);
-        const set = (v) => { hours.from = v.from ?? ''; hours.to = v.to ?? ''; picking = null; draw(); };
-        return { hours, els: [hoursEl, pickerEl], ok, set };
-      };
+      /** The shift's hours, each optional; [guess]: the shift whose change of hands (14:00, Sunday 13:00) an empty hour opens at. */
+      const hoursField = (init, guess) => hourPicker(init, (k) => (guess && (guess === 'morning') === (k === 'to') ? (ss.day === 0 ? '13:00' : '14:00') : ''));
       const sheet = (title, ...body) => [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
         h('h3', {}, title), h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`), ...body,
         h('button', { class: 'ghost', onclick: close }, 'סגור'))];
