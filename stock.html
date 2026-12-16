@@ -117,6 +117,21 @@
     .facts .fi span { font-size: 13px; color: var(--ink-2); flex: none; }
     .facts .fi b { font-size: 14px; white-space: nowrap; unicode-bidi: plaintext; }
     .thumb { width: 44px; height: 44px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
+    /* A debt line's items: a product search, its finds, and those picked with their price (owner, 2026-12-16). */
+    .picks { display: flex; flex-direction: column; gap: 6px; }
+    .picks .item { padding: 8px 10px; }
+    .picks .thumb, .line-items .thumb { width: 34px; height: 34px; border-radius: 8px; }
+    .picks .price { width: 84px; flex: none; text-align: center; }
+    .picks .qty { display: flex; align-items: center; gap: 2px; flex: none; }
+    .picks .qty button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
+    .picks .qty b { min-width: 22px; text-align: center; }
+    .picks .x { flex: none; background: none; border: 0; font-size: 20px; color: var(--ink-2); padding: 0 4px; cursor: pointer; }
+    .picks .finds { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    .picks .finds .item { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+    .line-items { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+    .line-items > div { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .line-items .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .line-items .ph { width: 34px; height: 34px; border-radius: 8px; background: var(--line); flex: none; }
     .photo { width: 100%; max-height: 240px; object-fit: contain; background: #fff; border-radius: 14px; }
     .dots { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
     .dots i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--outline); display: inline-block; }
@@ -1352,7 +1367,7 @@
         c.lastContact ? `פנייה אחרונה: ${daysAgo(c.lastContact.at)}, ${c.lastContact.mine ? 'אתה' : c.lastContact.name}` : c.balance > 0 ? 'עוד לא פנו אליו' : null,
       ].filter(Boolean).join(' · ');
       return h('button', { class: 'item', onclick: () => openDebt(c.id) },
-        h('div', { class: 't' }, h('div', { class: 'name' }, c.name, c.over ? h('span', { class: 'pill out', style: 'margin-inline-start:8px' }, 'מעל התקרה') : null),
+        h('div', { class: 't' }, h('div', { class: 'name' }, c.name),
           meta ? h('div', { class: 'meta' }, meta) : null),
         h('span', { class: 'amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance)));
     }
@@ -1407,9 +1422,7 @@
             h('button', { class: 'chip-btn', onclick: () => openDebtSheet({ kind: 'edit' }) }, 'עריכה')),
           h('div', { class: 'closebox', style: 'padding:4px 0' },
             h('div', { class: 'kv' }, h('span', {}, 'חוב כרגע'), h('b', { class: 'big amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance))),
-            c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null,
-            c.limit != null ? kv('תקרת אשראי', ils(c.limit)) : null),
-          c.over ? h('div', { class: 'error' }, `הלקוח עבר את תקרת האשראי (${ils(c.limit)}). כדאי לא להוסיף לו עוד בהקפה לפני שישלם.`) : null,
+            c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null),
           c.note ? h('div', { class: 'note-line' }, c.note) : null,
           h('div', { class: 'two' },
             h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ קנה בהקפה'),
@@ -1424,15 +1437,90 @@
           } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null),
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
-          lines.length ? lines.map((x) => h('div', { class: 'item' },
-            h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
-            h('div', { class: 't' }, x.note ? h('div', { class: 'name' }, x.note) : null,
-              h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)),
-            x.type === 'contact' ? null : h('span', { class: 'amt' }, signedIls(x.type, x.amount))))
+          c.entries.length ? h('div', { class: 'meta' }, 'לחיצה על רישום פותחת אותו לעריכה.') : null,
+          lines.length ? lines.map((x) => {
+            const line = x.type !== 'contact';
+            const title = x.note || null;
+            return h(line ? 'button' : 'div', { class: 'item', ...(line ? { onclick: () => openDebtSheet({ kind: 'entry', entry: x.kind, line: x }) } : {}) },
+              h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
+              h('div', { class: 't' }, title ? h('div', { class: 'name' }, title) : null,
+                line ? lineItems(x.items) : null,
+                h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`),
+                x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)} (לפני העריכה: ${signedIls(x.type, x.edited.was.amount)})`) : null),
+              line ? h('span', { class: 'amt' }, signedIls(x.type, x.amount)) : null);
+          })
             : h('p', { class: 'muted' }, 'אין עדיין רישומים.'),
           h('div', { class: 'note-line' }, `נפתח על ידי ${c.created.mine ? 'אתה' : c.created.name} ב-${new Date(c.created.at).toLocaleDateString('he-IL')}`)),
       ];
     }
+
+    /**
+     * A line's items (owner, 2026-12-16): a search of the stock list, where a product is picked (its name
+     * and picture), or a name not found added as it is; each with its quantity (owner, 2026-12-16) and
+     * one item's price, empty until written. The same product picked again adds one to its quantity.
+     * [onTotal] gets the sum (price × quantity) on each change. Enter picks the first find (a barcode scanner too).
+     */
+    function itemsPicker(start, onTotal) {
+      const items = (start ?? []).map((x) => ({ ...x }));
+      const total = () => pricesSum(items);
+      const q = h('input', { type: 'search', placeholder: 'חפש מוצר לפי שם או ברקוד…', autocomplete: 'off', enterkeyhint: 'search' });
+      const finds = h('div', { class: 'finds', style: 'display:none' });
+      const list = h('div', { class: 'picks' });
+      const pic = (src) => (src ? h('img', { class: 'thumb', src, alt: '', loading: 'lazy' }) : null);
+      const add = (x) => {
+        const had = x.pid && items.find((y) => y.pid === x.pid);
+        if (had) had.qty = Math.min(999, (had.qty ?? 1) + 1); else items.push({ pid: '', image: '', qty: 1, price: null, ...x });
+        q.value = ''; showFinds(); draw(); onTotal?.(total());
+      };
+      function showFinds() {
+        const t = q.value.trim();
+        finds.replaceChildren();
+        finds.style.display = t ? '' : 'none';
+        if (!t) return;
+        const found = s.data ? search(t).slice(0, 6).map((r) => r.p) : [];
+        for (const p of found) {
+          finds.append(h('button', { class: 'item', type: 'button', onclick: () => add({ pid: p.id, name: shown(p), image: p.image || '' }) },
+            pic(p.image), h('div', { class: 't' }, h('div', { class: 'name' }, shown(p)), h('div', { class: 'meta' }, p.sub || p.cat || ''))));
+        }
+        finds.append(h('button', { class: 'item', type: 'button', onclick: () => add({ name: t }) },
+          h('div', { class: 't' }, h('div', { class: 'meta' }, found.length ? `לא ברשימה? הוסף "${t}" כפריט` : `לא נמצא מוצר. הוסף "${t}" כפריט`))));
+      }
+      function draw() {
+        list.replaceChildren(...items.map((x, i) => {
+          const price = moneyInput(x.price, 'מחיר ליח׳');
+          price.classList.add('price');
+          price.addEventListener('input', () => { const v = amountOf(price.value); x.price = v > 0 ? v : null; onTotal?.(total()); });
+          const step = (d) => { x.qty = Math.max(1, Math.min(999, (x.qty ?? 1) + d)); draw(); onTotal?.(total()); };
+          const qty = h('span', { class: 'qty' },
+            h('button', { type: 'button', 'aria-label': 'עוד אחד', onclick: () => step(1) }, '+'),
+            h('b', {}, String(x.qty ?? 1)),
+            h('button', { type: 'button', 'aria-label': 'אחד פחות', onclick: () => step(-1), disabled: (x.qty ?? 1) <= 1 }, '−'));
+          return h('div', { class: 'item' }, pic(x.image), h('div', { class: 't' }, h('div', { class: 'name' }, x.name)), qty, price,
+            h('button', { class: 'x', type: 'button', 'aria-label': 'הסר', onclick: () => { items.splice(i, 1); draw(); onTotal?.(total()); } }, '×'));
+        }));
+      }
+      q.addEventListener('input', showFinds);
+      q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finds.querySelector('button')?.click(); } });
+      draw();
+      return { el: h('div', { class: 'picks' }, q, finds, list), items: () => items.map(({ pid, name, image, qty, price }) => ({ pid, name, image, qty: qty ?? 1, price })), total };
+    }
+    /** A line's items in the history: a small picture, the name, the quantity and the price when written ("2 × ₪50"). */
+    const lineItems = (items) => (items?.length ? h('div', { class: 'line-items' }, items.map((x) => h('div', {},
+      x.image ? h('img', { class: 'thumb', src: x.image, alt: '', loading: 'lazy' }) : h('span', { class: 'ph' }),
+      h('span', { class: 'n' }, x.name),
+      x.qty > 1 || x.price != null ? h('b', { style: 'direction:ltr;unicode-bidi:isolate' }, [x.qty > 1 ? `${x.qty} × ` : '', x.price != null ? ils(x.price) : ''].join('').trim()) : null))) : null);
+
+    /**
+     * The amount follows the items' prices (owner, 2026-12-16): while it is empty or still the last sum
+     * written into it; a sum typed by hand stays. [last]: a line edited whose amount is its prices' sum.
+     */
+    function autoAmount(amountIn, last = null) {
+      return (total) => {
+        const now = amountOf(amountIn.value);
+        if (now == null || now === last) { amountIn.value = total ? String(total) : ''; last = total || null; }
+      };
+    }
+    const pricesSum = (items) => Math.round((items ?? []).reduce((t, x) => t + (x.price ?? 0) * (x.qty ?? 1), 0) * 100) / 100;
 
     function debtSheet() {
       const c = s.debt, ds = s.ds;
@@ -1442,15 +1530,15 @@
         const ex = ds.kind === 'edit' ? c : null;
         const nameIn = h('input', { value: ex?.name ?? ds.name ?? '', placeholder: 'שם הלקוח' });
         const phoneIn = h('input', { type: 'tel', inputmode: 'tel', value: ex?.phone ?? '', placeholder: 'לא חובה', style: 'direction:ltr;text-align:end' });
-        const amountIn = moneyInput(null), whatIn = h('input', { placeholder: 'לא חובה, למשל: קופסת סיגריות' });
-        const limitIn = moneyInput(ex?.limit, 'לא חובה'), noteIn = h('input', { value: ex?.note ?? '', placeholder: 'לא חובה' });
+        const amountIn = moneyInput(null), picker = itemsPicker([], autoAmount(amountIn));
+        // No credit limit (owner, 2026-12-16): a customer saved here has none.
+        const noteIn = h('input', { value: ex?.note ?? '', placeholder: 'לא חובה' });
         async function save() {
           const name = nameIn.value.trim();
           if (!name) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
-          const amount = amountOf(amountIn.value), limit = amountOf(limitIn.value);
+          const amount = amountOf(amountIn.value);
           if (Number.isNaN(amount)) { amountIn.focus(); toast('הסכום לא תקין'); return; }
-          if (Number.isNaN(limit)) { limitIn.focus(); toast('התקרה לא תקינה'); return; }
-          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit, note: noteIn.value.trim(), ...(ex ? {} : { amount, what: whatIn.value.trim() }) })) {
+          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items() }) })) {
             s.ds = null; s.debtQuery = ''; toast(ex ? 'הפרטים נשמרו' : 'הלקוח נוסף'); render();
           }
         }
@@ -1458,31 +1546,38 @@
         body = [h('h3', {}, ex ? 'פרטי הלקוח' : 'לקוח חדש בהקפה'),
           h('label', { class: 'field' }, 'שם', nameIn),
           h('label', { class: 'field' }, 'טלפון (לתזכורת בוואטסאפ)', phoneIn),
-          ex ? null : h('div', { class: 'two' }, h('label', { class: 'field' }, 'קנה עכשיו ב-', amountIn), h('label', { class: 'field' }, 'מה קנה', whatIn)),
-          h('label', { class: 'field' }, 'תקרת אשראי', limitIn),
+          ex ? null : h('div', { class: 'field' }, 'פריטים שלקח', picker.el),
+          ex ? null : h('label', { class: 'field' }, 'קנה עכשיו ב-', amountIn),
           h('label', { class: 'field' }, 'הערה', noteIn),
           h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף')];
       } else if (ds.kind === 'entry') {
-        let sign = 1;
-        const amountIn = moneyInput(null), noteIn = h('input', { placeholder: ds.entry === 'fix' ? 'חובה: מה תוקן ולמה' : ds.entry === 'buy' ? 'לא חובה, למשל: נוזל ופודים' : 'לא חובה, למשל: מזומן' });
-        const title = { buy: `${c.name} קנה בהקפה`, pay: `${c.name} שילם`, fix: 'תיקון טעות' }[ds.entry];
+        // A new line, or ds.line, one written already, edited: its amount, note and items (owner, 2026-12-16).
+        const ln = ds.line;
+        let sign = ln && ln.amount < 0 ? -1 : 1;
+        const amountIn = moneyInput(ln ? Math.abs(ln.amount) : null);
+        const noteIn = h('input', { value: ln?.note ?? '', placeholder: ds.entry === 'fix' ? 'חובה: מה תוקן ולמה' : ds.entry === 'buy' ? 'לא חובה, למשל: ישלם ביום חמישי' : 'לא חובה, למשל: מזומן' });
+        const picker = ds.entry === 'pay' ? null : itemsPicker(ln?.items, autoAmount(amountIn, ln && pricesSum(ln.items) === Math.abs(ln.amount) ? Math.abs(ln.amount) : null));
+        const title = ln ? `עריכת רישום: ${DEBT_KIND[ds.entry]}` : { buy: `${c.name} קנה בהקפה`, pay: `${c.name} שילם`, fix: 'תיקון טעות' }[ds.entry];
+        // The debt as it would be without this line, for the warnings when it is edited.
+        const base = c.balance - (ln ? (ln.kind === 'pay' ? -ln.amount : ln.amount) : 0);
         async function save() {
           const amount = amountOf(amountIn.value);
           if (!amount) { amountIn.focus(); toast('כתוב סכום'); return; }
           if (ds.entry === 'fix' && !noteIn.value.trim()) { noteIn.focus(); toast('כתוב מה תוקן ולמה'); return; }
-          if (ds.entry === 'pay' && amount > c.balance && !confirm(`הלקוח חייב רק ${ils(c.balance)}. לרשום תשלום של ${ils(amount)}? היתרה תהיה זכות לטובתו.`)) return;
-          if (ds.entry === 'buy' && c.limit != null && c.balance + amount > c.limit && !confirm(`זה יעביר את הלקוח את תקרת האשראי (${ils(c.limit)}). לרשום בכל זאת?`)) return;
-          if (await debtCall('debtEntry', { id: c.id, kind: ds.entry, amount: ds.entry === 'fix' ? sign * amount : amount, note: noteIn.value.trim() })) {
-            s.ds = null; toast('נרשם'); render();
+          if (ds.entry === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${ils(base)}. לרשום תשלום של ${ils(amount)}? היתרה תהיה זכות לטובתו.`)) return;
+          const line = { amount: ds.entry === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []) };
+          if (await debtCall(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind: ds.entry }), ...line })) {
+            s.ds = null; toast(ln ? 'הרישום עודכן' : 'נרשם'); render();
           }
         }
         setTimeout(() => amountIn.focus(), 50);
         body = [h('h3', {}, title),
-          h('div', { class: 'sub' }, `חוב כרגע: ${ils(c.balance)} · כל העובדים יראו את הרישום ומי רשם אותו.`),
+          h('div', { class: 'sub' }, ln ? `נרשם על ידי ${ln.mine ? 'אתה' : ln.name} · ${when(ln.at)}. מה שהיה לפני העריכה נשמר.` : `חוב כרגע: ${ils(c.balance)} · כל העובדים יראו את הרישום ומי רשם אותו.`),
           ds.entry === 'fix' ? seg([[1, 'להוסיף לחוב'], [-1, 'להוריד מהחוב']], sign, (v) => { sign = v; }) : null,
           h('label', { class: 'field' }, 'סכום', amountIn),
           h('label', { class: 'field' }, ds.entry === 'fix' ? 'סיבה' : 'הערה', noteIn),
-          h('button', { class: 'primary', onclick: save }, 'רשום')];
+          picker ? h('div', { class: 'field' }, 'פריטים שלקח', picker.el) : null,
+          h('button', { class: 'primary', onclick: save }, ln ? 'שמור' : 'רשום')];
       } else if (ds.kind === 'contact') {
         const noteIn = h('textarea', { rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
         async function save() {
