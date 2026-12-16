@@ -272,7 +272,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=78';
+    import { PAY_ROWS, cellText } from './pay.js?v=79';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -1681,7 +1681,8 @@
         draw();
         // The end after the start (owner, 2026-12-16): said here before anything is sent.
         const ok = () => (hours.from && hours.to && hours.to <= hours.from ? (alert('השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.'), false) : true);
-        return { hours, els: [hoursEl, pickerEl], ok };
+        const set = (v) => { hours.from = v.from ?? ''; hours.to = v.to ?? ''; picking = null; draw(); };
+        return { hours, els: [hoursEl, pickerEl], ok, set };
       };
       const sheet = (title, ...body) => [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
         h('h3', {}, title), h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`), tabs, ...body,
@@ -1742,14 +1743,27 @@
 
       const c = d.slots[ss.slot];
       const meIn = c.people.some((p) => p.mine);
-      const pick = radios(c, 'who', () => { dbl = false; pending(''); });
+      const pick = radios(c, 'who', () => { if (dbl) hf.set(single); dbl = false; pending(''); });
       const noteIn = noteField(c.note);
       // Empty, the hours start as usual, as the server works them out (owner, 2026-12-16).
-      const hf = hoursField({ from: c.from || c.usual?.from, to: c.to || c.usual?.to }, ss.slot);
+      const single = { from: c.from || c.usual?.from, to: c.to || c.usual?.to };
+      // Chosen a double, the boxes show its hours: a shift taken keeps its own, an empty one the usual (owner, 2026-12-16).
+      const m = d.slots.morning, e = d.slots.evening;
+      const doubleHours = { from: m.people.length ? m.from : m.usual?.from, to: e.people.length ? e.to : e.usual?.to };
+      const hf = hoursField(single, ss.slot);
       const hours = hf.hours;
       const changedHours = () => ({ ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) });
       const save = async () => {
-        if (dbl) return double(w.me.key, meBoth);
+        if (dbl) {
+          if (meBoth) return double(w.me.key, true);
+          // The double's hours as shown in the boxes (owner, 2026-12-16): the start on the morning, the end on the evening.
+          if (!hf.ok() || !replaceOk(['morning', 'evening'], w.me.key)) return;
+          if (!(await shiftCall('shiftDouble', { day: ss.day, person: w.me.key }))) return;
+          const nd = s.shifts.days[ss.day].slots;
+          if (hours.from !== nd.morning.from && !(await shiftCall('shiftCell', { day: ss.day, slot: 'morning', from: hours.from }))) return;
+          if (hours.to !== nd.evening.to && !(await shiftCall('shiftCell', { day: ss.day, slot: 'evening', to: hours.to }))) return;
+          return done('שובצת למשמרת כפולה');
+        }
         const k = pick.chosen();
         if (!k) {
           if (!pick.now) return close();
@@ -1766,6 +1780,7 @@
       };
       // The buttons only choose; "שמור" does it, and the sheet stays open until then (owner, 2026-12-16).
       const quick = () => {
+        if (dbl) hf.set(single);
         dbl = false;
         pick.set(meIn ? '' : w.me.key);
         pending(meIn ? 'בלחיצה על שמור: הסרה שלך מהמשמרת.' : c.people.length ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(c)}.` : 'בלחיצה על שמור: שיבוץ שלך במשמרת.');
@@ -1775,6 +1790,7 @@
       let dbl = false;
       const pickDouble = () => {
         dbl = true;
+        if (!meBoth) hf.set(doubleHours);
         pick.set(pick.now);
         pending(meBoth ? 'בלחיצה על שמור: הסרה שלך מהמשמרת הכפולה.' : 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.');
       };
