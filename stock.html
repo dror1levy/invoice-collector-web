@@ -219,6 +219,7 @@
     .grid .cell { background: var(--surface-2); border: 1px solid transparent; border-radius: 12px; padding: 6px; min-height: 52px; text-align: start;
       display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; font: inherit; }
     .grid .cell.today { border-color: var(--primary); }
+    .grid .cell.double { grid-column: span 2; }
     .grid .cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
     .grid .who.me { background: #CCFBF1; color: var(--primary); }
@@ -1449,6 +1450,15 @@
     const SLOTS = [['morning', 'בוקר'], ['evening', 'ערב']];
     /** A shift's hours (each optional, owner 2026-12-16): "08:00–15:00", "מ-08:00", "עד 15:00" or ''. */
     const ltrText = (t) => `⁦${t}⁩`;
+    /**
+     * A day's boxes: [slot, name, cell, double]. The same people in the morning and the evening: one box
+     * over both, from the morning's start to the evening's end (owner, 2026-12-16).
+     */
+    const shiftBoxes = (d) => {
+      const m = d.slots.morning, e = d.slots.evening, keys = (c) => c.people.map((p) => p.key).sort().join('\n');
+      if (!m.people.length || keys(m) !== keys(e)) return SLOTS.map(([slot, name]) => [slot, name, d.slots[slot], false]);
+      return [['morning', 'בוקר וערב', { ...m, to: e.to, note: [m.note, e.note].filter(Boolean).join(' · ') }, true]];
+    };
     const shiftHours = (from, to) => (from && to ? ltrText(`${from}–${to}`) : from ? `מ-${ltrText(from)}` : to ? `עד ${ltrText(to)}` : '');
     /** The clock (owner, 2026-12-16): the hours as on a phone, 1–12 outside, 13–23 and 00 inside; the minutes only by quarters of an hour. */
     const two = (n) => String(n).padStart(2, '0');
@@ -1547,11 +1557,15 @@
       const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
       const cells = w.days.flatMap((d, i) => [
         h('div', { class: 'day' + (d.today ? ' today' : '') }, d.name, h('span', {}, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`)),
-        ...SLOTS.map(([slot, name]) => {
-          const c = d.slots[slot];
+        ...shiftBoxes(d).map(([slot, name, c, double]) => {
           const hrs = shiftHours(c.from, c.to);
-          return h('button', { class: 'cell' + (d.today ? ' today' : '') + (!c.people.length && !c.note && !hrs ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
-            onclick: () => { s.ss = { day: i, slot }; render(); } },
+          return h('button', { class: 'cell' + (d.today ? ' today' : '') + (double ? ' double' : '') + (!c.people.length && !c.note && !hrs ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
+            // As one box, each half opens its own shift: the morning on the start side, the evening on the end side.
+            onclick: (e) => {
+              const r = e.currentTarget.getBoundingClientRect(), rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+              const startHalf = rtl ? e.clientX > r.left + r.width / 2 : e.clientX < r.left + r.width / 2;
+              s.ss = { day: i, slot: double ? (startHalf ? 'morning' : 'evening') : slot }; render();
+            } },
             c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)),
             // Under the names, small and grey, the hours; a note only as a speech bubble (owner, 2026-12-16).
             hrs || c.note ? h('span', { class: 'nt' }, hrs ? h('span', {}, hrs) : null,
