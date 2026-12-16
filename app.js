@@ -1,17 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=84';
-import { Data } from './data.js?v=84';
-import { timeChart } from './charts.js?v=84';
-import * as M from './money.js?v=84';
-import { account, matchAll, merge, parseStatement } from './card.js?v=84';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=84';
-import * as S from './orders.js?v=84';
-import * as Pay from './pay.js?v=84';
+import { CONFIG } from './config.js?v=85';
+import { Data } from './data.js?v=85';
+import { timeChart } from './charts.js?v=85';
+import * as M from './money.js?v=85';
+import { account, matchAll, merge, parseStatement } from './card.js?v=85';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=85';
+import * as S from './orders.js?v=85';
+import * as Pay from './pay.js?v=85';
+import * as R from './rises.js?v=85';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=84';
+} from './logic.js?v=85';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -195,6 +196,7 @@ async function loadFromDrive() {
     await cache.put(bytes, file.modifiedTime);
     await open(bytes, 'drive', file.modifiedTime);
     loadPending();
+    loadPhoneSettings();
   } catch (e) {
     // The sign-in ran out on the way: what is already here stays shown, with "התחבר מחדש" at the top.
     if (signInExpired()) {
@@ -639,7 +641,87 @@ function docView(id) {
         d.status === 'failed' && d.error ? h('p', {}, `הקריאה נכשלה: ${d.error}`) : null,
         d.issues.map((x) => h('div', {}, `• ${issueText(x)}`))) : null,
       notes ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('p', {}, `הערות מהקריאה: ${notes}`))) : null,
+      risesCard(d),
       reviewCard(d.drive_file_id, e, d.group_id ?? null, d))));
+}
+
+/** The phone's settings kept with its backup (contact names, the suppliers' VAT choice), read beside the database. */
+async function loadPhoneSettings() {
+  try {
+    const f = (await driveList("appProperties has { key='role' and value='settings-backup' } and trashed=false", 'id'))[0];
+    if (!f) return;
+    state.phoneSettings = await (await drive(`${DRIVE}/${f.id}?alt=media`)).json();
+    if (/^#\/doc\//.test(location.hash)) render();
+  } catch { /* the page works without them */ }
+}
+
+// --- an invoice's price rises (owner, 2026-12-16), as on the phone's exception report ----------
+const RISE_VAT = 'rise-vat';
+function riseVatChoices() { try { return JSON.parse(localGet(RISE_VAT) ?? '{}') ?? {}; } catch { return {}; } }
+/** Before or with VAT for a supplier: chosen here, else on the phone, else מחסנית before and the rest with. */
+function riseVat(group) {
+  const id = String(group.id), here = riseVatChoices()[id], phone = state.phoneSettings?.supplier_vat?.[id];
+  return here != null ? here : phone != null ? phone === '1' : R.defaultIncludesVat(group.title);
+}
+/** The supplier's WhatsApp number from the orders' list (read now, or kept from the last time). */
+function riseSupplier(groupId) {
+  let st = ord.state;
+  if (!st) { try { const raw = JSON.parse(localGet(ORD_CACHE) ?? 'null'); if (raw) st = S.stateOf(raw); } catch { /* none */ } }
+  return st?.suppliers?.find((s) => s.id === String(groupId)) ?? null;
+}
+
+/**
+ * The products of the invoice whose price went up (5%+ against the last purchase): a colorful
+ * table picture to copy, or to send to the supplier on WhatsApp with a few words asking why.
+ */
+function risesCard(d) {
+  const g = d.group;
+  if (g?.kind !== PRODUCTS || !d.lines?.length) return null;
+  const lines = d.lines.filter((l) => l.kind === 'product')
+    .map((l) => ({ description: l.description ?? '', sku: l.sku, quantity: l.quantity, unitPrice: l.unit_price_before_vat }));
+  const rises = R.priceRises(lines, state.data.priceHistory(g.id, d.id));
+  if (!rises.length) return null;
+  const sup = riseSupplier(g.id);
+  const number = sup ? S.whatsappNumber(sup.phone) : null;
+  const contact = ordContacts()[String(g.id)] ?? state.phoneSettings?.supplier_contacts?.[String(g.id)] ?? null;
+  let withVat = riseVat(g), canvas = null;
+  const picture = h('div', { class: 'rise-picture' });
+  const msg = h('p', { class: 'muted' });
+  const draw = () => {
+    canvas = R.drawRises(g.title ?? d.supplier_name, d.invoice_number, d.invoice_date, R.riseRows(rises, d.invoice_date, withVat), withVat);
+    picture.replaceChildren(h('img', { src: canvas.toDataURL('image/png'), alt: 'טבלת ההתייקרויות' }));
+  };
+  const sw = h('div');
+  const drawSwitch = () => sw.replaceChildren(modes(['לפני מע״מ', 'כולל מע״מ'], withVat ? 1 : 0, (i) => {
+    withVat = i === 1;
+    localSet(RISE_VAT, JSON.stringify({ ...riseVatChoices(), [String(g.id)]: withVat }));
+    drawSwitch(); draw();
+  }));
+  drawSwitch(); draw();
+  const blob = () => new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+  const copy = async () => {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob() })]);
+  };
+  const copyBtn = h('button', { class: 'outlined', type: 'button', onclick: async () => {
+    try { await copy(); msg.textContent = 'הטבלה הועתקה כתמונה.'; } catch (err) { msg.textContent = 'ההעתקה נכשלה: ' + (err.message ?? err); }
+  } }, 'העתק');
+  const sendBtn = h('button', { class: 'primary', type: 'button', onclick: async () => {
+    const text = R.whatsappText(contact, d.invoice_number, d.invoice_date, rises.length);
+    // On a phone, the share sheet takes the picture with the words.
+    const file = new File([await blob()], 'price-rises.png', { type: 'image/png' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], text }); return; } catch (err) { if (err.name === 'AbortError') return; }
+    }
+    // On a computer: the picture on the clipboard, and the chat open with the words, to paste it in.
+    try { await copy(); } catch { /* the words still go */ }
+    window.open(`https://wa.me/${number ?? ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    msg.textContent = 'הטבלה הועתקה: הדבק אותה בצ׳אט (Ctrl+V) ושלח.';
+  } }, 'שלח לספק בוואטסאפ');
+  return h('section', { class: 'card tone danger rises' },
+    h('div', { class: 'card-title' }, iicon('warning', 22), h('h2', {}, `התייקרויות (${rises.length})`)),
+    sw, picture,
+    h('p', { class: 'note' }, number ? `יישלח אל ${contact ?? number}` : 'אין מספר וואטסאפ לספק ברשימת ההזמנות: בוואטסאפ תבחר למי לשלוח.'),
+    h('div', { class: 'row-buttons' }, copyBtn, sendBtn), msg);
 }
 
 /** The title row (AppScaffold): back to the report, the title and supplier, and the "more" menu. */

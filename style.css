@@ -748,3 +748,9 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .manual-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .manual-amount { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .manual-sums { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }
+
+/* An invoice's price rises: the table picture, the switch and the two buttons. */
+.rises { display: flex; flex-direction: column; gap: 12px; }
+.rise-picture img { display: block; width: 100%; max-width: 640px; border-radius: 14px; border: 1px solid var(--outline); background: #fff; }
+.rises .row-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.rises .row-buttons button { flex: 1; min-width: 140px; }

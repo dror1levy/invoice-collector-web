@@ -157,6 +157,13 @@ export class Data {
     return doc;
   }
 
+  /** The product lines of a supplier's other invoices (not of [documentId]), for its price rises. */
+  priceHistory(groupId, documentId) {
+    this.catalog();
+    return this._productLines.filter((l) => l.groupId === groupId && l.documentId > 0 && l.documentId !== documentId)
+      .map((l) => ({ description: l.description, sku: l.sku, unitPrice: l.unitPrice, date: l.invoiceDate }));
+  }
+
   /** Product suppliers with products, purchases and invoices (as on the phone's second tab). */
   catalog() {
     if (this._catalog) return this._catalog;
@@ -201,6 +208,7 @@ export class Data {
         }
       }
     }
+    this._productLines = lines;
     const catalog = buildCatalog(lines, invoices);
     const notesOf = this.notesByDocument();
     for (const s of catalog) {
