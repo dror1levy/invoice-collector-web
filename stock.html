@@ -227,6 +227,12 @@
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
     .grid .who.me { background: #CCFBF1; color: var(--primary); }
     .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+    /* A start later than the opening, an end earlier than the closing, set on purpose (owner, 2026-12-16). */
+    .grid .cell .tag { flex-basis: 100%; font-size: 10.5px; font-weight: 700; color: #92400E; }
+    .grid .cell .tag span { background: #FEF3C7; border-radius: 99px; padding: 1px 6px; }
+    /* The sheet's main button by what is chosen: green to put me in, red to take off (owner, 2026-12-16). */
+    .sheet button.ghost.put { background: #CCFBF1; color: var(--primary); border-color: transparent; }
+    .sheet button.ghost.take { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
     .grid .cell .note-ic svg { width: 13px; height: 13px; fill: currentColor; display: block; transform: scaleX(-1); }
     /* A shift's hours, each optional, and the quick hour picker (owner, 2026-12-16). */
     .hours { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1463,6 +1469,16 @@
       if (!m.people.length || keys(m) !== keys(e)) return SLOTS.map(([slot, name]) => [slot, name, d.slots[slot], false]);
       return [['morning', 'בוקר וערב', { ...m, to: e.to, note: [m.note, e.note].filter(Boolean).join(' · ') }, true]];
     };
+    /**
+     * A shift's labels (owner, 2026-12-16): a morning starting later than the store opens ("התחלה מאוחרת"),
+     * an evening ending earlier than it closes ("סיום מוקדם"); only hours set on purpose differ from those.
+     */
+    const shiftTags = (d, slot, double) => {
+      const m = d.slots.morning, e = d.slots.evening, tags = [];
+      if ((double || slot === 'morning') && m.people.length && m.from && m.usual?.from && m.from > m.usual.from) tags.push('התחלה מאוחרת');
+      if ((double || slot === 'evening') && e.people.length && e.to && e.usual?.to && e.to < e.usual.to) tags.push('סיום מוקדם');
+      return tags;
+    };
     const shiftHours = (from, to) => (from && to ? ltrText(`${from}–${to}`) : from ? `מ-${ltrText(from)}` : to ? `עד ${ltrText(to)}` : '');
     /** The clock (owner, 2026-12-16): the hours as on a phone, 1–12 outside, 13–23 and 00 inside; the minutes only by quarters of an hour. */
     const two = (n) => String(n).padStart(2, '0');
@@ -1568,6 +1584,7 @@
             // As one box, a sheet for both shifts, with a tab for each (owner, 2026-12-16).
             onclick: () => { s.ss = { day: i, slot }; render(); } },
             c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)),
+            ...shiftTags(d, slot, double).map((t) => h('span', { class: 'tag' }, h('span', {}, t))),
             // Under the names, small and grey, the hours; a note only as a speech bubble (owner, 2026-12-16).
             hrs || c.note ? h('span', { class: 'nt' }, hrs ? h('span', {}, hrs) : null,
               c.note ? h('span', { class: 'note-ic', title: c.note, 'aria-label': c.note, html: '<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>' }) : null) : null);
@@ -1720,7 +1737,7 @@
       const c = d.slots[ss.slot];
       const meIn = c.people.some((p) => p.mine);
       // Chosen a double, a name from the list is who gets it; "אף אחד" goes back to the one shift (owner, 2026-12-16).
-      const pick = radios(c, 'who', () => { if (dbl && pick.chosen()) return pendingDouble(); if (dbl) leaveDouble(); pending(''); });
+      const pick = radios(c, 'who', () => { drawMain(); if (dbl && pick.chosen()) return pendingDouble(); if (dbl) leaveDouble(); pending(''); });
       const noteIn = noteField(c.note);
       // Empty, the hours start as usual, as the server works them out (owner, 2026-12-16).
       const single = { from: c.from || c.usual?.from, to: c.to || c.usual?.to };
@@ -1758,8 +1775,19 @@
       // The buttons only choose; "שמור" does it, and the sheet stays open until then (owner, 2026-12-16).
       const quick = () => {
         if (dbl) leaveDouble();
-        pick.set(meIn ? '' : w.me.key);
-        pending(meIn ? 'בלחיצה על שמור: הסרה שלך מהמשמרת.' : c.people.length ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(c)}.` : 'בלחיצה על שמור: שיבוץ שלך במשמרת.');
+        const k = pick.chosen();
+        pick.set(k ? '' : w.me.key);
+        drawMain();
+        if (k) pending(k !== pick.now ? '' : k === w.me.key ? 'בלחיצה על שמור: הסרה שלך מהמשמרת.' : `בלחיצה על שמור: הסרה של ${personName(k)} מהמשמרת.`);
+        else pending(pick.now === w.me.key ? '' : pick.now ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(c)}.` : 'בלחיצה על שמור: שיבוץ שלך במשמרת.');
+      };
+      // The main button says what it does to whoever is chosen now (owner, 2026-12-16): me chosen, "הסר אותי";
+      // another, "הסר את …"; no one, "שבץ אותי". Green to put in, red to take off.
+      const mainBtn = h('button', { class: 'ghost', onclick: quick });
+      const drawMain = () => {
+        const k = pick.chosen();
+        mainBtn.className = 'ghost ' + (k ? 'take' : 'put');
+        mainBtn.textContent = !k ? 'שבץ אותי במשמרת' : k === w.me.key ? 'הסר אותי מהמשמרת' : `הסר את ${personName(k)} מהמשמרת`;
       };
       // A double shift: the morning and the evening at once, no hours to choose (owner, 2026-12-16).
       const meBoth = SLOTS.every(([slot]) => d.slots[slot].people.some((p) => p.mine));
@@ -1773,6 +1801,7 @@
         dbl = true;
         hf.set(doubleHours);
         if (!pick.chosen()) pick.set(w.me.key);
+        drawMain();
         pendingDouble();
       } }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)');
       const pendingDouble = () => {
@@ -1782,7 +1811,7 @@
       };
       const leaveDouble = () => { dbl = false; hf.set(single); dblBtn.textContent = 'משמרת כפולה (בוקר וערב)'; };
       return sheet(`משמרת ${slotName(ss.slot)}, יום ${d.name}`,
-        h('button', { class: 'ghost', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : c.people.length ? `שבץ אותי במקום ${names(c)}` : 'שבץ אותי במשמרת'),
+        (drawMain(), mainBtn),
         d.double ? dblBtn : null,
         pendingEl,
         h('div', { class: 'note-line' }, 'או בחר מי במשמרת:'),
