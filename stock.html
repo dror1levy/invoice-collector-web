@@ -221,6 +221,7 @@
     .grid .cell.today { border-color: var(--primary); }
     .grid .cell.double { grid-column: span 2; }
     .grid .cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
+    .grid .cell.closed { background: none; border: 1px dashed var(--line); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; }
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
     .grid .who.me { background: #CCFBF1; color: var(--primary); }
     .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
@@ -269,7 +270,7 @@
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
-    import { PAY_ROWS, cellText } from './pay.js?v=75';
+    import { PAY_ROWS, cellText } from './pay.js?v=77';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -418,8 +419,9 @@
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
-      'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'יותר מדי אנשים במשמרת אחת.',
-      'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.',
+      'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
+      'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.', 'bad time': 'השעה לא תקינה: בין 06:30 ל-21:00.',
+      'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
       'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.', 'employees only': 'רק העובדים מוסיפים הצעות למוצרים.',
       'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
       'no count': 'הספירה כבר נסגרה.', 'count closed': 'הספירה כבר נסגרה.', 'bad qty': 'הכמות לא תקינה.', 'no product': 'צריך לבחור מוצר או לכתוב שם.',
@@ -1557,20 +1559,17 @@
       const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
       const cells = w.days.flatMap((d, i) => [
         h('div', { class: 'day' + (d.today ? ' today' : '') }, d.name, h('span', {}, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`)),
-        ...shiftBoxes(d).map(([slot, name, c, double]) => {
+        // Saturday the store is closed: no shifts (owner, 2026-12-16).
+        ...(d.closed ? [h('div', { class: 'cell double closed' }, 'סגור')] : shiftBoxes(d).map(([slot, name, c, double]) => {
           const hrs = shiftHours(c.from, c.to);
-          return h('button', { class: 'cell' + (d.today ? ' today' : '') + (double ? ' double' : '') + (!c.people.length && !c.note && !hrs ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
-            // As one box, each half opens its own shift: the morning on the start side, the evening on the end side.
-            onclick: (e) => {
-              const r = e.currentTarget.getBoundingClientRect(), rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
-              const startHalf = rtl ? e.clientX > r.left + r.width / 2 : e.clientX < r.left + r.width / 2;
-              s.ss = { day: i, slot: double ? (startHalf ? 'morning' : 'evening') : slot }; render();
-            } },
+          return h('button', { class: 'cell' + (d.today ? ' today' : '') + (double ? ' double' : '') + (!c.people.length ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
+            // As one box, a sheet for both shifts, with a tab for each (owner, 2026-12-16).
+            onclick: () => { s.ss = { day: i, slot, both: double }; render(); } },
             c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)),
             // Under the names, small and grey, the hours; a note only as a speech bubble (owner, 2026-12-16).
             hrs || c.note ? h('span', { class: 'nt' }, hrs ? h('span', {}, hrs) : null,
               c.note ? h('span', { class: 'note-ic', title: c.note, 'aria-label': c.note, html: '<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>' }) : null) : null);
-        }),
+        })),
       ]);
       const mine = w.days.flatMap((d) => SLOTS.filter(([slot]) => d.slots[slot].people.some((p) => p.mine)).map(([, name]) => `${d.name} ${name}`));
       return [
@@ -1592,21 +1591,78 @@
       ].filter(Boolean);
     }
 
+    /**
+     * A shift's sheet (owner, 2026-12-16): one employee a shift. The quick button puts me in, takes me
+     * off, or puts me in instead of whoever is in it (asked first); or one is chosen from the list, with
+     * the hours and a note. A merged box (the same one morning and evening) opens on both: its button
+     * acts on both, and a tab for each changes one shift only.
+     */
     function shiftSheet() {
       const w = s.shifts, ss = s.ss;
       if (!w?.days) return [];
-      const d = w.days[ss.day], c = d.slots[ss.slot];
-      const name = SLOTS.find(([x]) => x === ss.slot)[1];
+      const d = w.days[ss.day];
+      if (d.closed) { s.ss = null; return []; }
       const close = () => { s.ss = null; render(); };
+      const names = (c) => c.people.map((p) => p.name).join(', ');
+      const merged = shiftBoxes(d)[0][3];
+      const tabs = merged ? h('div', { class: 'seg' }, [['both', 'בוקר וערב'], ...SLOTS].map(([v, label]) => h('button', {
+        type: 'button', class: (ss.both ? 'both' : ss.slot) === v ? 'on' : null,
+        onclick: () => { s.ss = v === 'both' ? { day: ss.day, slot: 'morning', both: true } : { day: ss.day, slot: v, both: false }; render(); },
+      }, label))) : null;
+      // People to choose from: one only, or no one; one who left and is still in the shift too.
+      const radios = (c, group) => {
+        const list = [...w.people, ...c.people.filter((p) => !w.people.some((x) => x.key === p.key))];
+        const now = c.people[0]?.key ?? '';
+        const items = [...list.map((p) => [p.key, p.me ? `${p.name} (אני)` : p.name]), ['', 'אף אחד']].map(([key, label]) => {
+          const box = h('input', { type: 'radio', name: group, value: key, checked: key === now });
+          return { key, box, el: h('label', { class: 'check' }, box, label) };
+        });
+        return { els: items.map((x) => x.el), chosen: () => items.find((x) => x.box.checked)?.key ?? now, now };
+      };
+      const others = (slot) => d.slots[slot].people.filter((p) => !p.mine);
+      const asked = (text) => confirm(text);
+      const done = (msg) => { s.ss = null; toast(msg); render(); };
+      /** Asks before putting [who] in instead of those in the day's shifts ([slots]); false: not to. */
+      const replaceOk = (slots, who) => {
+        const taken = slots.map((slot) => [slot, d.slots[slot].people.filter((p) => p.key !== who)]).filter(([, ps]) => ps.length);
+        if (!taken.length) return true;
+        const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
+        const nm = (ps) => ps.map((p) => p.name).join(', ');
+        if (taken.length === 1) return asked(slots.length === 1 ? `${nm(taken[0][1])} משובץ/ת במשמרת הזו. להחליף?` : `המשמרת של ${nm(taken[0][1])} ב${slotName(taken[0][0])} תוחלף. להמשיך?`);
+        const [[, a], [, b]] = taken;
+        return asked(nm(a) === nm(b) ? `המשמרות של ${nm(a)} בבוקר ובערב יוחלפו. להמשיך?` : `${nm(a)} בבוקר ו-${nm(b)} בערב יוחלפו. להמשיך?`);
+      };
+      const double = async (person, off) => {
+        if (!off && !replaceOk(['morning', 'evening'], person)) return;
+        if (await shiftCall('shiftDouble', { day: ss.day, person, ...(off ? { off: true } : {}) })) {
+          done(off ? (person === w.me.key ? 'הוסרת מהמשמרת הכפולה' : 'המשמרת הכפולה נמחקה') : person === w.me.key ? 'שובצת למשמרת כפולה' : 'המשמרת הכפולה נשמרה');
+        }
+      };
+
+      // Both shifts at once (a merged box).
+      if (ss.both && merged) {
+        const c = d.slots.morning, e = d.slots.evening, who = c.people[0], mine = !!who?.mine;
+        const pick = radios(c, 'both');
+        const hrs = shiftHours(c.from, e.to);
+        return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
+          h('h3', {}, `משמרת כפולה, יום ${d.name}`),
+          h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}${hrs ? ` · ${hrs}` : ''}`),
+          tabs,
+          h('button', { class: 'primary', onclick: () => double(w.me.key, mine) }, mine ? 'הסר אותי מהכפולה' : `שבץ אותי במקום ${names(c)}`),
+          h('div', { class: 'note-line' }, 'או בחר מי בשתי המשמרות:'),
+          pick.els,
+          h('div', { class: 'note-line' }, 'לשנות שעות, הערה או רק משמרת אחת: בוקר או ערב למעלה.'),
+          h('button', { class: 'ghost', onclick: () => { const k = pick.chosen(); if (k === pick.now) close(); else if (k) double(k, false); else double(pick.now, true); } }, 'שמור'),
+          h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+      }
+
+      const c = d.slots[ss.slot];
+      const name = SLOTS.find(([x]) => x === ss.slot)[1];
       const meIn = c.people.some((p) => p.mine);
-      const others = [...w.people, ...c.people.filter((p) => !w.people.some((x) => x.key === p.key))];
-      const boxes = others.map((p) => {
-        const box = h('input', { type: 'checkbox', checked: c.people.some((x) => x.key === p.key) });
-        return { p, box, el: h('label', { class: 'check' }, box, p.me ? `${p.name} (אני)` : p.name) };
-      });
+      const pick = radios(c, 'who');
       const noteIn = h('input', { type: 'text', value: c.note, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
       // The hours, each optional: a tap opens a clock under them (the hour, then by itself the minutes).
-      // Empty, the hours start as usual (owner, 2026-12-16): the store's opening and closing, the other shift's end or start.
+      // Empty, the hours start as usual, as the server works them out (owner, 2026-12-16).
       const hours = { from: c.from || c.usual?.from || '', to: c.to || c.usual?.to || '' };
       let picking = null, pH = null, pM = 0, mode = 'h';
       const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
@@ -1637,28 +1693,38 @@
             h('button', { class: 'ghost', type: 'button', onclick: () => { picking = null; drawHours(); } }, 'ביטול'))));
       };
       drawHours();
+      /** The end after the start (owner, 2026-12-16): said here before anything is sent. */
+      const hoursOk = () => (hours.from && hours.to && hours.to <= hours.from ? (alert('השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.'), false) : true);
+      const changedHours = () => ({ ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) });
       const save = async () => {
-        const add = boxes.filter((b) => b.box.checked).map((b) => b.p.key);
-        const remove = boxes.filter((b) => !b.box.checked && c.people.some((x) => x.key === b.p.key)).map((b) => b.p.key);
-        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, add, remove, note: noteIn.value.trim(), from: hours.from, to: hours.to })) { s.ss = null; toast('הסידור נשמר'); render(); }
+        const k = pick.chosen();
+        if (!k) {
+          if (!pick.now) return close();
+          if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: '' })) done('המשמרת נמחקה');
+          return;
+        }
+        if (k !== pick.now && !replaceOk([ss.slot], k)) return;
+        if (!hoursOk()) return;
+        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: k, note: noteIn.value.trim(), from: hours.from, to: hours.to })) done('הסידור נשמר');
       };
       const quick = async () => {
         const k = w.me.key;
-        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, ...(meIn ? { remove: [k] } : { add: [k], ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) }) })) { s.ss = null; toast(meIn ? 'הוסרת מהמשמרת' : 'שובצת במשמרת'); render(); }
+        if (meIn) { if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: '' })) done('הוסרת מהמשמרת'); return; }
+        if (!replaceOk([ss.slot], k)) return;
+        // Into an empty shift with the hours shown; instead of someone, the shift keeps its hours (owner, 2026-12-16).
+        if (!c.people.length && !hoursOk()) return;
+        if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, person: k, ...(c.people.length ? {} : changedHours()) })) done(c.people.length ? `שובצת במקום ${names(c)}` : 'שובצת במשמרת');
       };
       // A double shift: the morning and the evening at once, no hours to choose (owner, 2026-12-16).
       const meBoth = SLOTS.every(([slot]) => d.slots[slot].people.some((p) => p.mine));
-      const double = async () => {
-        const k = [w.me.key];
-        if (await shiftCall('shiftDouble', { day: ss.day, ...(meBoth ? { remove: k } : { add: k }) })) { s.ss = null; toast(meBoth ? 'הוסרת מהמשמרת הכפולה' : 'שובצת למשמרת כפולה'); render(); }
-      };
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
         h('h3', {}, `משמרת ${name}, יום ${d.name}`),
         h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`),
-        h('button', { class: 'primary', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : 'שבץ אותי במשמרת'),
-        d.double ? h('button', { class: 'ghost', onclick: double }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)') : null,
+        tabs,
+        h('button', { class: 'primary', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : c.people.length ? `שבץ אותי במקום ${names(c)}` : 'שבץ אותי במשמרת'),
+        d.double && !merged ? h('button', { class: 'ghost', onclick: () => double(w.me.key, meBoth) }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)') : null,
         h('div', { class: 'note-line' }, 'או בחר מי במשמרת:'),
-        boxes.map((b) => b.el),
+        pick.els,
         hoursEl, pickerEl,
         h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
         h('button', { class: 'ghost', onclick: save }, 'שמור'),
