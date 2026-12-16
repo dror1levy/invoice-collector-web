@@ -1434,7 +1434,9 @@
           c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'entry', entry: 'fix' }) }, 'תיקון טעות') : null,
           c.balance <= 0 ? h('button', { class: 'ghost', onclick: async () => {
             if (await debtCall('debtArchive', { id: c.id, archived: !c.archived })) { toast(c.archived ? 'הלקוח חזר לרשימה' : 'הלקוח הועבר לארכיון'); render(); }
-          } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null),
+          } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null,
+          // Deleted, owing or not, after asking (owner, 2026-12-16).
+          h('button', { class: 'ghost danger-text', onclick: () => openDebtSheet({ kind: 'delete' }) }, 'מחק לקוח')),
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
           c.entries.length ? h('div', { class: 'meta' }, 'לחיצה על רישום פותחת אותו לעריכה.') : null,
@@ -1578,6 +1580,22 @@
           h('label', { class: 'field' }, ds.entry === 'fix' ? 'סיבה' : 'הערה', noteIn),
           picker ? h('div', { class: 'field' }, 'פריטים שלקח', picker.el) : null,
           h('button', { class: 'primary', onclick: save }, ln ? 'שמור' : 'רשום')];
+      } else if (ds.kind === 'delete') {
+        async function del() {
+          if (s.busy) return;
+          s.busy = true;
+          try { await call('debtDelete', { id: c.id }); }
+          catch (e) { alert(e.message); return; }
+          finally { s.busy = false; }
+          s.ds = null; s.debtId = null; s.debt = null; toast(`${c.name} נמחק`);
+          await loadDebts();
+        }
+        body = [h('h3', {}, `למחוק את ${c.name}?`),
+          h('div', { class: 'sub' }, c.balance > 0
+            ? `הלקוח עדיין חייב ${ils(c.balance)}. אחרי המחיקה החוב לא ייספר יותר בסך החובות, והלקוח וההיסטוריה שלו לא יופיעו יותר.`
+            : 'הלקוח וההיסטוריה שלו לא יופיעו יותר ברשימה.'),
+          h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
+          ];
       } else if (ds.kind === 'contact') {
         const noteIn = h('textarea', { rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
         async function save() {

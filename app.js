@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=86';
-import { Data } from './data.js?v=86';
-import { timeChart } from './charts.js?v=86';
-import * as M from './money.js?v=86';
-import { account, matchAll, merge, parseStatement } from './card.js?v=86';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=86';
-import * as S from './orders.js?v=86';
-import * as Pay from './pay.js?v=86';
-import * as R from './rises.js?v=86';
+import { CONFIG } from './config.js?v=87';
+import { Data } from './data.js?v=87';
+import { timeChart } from './charts.js?v=87';
+import * as M from './money.js?v=87';
+import { account, matchAll, merge, parseStatement } from './card.js?v=87';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=87';
+import * as S from './orders.js?v=87';
+import * as Pay from './pay.js?v=87';
+import * as R from './rises.js?v=87';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=86';
+} from './logic.js?v=87';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2545,7 +2545,263 @@ const cashStaff = () => (ord.state ? cashFetch('misc', 'staff', 'staff', { keys:
 const KIND_TEXT = { daily: 'עובד יומי', monthly: 'עובד חודשי', none: 'ללא שכר (בעלים)' };
 /** The three kinds, for a choice (owner, 2026-12-16: the owner on the list is paid nothing). */
 const KIND_SEG = [['daily', 'יומי'], ['monthly', 'חודשי'], ['none', 'ללא שכר']];
-function cashRefresh() { cashState.months = {}; cashState.days = {}; cashState.misc = {}; }
+function cashRefresh() { cashState.months = {}; cashState.days = {}; cashState.misc = {}; debtState.got = {}; }
+
+// --- customers' debts ("הקפה", owner 2026-12-16): as on the employees' page, to see and to delete -----
+// As on the phone and the employees' page (cloud/stock/debts.js): who owes and how much, a new customer,
+// bought on credit (items from the stock list), paid, a correction, a follow-up, a line edited, put away,
+// and a customer deleted after asking.
+const debtState = { got: {}, loading: new Set() };
+let devDebtOps = null;
+/** Local testing only: the rules of cloud/stock/debts.js in the page, kept with the employees' page's test copy. */
+async function devDebts(op, body) {
+  if (!devDebtOps) {
+    const D = await import('../cloud/stock/debts.js');
+    const saved = JSON.parse(localGet('dev-debts') ?? '{}');
+    devDebtOps = D.debtOps(D.memoryDebts(saved, () => localSet('dev-debts', JSON.stringify(saved))));
+  }
+  return structuredClone(await devDebtOps[op]({ owner: true, name: 'בעלים', key: null }, body));
+}
+const debtCall = (op, body) => (ord.dev ? devDebts(op, body) : ordCall(op, body));
+/** Read once per visit; drawn again when it comes. */
+function debtFetch(k, op, body) {
+  if (k in debtState.got || debtState.loading.has(k) || !ordConfigured()) return debtState.got[k];
+  debtState.loading.add(k);
+  debtCall(op, body).then((r) => { debtState.got[k] = r; }, (e) => { debtState.got[k] = { error: e.message }; })
+    .finally(() => { debtState.loading.delete(k); if (empPath(location.hash) && !document.querySelector('dialog[open]')) render(); });
+  return undefined;
+}
+const DEBT_KIND = { buy: ['קנה בהקפה', 'danger'], pay: ['שילם', 'success'], fix: ['תיקון', 'warning'], contact: ['פנייה', 'info'] };
+const daysAgoText = (ms) => {
+  const days = Math.round((new Date(new Date().toDateString()) - new Date(new Date(ms).toDateString())) / 864e5);
+  return days <= 0 ? 'היום' : days === 1 ? 'אתמול' : `לפני ${days} ימים`;
+};
+
+/** The server's refusals, in words. */
+const DEBT_ERRORS = { exists: 'כבר יש לקוח בשם הזה.', 'bad phone': 'מספר הטלפון לא תקין.', 'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.',
+  'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'no name': 'כתוב את שם הלקוח.', 'unknown customer': 'הלקוח לא נמצא (אולי נמחק).' };
+/** A change of a customer; the answer (the customer again) shows at once, the list is read again. False when refused. */
+async function debtAct(op, body) {
+  try {
+    const r = await debtCall(op, body);
+    delete debtState.got.list;
+    if (r?.customer) debtState.got['c:' + r.customer.id] = r;
+    render();
+    return r ?? true;
+  } catch (e) { alert(DEBT_ERRORS[e.message] ?? e.message); return false; }
+}
+const debtLink = (link, id) => `${link(2)}&c=${encodeURIComponent(id)}`;
+const signedMoney = (kind, amount) => ltr((kind === 'pay' || amount < 0 ? '−' : '+') + money(Math.abs(amount)));
+const itemsSum = (items) => Math.round((items ?? []).reduce((t, x) => t + (x.price ?? 0) * (x.qty ?? 1), 0) * 100) / 100;
+
+/**
+ * A line's items (owner, 2026-12-16), as on the phone: a search of the stock list, a product picked (its
+ * name and picture) or a name not found added as it is; each with how many and one item's price, empty
+ * until written. The same product again adds one. [onTotal] gets price × quantity summed on each change.
+ */
+function debtItemsPicker(start, onTotal) {
+  if (!ord.state && ordConfigured()) ordLoad();
+  const items = (start ?? []).map((x) => ({ ...x }));
+  const total = () => itemsSum(items);
+  const q = h('input', { class: 'search', type: 'search', placeholder: 'חפש מוצר לפי שם או ברקוד…', autocomplete: 'off' });
+  const finds = h('div', { class: 'dpick-finds', style: 'display:none' });
+  const list = h('div', { class: 'dpick-list' });
+  const pic = (src) => (src ? h('img', { class: 'dpick-pic', src, alt: '', loading: 'lazy' }) : h('span', { class: 'dpick-pic' }));
+  const add = (x) => {
+    const had = x.pid && items.find((y) => y.pid === x.pid);
+    if (had) had.qty = Math.min(999, (had.qty ?? 1) + 1); else items.push({ pid: '', image: '', qty: 1, price: null, ...x });
+    q.value = ''; showFinds(); draw(); onTotal?.(total()); q.focus();
+  };
+  function showFinds() {
+    const t = q.value.trim();
+    finds.replaceChildren();
+    finds.style.display = t ? '' : 'none';
+    if (!t) return;
+    const s = ord.state;
+    const found = s ? S.oneEach(s.products.filter((p) => !p.hidden && S.matches(p, t, s.supplier(p.sid)?.title ?? ''))).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 6) : [];
+    for (const p of found) finds.append(h('button', { class: 'dpick-row', type: 'button', onclick: () => add({ pid: p.id, name: S.shown(p), image: p.image || '' }) }, pic(p.image), h('span', { class: 'grow' }, S.shown(p))));
+    finds.append(h('button', { class: 'dpick-row muted', type: 'button', onclick: () => add({ name: t }) },
+      !s ? 'רשימת המוצרים עוד נטענת. ' : '', found.length ? `לא ברשימה? הוסף "${t}" כפריט` : `לא נמצא מוצר. הוסף "${t}" כפריט`));
+  }
+  function draw() {
+    list.replaceChildren(...items.map((x, i) => {
+      const price = amountInput(x.price, 'מחיר ליח׳');
+      price.classList.add('dpick-price');
+      price.addEventListener('input', () => { const v = num(price.value); x.price = v > 0 ? v : null; onTotal?.(total()); });
+      const step = (d) => { x.qty = Math.max(1, Math.min(999, (x.qty ?? 1) + d)); draw(); onTotal?.(total()); };
+      return h('div', { class: 'dpick-item' }, pic(x.image), h('span', { class: 'grow' }, x.name),
+        h('span', { class: 'dpick-qty' },
+          h('button', { type: 'button', 'aria-label': 'אחד פחות', disabled: (x.qty ?? 1) <= 1 || null, onclick: () => step(-1) }, '−'),
+          h('b', {}, String(x.qty ?? 1)),
+          h('button', { type: 'button', 'aria-label': 'עוד אחד', onclick: () => step(1) }, '+')),
+        price,
+        h('button', { class: 'icon-button', type: 'button', 'aria-label': 'הסר', title: 'הסר', onclick: () => { items.splice(i, 1); draw(); onTotal?.(total()); } }, oicon('delete', 18)));
+    }));
+  }
+  q.addEventListener('input', showFinds);
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finds.querySelector('button')?.click(); } });
+  draw();
+  return { el: h('div', { class: 'dpick' }, q, finds, list), items: () => items.map(({ pid, name, image, qty, price }) => ({ pid, name, image, qty: qty ?? 1, price })) };
+}
+/** The amount follows the items' prices while it is empty or still the last sum put in it; one typed by hand stays. */
+function followAmount(input, last = null) {
+  return (total) => {
+    const now = num(input.value);
+    if (now == null || now === last) { input.value = total ? amountText(total) : ''; last = total || null; }
+  };
+}
+
+/** A new customer (and maybe what they bought now), or one's details changed. */
+function debtCustomerDialog(link, ex) {
+  const nameIn = h('input', { class: 'search', value: ex?.name ?? '', placeholder: 'שם הלקוח' });
+  const phoneIn = h('input', { class: 'search', type: 'tel', value: ex?.phone ?? '', placeholder: 'לא חובה', style: 'direction:ltr;text-align:end' });
+  const noteIn = h('input', { class: 'search', value: ex?.note ?? '', placeholder: 'לא חובה' });
+  const amountIn = amountInput(null, 'לא חובה');
+  const picker = ex ? null : debtItemsPicker([], followAmount(amountIn));
+  const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
+    const name = nameIn.value.trim();
+    if (!name) { nameIn.focus(); return; }
+    const amount = num(amountIn.value);
+    if (Number.isNaN(amount) || amount < 0) { amountIn.focus(); alert('הסכום לא תקין.'); return; }
+    const r = await debtAct('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items() }) });
+    if (!r) return;
+    e.target.closest('dialog').close();
+    if (!ex) location.hash = debtLink(link, r.customer.id);
+  } }, ex ? 'שמור' : 'הוסף');
+  ordDialog(ex ? 'פרטי הלקוח' : 'לקוח חדש בהקפה', h('div', { class: 'mn-form' },
+    field('שם', nameIn), field('טלפון (לתזכורת בוואטסאפ)', phoneIn),
+    picker ? field('פריטים שלקח', picker.el) : null,
+    ex ? null : field('קנה עכשיו ב-', amountIn),
+    field('הערה', noteIn)), [closeBtn(), save], 'debt-dialog');
+  nameIn.focus();
+}
+
+/** Bought on credit, paid back, a correction (plus or minus, with its reason); or [ln], one written already, edited. */
+function debtEntryDialog(c, kind, ln) {
+  let sign = ln && ln.amount < 0 ? -1 : 1;
+  const amountIn = amountInput(ln ? Math.abs(ln.amount) : null);
+  const noteIn = h('input', { class: 'search', value: ln?.note ?? '', placeholder: kind === 'fix' ? 'חובה: מה תוקן ולמה' : kind === 'buy' ? 'לא חובה, למשל: ישלם ביום חמישי' : 'לא חובה, למשל: מזומן' });
+  const picker = kind === 'pay' ? null : debtItemsPicker(ln?.items, followAmount(amountIn, ln && itemsSum(ln.items) === Math.abs(ln.amount) ? Math.abs(ln.amount) : null));
+  // The debt as it would be without this line, for the warning when it is edited.
+  const base = c.balance - (ln ? (ln.kind === 'pay' ? -ln.amount : ln.amount) : 0);
+  const title = ln ? `עריכת רישום: ${DEBT_KIND[kind][0]}` : { buy: `${c.name} קנה בהקפה`, pay: `${c.name} שילם`, fix: 'תיקון טעות' }[kind];
+  const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
+    const amount = num(amountIn.value);
+    if (!(amount > 0)) { amountIn.focus(); alert('כתוב סכום.'); return; }
+    if (kind === 'fix' && !noteIn.value.trim()) { noteIn.focus(); alert('כתוב מה תוקן ולמה.'); return; }
+    if (kind === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${money(base)}. לרשום תשלום של ${money(amount)}? היתרה תהיה זכות לטובתו.`)) return;
+    const line = { amount: kind === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []) };
+    if (await debtAct(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind }), ...line })) e.target.closest('dialog').close();
+  } }, ln ? 'שמור' : 'רשום');
+  ordDialog(title, h('div', { class: 'mn-form' },
+    h('div', { class: 'mn-small muted' }, ln ? `נרשם על ידי ${ln.name} · ${whenText(ln.at)}. מה שהיה לפני העריכה נשמר.` : `חוב כרגע: ${money(c.balance)} · כל העובדים יראו את הרישום ומי רשם אותו.`),
+    kind === 'fix' ? segRow([[1, 'להוסיף לחוב'], [-1, 'להוריד מהחוב']], sign, (v) => { sign = v; }) : null,
+    picker ? field('פריטים שלקח', picker.el) : null,
+    field('סכום', amountIn),
+    field(kind === 'fix' ? 'סיבה' : 'הערה', noteIn)), [closeBtn(), save], 'debt-dialog');
+  (picker && !ln ? picker.el.querySelector('input') : amountIn).focus();
+}
+
+/** A follow-up with the customer: a call, a message, what they said. */
+function debtContactDialog(c) {
+  const noteIn = h('textarea', { class: 'search', rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
+  const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
+    if (!noteIn.value.trim()) { noteIn.focus(); return; }
+    if (await debtAct('debtContact', { id: c.id, note: noteIn.value.trim() })) e.target.closest('dialog').close();
+  } }, 'רשום');
+  ordDialog(`פנייה ל${c.name}`, h('div', { class: 'mn-form' }, h('div', { class: 'mn-small muted' }, 'כך כולם יודעים מי דיבר איתו ומה סוכם.'), field('מה היה', noteIn)), [closeBtn(), save]);
+  noteIn.focus();
+}
+
+/** A WhatsApp message to the customer with what they owe; written down as a follow-up. */
+function debtRemind(c) {
+  const digits = c.phone.replace(/\D/g, '');
+  const intl = c.phone.startsWith('+') ? digits : digits.startsWith('0') ? '972' + digits.slice(1) : digits;
+  open(`https://wa.me/${intl}?text=${encodeURIComponent(`שלום ${c.name}, תזכורת ידידותית מהחנות: היתרה הפתוחה שלך היא ${money(c.balance)}. תודה!`)}`, '_blank');
+  debtAct('debtContact', { id: c.id, note: `נשלחה תזכורת בוואטסאפ על ${money(c.balance)}` });
+}
+
+/** The debts tab, as on the phone: the customers who owe (the oldest debt first), then the rest; one open by [id]. */
+function debtsTab(link, id) {
+  if (id) return debtCustomerCard(link, id);
+  const d = debtFetch('list', 'debts', {});
+  const row = (c) => h('a', { class: 'ord-emp debt-row', href: debtLink(link, c.id), 'data-find': `${c.name} ${c.phone}`.toLowerCase(), 'data-archived': c.archived && c.balance <= 0 ? '1' : null },
+    h('span', { class: 'grow' }, h('div', { class: 'strong' }, c.name),
+      h('div', { class: 'mn-small muted' }, [c.balance > 0 && c.since ? `חייב מ${daysAgoText(c.since)}` : null,
+        c.lastContact ? `פנייה אחרונה: ${daysAgoText(c.lastContact.at)}, ${c.lastContact.name}` : c.balance > 0 ? 'עוד לא פנו אליו' : null,
+        c.archived && c.balance <= 0 ? 'בארכיון' : null].filter(Boolean).join(' · '))),
+    h('b', { class: c.balance > 0 ? 'danger-text' : '' }, money(c.balance)));
+  // The search hides rows without drawing again (the input keeps its focus); archived ones show only in a search.
+  const search = h('input', { class: 'search', type: 'search', placeholder: 'חפש לקוח לפי שם או טלפון…', autocomplete: 'off', oninput: (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    for (const r of e.target.closest('section').querySelectorAll('.debt-row')) r.style.display = (q ? r.dataset.find.includes(q) : !r.dataset.archived) ? '' : 'none';
+  } });
+  const owing = d?.customers?.filter((c) => c.balance > 0) ?? [];
+  const clear = d?.customers?.filter((c) => c.balance <= 0) ?? [];
+  const archived = clear.filter((c) => c.archived).length;
+  return h('section', { class: 'card cc-card' },
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, micon('card')), h('h2', {}, 'חובות לקוחות')),
+    !d ? h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })) : d.error ? h('p', { class: 'error' }, d.error) : [
+      h('p', {}, 'סה"כ חובות: ', h('b', {}, money(d.owed)), ` · ${owing.length} לקוחות חייבים`),
+      search,
+      h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => debtCustomerDialog(link, null) }, oicon('add'), 'לקוח חדש בהקפה'),
+      h('h3', {}, 'חייבים'),
+      owing.length ? owing.map(row) : h('p', { class: 'muted' }, 'אף לקוח לא חייב כרגע.'),
+      clear.length ? [h('h3', {}, 'בלי חוב'), clear.map((c) => { const r = row(c); if (c.archived) r.style.display = 'none'; return r; })] : null,
+      archived ? h('p', { class: 'mn-small muted' }, `${archived} לקוחות בארכיון (מופיעים בחיפוש)`) : null,
+    ]);
+}
+
+/** One customer: what they owe, the actions, every line with what they took and who wrote it (a line opens to edit). */
+function debtCustomerCard(link, id) {
+  const r = debtFetch('c:' + id, 'debt', { id });
+  const back = h('a', { href: link(2) }, '→ כל הלקוחות');
+  if (!r) return h('section', { class: 'card cc-card' }, back, h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
+  if (r.error) return h('section', { class: 'card cc-card' }, back, h('p', { class: 'error' }, DEBT_ERRORS[r.error] ?? r.error));
+  const c = r.customer;
+  const del = () => ordDialog(`למחוק את ${c.name}?`,
+    h('p', {}, c.balance > 0
+      ? `הלקוח עדיין חייב ${money(c.balance)}. אחרי המחיקה החוב לא ייספר יותר בסך החובות, והלקוח וההיסטוריה שלו לא יופיעו יותר.`
+      : 'הלקוח וההיסטוריה שלו לא יופיעו יותר ברשימה.'),
+    [dlgButton('ביטול'), dlgButton('כן, מחק', async () => {
+      try { await debtCall('debtDelete', { id: c.id }); }
+      catch (e) { alert(DEBT_ERRORS[e.message] ?? e.message); return; }
+      debtState.got = {};
+      location.hash = link(2);
+    }, 'text danger')]);
+  const btn = (label, onclick, cls = 'button outlined') => h('button', { class: cls, type: 'button', onclick }, label);
+  const lines = [...c.entries.map((e) => ({ ...e, type: e.kind })), ...c.contacts.map((x) => ({ ...x, type: 'contact' }))].sort((a, b) => b.at - a.at);
+  const items = (list) => (list?.length ? h('div', { class: 'debt-items' }, list.map((x) => h('div', {},
+    x.image ? h('img', { class: 'dpick-pic', src: x.image, alt: '', loading: 'lazy' }) : h('span', { class: 'dpick-pic' }),
+    h('span', { class: 'grow mn-small' }, x.name),
+    x.qty > 1 || x.price != null ? h('b', { class: 'mn-small' }, ltr([x.qty > 1 ? `${x.qty} × ` : '', x.price != null ? money(x.price) : ''].join('').trim())) : null))) : null);
+  return h('section', { class: 'card cc-card' },
+    back,
+    h('div', { class: 'card-title cc-title' }, h('h2', { class: 'grow' }, c.name), btn('עריכה', () => debtCustomerDialog(link, c), 'text')),
+    h('p', { class: 'muted' }, c.phone ? h('a', { href: `tel:${c.phone}` }, ltr(c.phone)) : 'אין טלפון'),
+    h('p', {}, 'חוב כרגע: ', h('b', { class: c.balance > 0 ? 'danger-text' : '' }, money(c.balance)),
+      c.balance > 0 && c.since ? ` · חוב פתוח מ${daysAgoText(c.since)}` : ''),
+    c.note ? h('p', { class: 'mn-small muted' }, c.note) : null,
+    h('div', { class: 'debt-actions' },
+      btn('+ קנה בהקפה', () => debtEntryDialog(c, 'buy'), 'button primary'),
+      btn('שילם', () => debtEntryDialog(c, 'pay'), 'button primary debt-pay'),
+      btn('תיעוד פנייה', () => debtContactDialog(c)),
+      btn('תיקון טעות', () => debtEntryDialog(c, 'fix')),
+      c.phone && c.balance > 0 ? btn('תזכורת בוואטסאפ', () => debtRemind(c)) : null,
+      c.balance <= 0 ? btn(c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)', () => debtAct('debtArchive', { id: c.id, archived: !c.archived })) : null),
+    h('h3', {}, 'היסטוריה'),
+    c.entries.length ? h('p', { class: 'mn-small muted' }, 'לחיצה על רישום פותחת אותו לעריכה.') : null,
+    lines.length ? lines.map((x) => h(x.type === 'contact' ? 'div' : 'button', {
+      class: 'ord-emp debt-line', type: x.type === 'contact' ? null : 'button', onclick: x.type === 'contact' ? null : () => debtEntryDialog(c, x.kind, x) },
+      pill(DEBT_KIND[x.type][0], DEBT_KIND[x.type][1]),
+      h('div', { class: 'grow' }, x.note ? h('div', {}, x.note) : null, x.type !== 'contact' ? items(x.items) : null,
+        h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}`),
+        x.edited ? h('div', { class: 'mn-small muted' }, `נערך על ידי ${x.edited.name} · ${whenText(x.edited.at)} (לפני העריכה: `, signedMoney(x.type, x.edited.was.amount), ')') : null),
+      x.type !== 'contact' ? h('b', {}, signedMoney(x.type, x.amount)) : null))
+      : h('p', { class: 'muted' }, 'אין עדיין רישומים.'),
+    h('p', { class: 'mn-small muted' }, `נפתח על ידי ${c.created.name} ב-${new Date(c.created.at).toLocaleDateString('he-IL')}`),
+    h('button', { class: 'button outlined ord-wide danger-text', type: 'button', onclick: del }, oicon('delete'), 'מחק לקוח'));
+}
 
 // --- alerts -----------------------------------------------------------------------------------
 /** What the employees wrote in [days] (today and yesterday) after [seenAt]. (The phone's core/ShiftAlerts.kt.) */
@@ -2615,7 +2871,7 @@ function empEnter() {
 function employeesView(query) {
   const today = M.todayIso();
   // The day moved to the money tab (owner, 2026-12-16): the month first, then the team.
-  const TABS = ['', 'team'];
+  const TABS = ['', 'team', 'debts'];
   const tab = Math.max(0, TABS.indexOf(query.get('tab') ?? ''));
   const day = /^\d{4}-\d{2}-\d{2}$/.test(query.get('d') ?? '') && query.get('d') <= today ? query.get('d') : today;
   const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : today.slice(0, 7);
@@ -2638,9 +2894,10 @@ function employeesView(query) {
     localSet(EMP_SEEN, String(Math.max(emp.since, newestEntry(days))));
   }
   pageAlerts = empBell(link);
-  const tabs = tabRow([[micon('list'), 'חודש'], [micon('person'), 'צוות']], tab, (i) => { location.hash = link(i); });
-  const body = h('div', { class: 'mn' }, tab === 0 ? empMonthCard(ym, day, today, link) : teamTab(link));
-  onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(1, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
+  // The customers' debts (owner, 2026-12-16): to see them and to delete one, as on the employees' page.
+  const tabs = tabRow([[micon('list'), 'חודש'], [micon('person'), 'צוות'], [micon('card'), 'חובות']], tab, (i) => { location.hash = link(i); });
+  const body = h('div', { class: 'mn' }, tab === 0 ? empMonthCard(ym, day, today, link) : tab === 1 ? teamTab(link) : debtsTab(link, query.get('c')));
+  onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(2, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
   return page('employees', 'עובדים', null, tabs, body);
 }
 

@@ -754,3 +754,26 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .rise-picture img { display: block; width: 100%; max-width: 640px; border-radius: 14px; border: 1px solid var(--outline); background: #fff; }
 .rises .row-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .rises .row-buttons button { flex: 1; min-width: 140px; }
+
+/* Customers who owe (owner, 2026-12-16): their debt, and delete. */
+.danger-text { color: var(--danger); }
+/* Debts on the owner's page (owner, 2026-12-16): the actions, the lines, and the items picked. */
+.debt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.debt-actions .debt-pay { background: #2E7D32; color: #fff; }
+.debt-line { width: 100%; text-align: start; align-items: flex-start; padding-block: 8px; gap: 8px; cursor: pointer; font: inherit; color: inherit; }
+div.debt-line { cursor: default; }
+.debt-row { text-decoration: none; color: inherit; padding-block: 6px; }
+.debt-items { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.debt-items > div { display: flex; align-items: center; gap: 8px; }
+.dpick { display: flex; flex-direction: column; gap: 6px; }
+.dpick-finds { border: 1px solid var(--grid); border-radius: 12px; overflow: hidden; }
+.dpick-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--grid); background: var(--lowest); text-align: start; font: inherit; color: inherit; cursor: pointer; }
+.dpick-list { display: flex; flex-direction: column; gap: 6px; }
+.dpick-item { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border: 1px solid var(--grid); border-radius: 12px; padding: 6px 8px; }
+.dpick-pic { width: 32px; height: 32px; object-fit: contain; background: var(--grid); border-radius: 8px; flex: none; display: inline-block; }
+img.dpick-pic { background: #fff; }
+.dpick-qty { display: inline-flex; align-items: center; gap: 2px; }
+.dpick-qty button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--grid); background: var(--lowest); cursor: pointer; padding: 0; }
+.dpick-qty b { min-width: 22px; text-align: center; }
+.dpick .dpick-price, .mn-dialog .form-row .dpick .dpick-price { width: 90px; flex: none; }
+.debt-dialog { width: min(560px, 94vw); }
