@@ -702,7 +702,11 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-table .pill { font-size: 11px; padding: 2px 8px; }
 .emp-table tfoot tr + tr td { border-top: 0; padding-top: 2px; }
 .emp-table tfoot tr:last-child td { font-size: 14px; }
-.emp-rate.missing { color: var(--warning); }
+.emp-rate.missing { color: var(--warning); text-decoration: none; }
+/* An employee's pay settings on their page (owner, 2026-12-16). */
+.emp-pay { display: grid; gap: 6px; }
+.emp-pay-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+.emp-pay-row:last-child { border-bottom: 0; }
 .emp-seg { display: flex; }
 .emp-seg .seg { flex: 1; }
 .emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

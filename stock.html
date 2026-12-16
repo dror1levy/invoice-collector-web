@@ -138,6 +138,7 @@
     .kv.sub span, .kv.sub b { color: var(--ink-2); font-weight: 500; }
     .wage-line { background: var(--success-bg); color: var(--success); border-radius: 12px; padding: 10px 12px; font-weight: 700; }
     .wage-line.warn { background: var(--warning-bg); color: var(--warning); }
+    .wage-line .wage-total { border-top: 1px solid currentColor; margin-top: 6px; padding-top: 6px; }
     /* One's advances and wages as a table (owner, 2026-12-14). */
     .tbl-wrap { overflow-x: auto; margin: 0 -4px; }
     .tbl { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); border-radius: 12px; overflow: hidden; }
@@ -424,7 +425,7 @@
     const ERRORS = {
       'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
-      'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
+      'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
@@ -1038,7 +1039,7 @@
     }
 
     function entryRow(e) {
-      const hours = e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` : null;
+      const hours = e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` + (e.travel ? ` · שכר ${ils(e.amount - e.travel)} + נסיעות ${ils(e.travel)}` : '') : null;
       return h(e.mine ? 'button' : 'div', { class: 'item', onclick: e.mine ? () => openSheet({ kind: 'entry', id: e.id }) : null },
         h('span', { class: `pill ${e.type}` }, TYPE_TEXT[e.type]),
         h('div', { class: 't' }, h('div', { class: 'name' }, e.note || (e.type === 'other' ? TYPE_TEXT[e.type] : e.mine ? 'אתה' : e.by)),
@@ -1117,16 +1118,27 @@
       const hoursField = h('div', { class: 'two' }, h('label', { class: 'field' }, 'משעה', fromIn), h('label', { class: 'field' }, 'עד שעה', toIn));
       // The wage: the hours at one's rate (kept on a wage written before, if the rate changed since).
       const wageRate = () => (ex?.type === 'wage' && ex.rate ? ex.rate : rate);
+      // Paid by the month: no day's wage (owner, 2026-12-16). By the day with travel: added to the
+      // wage, on a line of its own (as written, else today's), and can be taken off for the day.
+      const monthly = d.me.kind === 'monthly' && ex?.type !== 'wage';
+      const travel = ex?.type === 'wage' && ex.travel ? ex.travel : d.me.travel;
+      const travelBox = h('input', { type: 'checkbox', checked: !(ex?.type === 'wage' && ex.travel == null) || null });
+      const travelField = h('label', { class: 'check' }, travelBox, `כולל דמי נסיעה (${ils(travel)})`);
       const showWage = () => {
         const f = fromIn.value, t = toIn.value;
         wageLine.classList.toggle('warn', !wageRate());
+        travelField.hidden = !travel || !wageRate();
         if (!wageRate()) { wageLine.textContent = 'המנהל עוד לא הגדיר לך שכר שעתי, אז אי אפשר לרשום שכר יומי.'; return; }
-        wageLine.textContent = f && t && t > f ? `${hoursText(wageOf(f, t, wageRate()).hours)} · שכר יומי ${ils(wageOf(f, t, wageRate()).amount)}` : 'מאיזו שעה עד איזו שעה עבדת?';
+        if (!(f && t && t > f)) { wageLine.textContent = 'מאיזו שעה עד איזו שעה עבדת?'; return; }
+        const w = wageOf(f, t, wageRate());
+        const plus = travel && travelBox.checked ? travel : 0;
+        wageLine.replaceChildren(h('div', {}, `${hoursText(w.hours)} · שכר יומי ${ils(w.amount)}`),
+          plus ? h('div', {}, `נסיעות ${ils(plus)}`) : null, plus ? h('div', { class: 'wage-total' }, `סה"כ ${ils(w.amount + plus)}`) : null);
       };
-      fromIn.oninput = toIn.oninput = showWage;
+      fromIn.oninput = toIn.oninput = travelBox.onchange = showWage;
       const show = () => {
         const wage = type === 'wage';
-        amountField.hidden = wage; hoursField.hidden = !wage; wageLine.hidden = !wage;
+        amountField.hidden = wage; hoursField.hidden = !wage; wageLine.hidden = !wage; travelField.hidden = true;
         if (wage) showWage();
         noteLabel.textContent = wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
         noteIn.placeholder = type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
@@ -1137,7 +1149,7 @@
         if (type === 'wage') {
           if (!wageRate()) { toast('אין עדיין שכר שעתי'); return; }
           if (!fromIn.value || !toIn.value || toIn.value <= fromIn.value) { fromIn.focus(); toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה'); return; }
-          if (await dayCall('entry', { id: ex?.id, type, from: fromIn.value, to: toIn.value, note: noteIn.value.trim() })) { s.cs = null; toast('נרשם'); render(); }
+          if (await dayCall('entry', { id: ex?.id, type, from: fromIn.value, to: toIn.value, note: noteIn.value.trim(), travel: !travel || travelBox.checked })) { s.cs = null; toast('נרשם'); render(); }
           return;
         }
         const amount = amountOf(amountIn.value);
@@ -1150,8 +1162,8 @@
       }
       setTimeout(() => (ex ? null : type === 'wage' ? fromIn.focus() : amountIn.focus()), 50);
       return [h('h3', {}, ex ? 'תיקון רישום' : 'כסף שיצא מהקופה'),
-        seg([['advance', 'מקדמה'], ['wage', 'שכר יומי'], ['other', 'אחר']], type, (v) => { type = v; show(); }), who,
-        amountField, hoursField, wageLine,
+        seg([['advance', 'מקדמה'], monthly ? null : ['wage', 'שכר יומי'], ['other', 'אחר']].filter(Boolean), type, (v) => { type = v; show(); }), who,
+        amountField, hoursField, travelField, wageLine,
         h('label', { class: 'field' }, noteLabel, noteIn),
         h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'רשום'),
         ex ? h('button', { class: 'ghost danger-text', onclick: remove }, 'מחק') : null];
@@ -1212,7 +1224,7 @@
             h('select', { class: 'month', onchange: (e) => { s.mine = null; render(); loadMine(e.target.value); } },
               m.months.map((x) => h('option', { value: x, selected: x === m.month }, monthName(x))))),
           h('div', { class: 'totals' }, h('div', {}, h('span', {}, 'מקדמות'), h('b', {}, ils(m.advance + (m.manual ?? 0)))), h('div', {}, h('span', {}, 'שכר יומי'), h('b', {}, ils(m.wage)))),
-          m.hours ? h('div', { class: 'note-line' }, `${hoursText(m.hours)} בשכר יומי`) : null),
+          m.hours ? h('div', { class: 'note-line' }, `${hoursText(m.hours)} בשכר יומי`, m.travel ? ` · מתוכו נסיעות ${ils(m.travel)}` : '') : null),
         // The pay the owner sent (owner, 2026-12-14), then the advances.
         ...(m.pay ? payCard(m.pay, dayLetter) : []),
         h('div', { class: 'card' },
@@ -1223,13 +1235,14 @@
               h('tr', { class: it.note ? 'has-note' : null },
                 h('td', { class: 'nowrap' }, ddmm(it.date)), h('td', {}, dayLetter(it.date)),
                 h('td', {}, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type])),
-                h('td', { class: 'num' }, ils(it.amount)),
+                h('td', { class: 'num' }, ils(it.amount), it.travel ? h('div', { class: 'sub' }, `כולל נסיעות ${ils(it.travel)}`) : null),
                 hours ? h('td', { class: 'nowrap' }, it.from ? h('span', { class: 'ltr' }, `${it.from}–${it.to}`) : '', it.from ? h('div', { class: 'sub' }, hoursText(it.hours)) : null) : null),
               it.note ? h('tr', { class: 'note-row' }, h('td', { class: 'note', colspan: hours ? 5 : 4 }, it.note)) : null])),
             h('tfoot', {},
               m.advance ? h('tr', {}, h('td', { colspan: 3 }, 'מקדמות'), h('td', { class: 'num' }, ils(m.advance)), hours ? h('td', {}) : null) : null,
               m.manual ? h('tr', {}, h('td', { colspan: 3 }, 'מקדמות ידניות'), h('td', { class: 'num' }, ils(m.manual)), hours ? h('td', {}) : null) : null,
-              m.wage ? h('tr', {}, h('td', { colspan: 3 }, 'שכר יומי'), h('td', { class: 'num' }, ils(m.wage)), hours ? h('td', {}, m.hours ? hoursText(m.hours) : '') : null) : null,
+              m.wage ? h('tr', {}, h('td', { colspan: 3 }, 'שכר יומי'), h('td', { class: 'num' }, ils(Math.round((m.wage - (m.travel ?? 0)) * 100) / 100)), hours ? h('td', {}, m.hours ? hoursText(m.hours) : '') : null) : null,
+              m.travel ? h('tr', {}, h('td', { colspan: 3 }, 'נסיעות'), h('td', { class: 'num' }, ils(m.travel)), hours ? h('td', {}) : null) : null,
               h('tr', { class: 'total' }, h('td', { colspan: 3 }, 'סה"כ'), h('td', { class: 'num' }, ils(m.advance + m.wage + (m.manual ?? 0))), hours ? h('td', {}) : null))))
             : h('p', { class: 'muted' }, 'אין מקדמות או שכר יומי בחודש הזה.')),
       ];

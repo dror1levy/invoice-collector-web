@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=80';
-import { Data } from './data.js?v=80';
-import { timeChart } from './charts.js?v=80';
-import * as M from './money.js?v=80';
-import { account, matchAll, merge, parseStatement } from './card.js?v=80';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=80';
-import * as S from './orders.js?v=80';
-import * as Pay from './pay.js?v=80';
+import { CONFIG } from './config.js?v=81';
+import { Data } from './data.js?v=81';
+import { timeChart } from './charts.js?v=81';
+import * as M from './money.js?v=81';
+import { account, matchAll, merge, parseStatement } from './card.js?v=81';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=81';
+import * as S from './orders.js?v=81';
+import * as Pay from './pay.js?v=81';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=80';
+} from './logic.js?v=81';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2389,7 +2389,8 @@ function takenPart(d) {
     list.length ? list.map((e) =>
       h('div', { class: 'mn-row cash-entry clickable', role: 'button', tabindex: 0, onclick: () => entryDialog(d, e) }, pill(CASH_TYPE[e.type], CASH_TONE[e.type]),
         h('div', { class: 'grow' }, e.note || (e.type === 'other' ? CASH_TYPE[e.type] : e.by),
-          h('span', { class: 'mn-small muted' }, ' · ', [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` : null, hhmm(e.at)].filter(Boolean).join(' · '))),
+          h('span', { class: 'mn-small muted' }, ' · ', [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` : null,
+            e.travel ? `שכר ${money(e.amount - e.travel)} + נסיעות ${money(e.travel)}` : null, hhmm(e.at)].filter(Boolean).join(' · '))),
         h('b', {}, money(e.amount))))
       : h('p', { class: 'mn-small muted' }, 'לא יצא כסף מהקופה ביום הזה.'),
     h('button', { class: 'text emp-add', onclick: () => entryDialog(d, null) }, '+ כסף שיצא מהקופה'));
@@ -2410,7 +2411,8 @@ const EMP_SEEN = 'employees-seen-at';
 /** The server's errors, as on the employees' page. */
 const CASH_ERRORS = {
   'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.',
-  'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'bad employee': 'בחר עובד.', 'no rate': 'לעובד הזה עוד אין שכר שעתי. מגדירים אותו בלשונית "צוות".',
+  'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'bad employee': 'בחר עובד.', 'no rate': 'לעובד הזה עוד אין שכר שעתי. מגדירים אותו בדף העובד (צוות ← השם שלו).',
+  'monthly': 'העובד מוגדר חודשי: הוא מקבל תלוש, בלי שכר יומי מהקופה.', 'bad travel': 'כתוב כמה דמי נסיעה ליום.', 'bad kind': 'בחר עובד יומי או חודשי.',
 };
 
 let devCashOps = null;
@@ -2449,8 +2451,12 @@ function cashFetch(kind, k, op, body) {
 }
 const cashMonth = (ym) => cashFetch('months', ym, 'cashMonth', { month: ym });
 const cashDay = (date) => cashFetch('days', date, 'day', { date });
-/** The employees' hourly rates: {key: ₪ an hour}. */
-const cashRates = () => cashFetch('misc', 'rates', 'rates', {});
+/**
+ * How each one is paid (owner, 2026-12-16): {staff: {key: {kind, travelPaid, travel}}, rates, travel
+ * (a month's, the payslip's)}. Read once the list of employees is there: those not set yet get set.
+ */
+const cashStaff = () => (ord.state ? cashFetch('misc', 'staff', 'staff', { keys: empStaff().map((e) => e.key) }) : undefined);
+const KIND_TEXT = { daily: 'עובד יומי', monthly: 'עובד חודשי' };
 function cashRefresh() { cashState.months = {}; cashState.days = {}; cashState.misc = {}; }
 
 // --- alerts -----------------------------------------------------------------------------------
@@ -2599,21 +2605,35 @@ function entryDialog(d, ex) {
   const whoRow = field('של מי', whoSel), amountRow = field('סכום', amountIn);
   const hoursRow = h('div', { class: 'emp-two' }, field('משעה', fromIn), field('עד שעה', toIn));
   // The rate it was written at stays for the same employee; another's is theirs.
-  const rateFor = () => (ex?.type === 'wage' && ex.rate && whoSel.value === (ex.key ?? '') ? ex.rate : d.rates?.[whoSel.value] ?? null);
-  const showWage = () => {
-    const r = rateFor();
-    wageLine.classList.toggle('warn', !!whoSel.value && !r);
-    wageLine.textContent = !whoSel.value ? 'בחר עובד.' : !r ? 'לעובד הזה עוד אין שכר שעתי. מגדירים אותו בלשונית "צוות".'
-      : fromIn.value && toIn.value && toIn.value > fromIn.value ? `${hoursText(wageOf(fromIn.value, toIn.value, r).hours)} × ${money(r)} = ${money(wageOf(fromIn.value, toIn.value, r).amount)}` : `${money(r)} לשעה`;
+  const same = () => ex?.type === 'wage' && whoSel.value === (ex.key ?? '');
+  const rateFor = () => (same() && ex.rate ? ex.rate : d.rates?.[whoSel.value] ?? null);
+  // Travel added to a day's wage, for one paid by the day (owner, 2026-12-16): as written, else theirs now.
+  const travelFor = () => {
+    if (same() && ex.travel) return ex.travel;
+    const s = d.staff?.[whoSel.value];
+    return s?.kind === 'daily' && s.travelPaid && s.travel > 0 ? s.travel : null;
   };
-  fromIn.oninput = toIn.oninput = whoSel.onchange = showWage;
+  const travelBox = h('input', { type: 'checkbox', checked: !(ex?.type === 'wage' && ex.travel == null && travelFor()) || null });
+  const travelRow = h('label', { class: 'emp-check' }, travelBox, h('span', {}));
+  const showWage = () => {
+    const r = rateFor(), t = travelFor();
+    const monthly = d.staff?.[whoSel.value]?.kind === 'monthly' && !same();
+    wageLine.classList.toggle('warn', !!whoSel.value && (!r || monthly));
+    travelRow.style.display = type === 'wage' && whoSel.value && r && !monthly && t ? '' : 'none';
+    travelRow.lastChild.textContent = `כולל דמי נסיעה (${money(t)})`;
+    const hours = fromIn.value && toIn.value && toIn.value > fromIn.value ? wageOf(fromIn.value, toIn.value, r) : null;
+    const plus = t && travelBox.checked;
+    wageLine.textContent = !whoSel.value ? 'בחר עובד.' : monthly ? CASH_ERRORS.monthly : !r ? CASH_ERRORS['no rate']
+      : hours ? `${hoursText(hours.hours)} × ${money(r)} = ${money(hours.amount)}${plus ? ` + נסיעות ${money(t)} = ${money(hours.amount + t)}` : ''}` : `${money(r)} לשעה`;
+  };
+  fromIn.oninput = toIn.oninput = whoSel.onchange = travelBox.onchange = showWage;
   const show = () => {
     const wage = type === 'wage';
     noteLabel.textContent = wage ? 'הערה (לא חובה)' : 'סיבה (לא חובה)';
     noteIn.placeholder = type === 'advance' ? 'למשל: על חשבון המשכורת' : type === 'other' ? 'למשל: תשלום לשליח, חלב למטבח' : '';
     who.textContent = wage ? 'כל העובדים רואים את הסכום. את השעות רואים רק העובד ואתה.' : 'כל העובדים יראו את זה באותו יום.';
     const vis = (el, on) => { el.style.display = on ? '' : 'none'; };
-    vis(whoRow, type !== 'other'); vis(amountRow, !wage); vis(hoursRow, wage); vis(wageLine, wage);
+    vis(whoRow, type !== 'other'); vis(amountRow, !wage); vis(hoursRow, wage); vis(wageLine, wage); vis(travelRow, false);
     if (wage) showWage();
   };
   show();
@@ -2623,7 +2643,7 @@ function entryDialog(d, ex) {
     const base = { id: ex?.id, type, note: noteIn.value.trim(), ...(w ? { key: w.key, name: w.name } : {}) };
     if (type === 'wage') {
       if (!fromIn.value || !toIn.value || toIn.value <= fromIn.value) { fromIn.focus(); return; }
-      if (await empDayCall(d.date, 'entry', { ...base, from: fromIn.value, to: toIn.value })) dlg.close();
+      if (await empDayCall(d.date, 'entry', { ...base, from: fromIn.value, to: toIn.value, travel: !travelFor() || travelBox.checked })) dlg.close();
       return;
     }
     const amount = num(amountIn.value);
@@ -2637,7 +2657,7 @@ function entryDialog(d, ex) {
   } }, 'מחק') : null;
   const dlg = moneyDialog(ex ? 'תיקון רישום' : 'כסף שיצא מהקופה', h('div', { class: 'mn-form' },
     segRow([['advance', 'מקדמה'], ['wage', 'שכר יומי'], ['other', 'אחר']], type, (v) => { type = v; show(); }), who,
-    whoRow, amountRow, hoursRow, wageLine, h('label', { class: 'form-row' }, noteLabel, noteIn)),
+    whoRow, amountRow, hoursRow, travelRow, wageLine, h('label', { class: 'form-row' }, noteLabel, noteIn)),
   [del, h('span', { class: 'grow' }), closeBtn(), save]);
   if (!ex) whoSel.focus();
 }
@@ -2688,12 +2708,15 @@ function empMonthCard(ym, day, today, link) {
   const cell = (v) => h('td', { class: 'num' }, wholeAmount(v));
   // Out of the register here; the manual advances in a card of their own below (owner, 2026-12-16).
   const fromRegister = m.people.filter((p) => p.advance || p.wage);
+  // Travel in a column of its own when any was paid (owner, 2026-12-16); the wage without it.
+  const travel = fromRegister.some((p) => p.travel);
   return [h('section', { class: 'card mn-history' }, head,
     h('h3', { class: 'mn-label' }, 'מהקופה: מקדמות ושכר יומי לפי עובד'),
     fromRegister.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
-      h('thead', {}, h('tr', {}, ['עובד', 'שעות', 'שכר יומי', 'מקדמות', 'סה"כ'].map((x) => h('th', {}, x)))),
+      h('thead', {}, h('tr', {}, ['עובד', 'שעות', 'שכר יומי', travel ? 'נסיעות' : null, 'מקדמות', 'סה"כ'].filter(Boolean).map((x) => h('th', {}, x)))),
       h('tbody', {}, fromRegister.map((p) => h('tr', { class: 'clickable', title: 'כל המקדמות והשכר', onclick: () => { location.hash = personLink(p.name, ym); } },
-        h('td', { class: 'strong' }, p.name, ' ‹'), h('td', { class: 'num' }, p.hours ? ltr(String(p.hours)) : ''), cell(p.wage), cell(p.advance),
+        h('td', { class: 'strong' }, p.name, ' ‹'), h('td', { class: 'num' }, p.hours ? ltr(String(p.hours)) : ''), cell(Math.round((p.wage - (p.travel ?? 0)) * 100) / 100),
+        travel ? cell(p.travel) : null, cell(p.advance),
         h('td', { class: 'num strong' }, wholeAmount(p.advance + p.wage)))))))
       : h('p', { class: 'muted' }, 'לא יצאו מהקופה מקדמות או שכר יומי בחודש הזה.')),
     // The manual advances between the employees and the days, to stand out (owner, 2026-12-16).
@@ -2716,13 +2739,15 @@ function personView(name, ym, today, link) {
   const p = m && !m.error ? m.people.find((x) => x.name === name) : null;
   const tile = (label, v) => h('div', { class: 'mn-wm-tile' }, h('div', { class: 'mn-label' }, label), h('strong', {}, v));
   const who = p ?? empStaff().find((e) => e.name === name);
-  return page('employees', name, 'מקדמות ושכר יומי', null, back, h('div', { class: 'mn' },
+  return page('employees', name, 'הגדרות שכר, מקדמות ושכר יומי', null, back, h('div', { class: 'mn' },
+    // How they are paid, on top (owner, 2026-12-16: not on the team's list).
+    staffCard(who ? { key: who.key, name: who.name } : null),
     h('section', { class: 'mn-card mn-stack' },
       h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('person'), 'החודש'), pick),
       !m ? h('p', { class: 'muted' }, 'טוען…') : m.error ? h('p', { class: 'error' }, m.error) : [
         // From the register, the manual advances, and both (owner, 2026-12-16).
         h('div', { class: 'mn-wm three' }, tile('מהקופה', money((p?.advance ?? 0) + (p?.wage ?? 0))), tile('מקדמות ידניות', money(p?.manual ?? 0)), tile('סה"כ', money(p ? personTotal(p) : 0))),
-        p?.hours ? h('div', { class: 'mn-small muted' }, `${hoursText(p.hours)} בשכר יומי`) : null,
+        p?.hours ? h('div', { class: 'mn-small muted' }, `${hoursText(p.hours)} בשכר יומי`, p.travel ? ` · מתוכו נסיעות ${money(p.travel)}` : '') : null,
         !p ? h('p', { class: 'muted' }, `ל${name} אין מקדמות או שכר יומי בחודש הזה.`) : null,
       ]),
     // The manual advances above the register's long table, to stand out (owner, 2026-12-16).
@@ -2744,12 +2769,15 @@ function personTable(p, openDay) {
     h('tbody', {}, items.map((it) => [
       h('tr', { class: noteOf(it) ? 'has-note' : '', onclick: () => open(it) },
         h('td', { class: 'nowrap' }, ltr(shortDate(it.date))), h('td', {}, dayLetter(it.date)),
-        h('td', {}, pill(CASH_TYPE[it.type], CASH_TONE[it.type])), h('td', { class: 'num strong' }, money(it.amount)),
+        h('td', {}, pill(CASH_TYPE[it.type], CASH_TONE[it.type])),
+        // A wage with travel: the whole, and under it the wage and the travel (owner, 2026-12-16).
+        h('td', { class: 'num strong' }, money(it.amount), it.travel ? h('div', { class: 'mn-small muted' }, `שכר ${money(it.amount - it.travel)} + נסיעות ${money(it.travel)}`) : null),
         hours ? h('td', { class: 'nowrap' }, it.from ? [entryHours(it), h('div', { class: 'muted' }, hoursText(it.hours))] : '') : null),
       noteOf(it) ? h('tr', { class: 'emp-note-row', onclick: () => open(it) }, h('td', { colspan: hours ? 5 : 4 }, noteOf(it))) : null])),
     h('tfoot', {},
-      [['advance', 'מקדמות'], ['wage', 'שכר יומי']].filter(([t]) => p[t]).map(([t, label]) => h('tr', {},
-        h('td', { colspan: 3 }, label), h('td', { class: 'num' }, money(p[t])), hours ? h('td', {}, t === 'wage' && p.hours ? hoursText(p.hours) : '') : null)),
+      // The wage without its travel, the travel on a row of its own.
+      [['advance', 'מקדמות', p.advance], ['wage', 'שכר יומי', Math.round((p.wage - (p.travel ?? 0)) * 100) / 100], ['travel', 'נסיעות', p.travel ?? 0]].filter(([, , v]) => v).map(([t, label, v]) => h('tr', {},
+        h('td', { colspan: 3 }, label), h('td', { class: 'num' }, money(v)), hours ? h('td', {}, t === 'wage' && p.hours ? hoursText(p.hours) : '') : null)),
       h('tr', {}, h('td', { colspan: 3 }, 'סה"כ מהקופה'), h('td', { class: 'num' }, money(Math.round((p.advance + p.wage) * 100) / 100)), hours ? h('td', {}) : null))));
 }
 
@@ -2875,8 +2903,10 @@ function payColumns(d, scr, month) {
     const ed = d.edits[a.code] ?? {};
     const pref = scr.prefs.codes[a.code];
     let key = ed.key ?? pref ?? Pay.matchName(a.name, staff)?.key ?? null;
-    // Paid by the day this month (and not chosen by hand): no payslip.
-    if (!ed.key && !pref && key && taken(key)?.wage && !taken(key)?.advance && !taken(key)?.manualDeduct) key = SKIP;
+    // Paid by the day (and not chosen by hand): no payslip. Set on their page (owner, 2026-12-16);
+    // not set yet, by this month: a day's wage and nothing else.
+    const kind = scr.staff?.[key]?.kind;
+    if (!ed.key && !pref && key && (kind === 'daily' || (!kind && taken(key)?.wage && !taken(key)?.advance && !taken(key)?.manualDeduct))) key = SKIP;
     const e = staff.find((x) => x.key === key);
     const t = taken(key);
     const p = e ? {
@@ -2923,7 +2953,8 @@ function payView(ym, today, link) {
         h('option', { value: '', selected: !key || null, disabled: true }, 'בחר עובד'),
         staff.map((e) => h('option', { value: e.key, selected: e.key === key || null }, e.name)),
         h('option', { value: SKIP, selected: key === SKIP || null }, 'לא לכלול (בלי תלוש)')),
-      p && !p.rate ? h('div', { class: 'mn-small error pay-full' }, `ל${p.name} אין שכר שעתי. מגדירים אותו בלשונית "צוות".`) : null,
+      p && !p.rate ? h('div', { class: 'mn-small error pay-full' }, `ל${p.name} אין שכר שעתי. מגדירים אותו בדף העובד (צוות ← ${p.name}).`) : null,
+      p && scr.staff?.[key]?.kind === 'daily' ? h('div', { class: 'mn-small pay-warn pay-full' }, `${p.name} מוגדר עובד יומי. נבחר כאן ידנית, ולכן נכלל בסיכום.`) : null,
       p?.missing ? h('div', { class: 'mn-small pay-warn pay-full' }, `⚠ ${p.missing === 1 ? 'החתמה אחת' : `${p.missing} החתמות`} בלי יציאה: `,
         p.shifts.filter((s) => !s.to).map((s) => `${shortDate(s.date)} כניסה ${s.from}`).join(', '), '. השעות שלהן לא בסה"כ: אפשר לתקן את השעות בטבלה.') : null)));
 
@@ -2982,30 +3013,40 @@ function teamTab() {
   const share = (name, key) => ordShare(`היי ${name}, זה הקישור האישי שלך לאפליקציה של החנות (קופה ומלאי):\n${ORD_PAGE}#k=${key}\nכדאי להוסיף אותו למסך הבית (בתפריט הדפדפן: "הוסף למסך הבית").`);
   const hire = () => {
     const input = h('input', { class: 'search' });
+    // Paid by the day or the month, chosen when hired (owner, 2026-12-16); the rest on their page.
+    let kind = 'daily';
     const send = dlgButton('צור ושלח קישור', async () => {
       const n = input.value.trim();
-      try { const { key } = await ordCall('hire', { name: n }); share(n, key); ord.error = null; } catch (e) { ord.error = e.message; }
+      try {
+        const { key } = await ordCall('hire', { name: n });
+        share(n, key); ord.error = null;
+        cashState.misc.staff = await cashCall('staffSet', { key, kind }).catch(() => undefined);
+        if (!cashState.misc.staff) delete cashState.misc.staff;
+      } catch (e) { ord.error = e.message; }
       await ordLoading;
       await ordLoad(false);
     });
     send.disabled = true;
     input.addEventListener('input', () => { send.disabled = !input.value.trim(); });
-    ordDialog('הוסף עובד', h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'שם'), input), [dlgButton('ביטול'), send]);
+    ordDialog('הוסף עובד', h('div', { class: 'mn-form' }, h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'שם'), input),
+      segRow([['daily', 'עובד יומי'], ['monthly', 'עובד חודשי']], kind, (v) => { kind = v; }),
+      h('div', { class: 'mn-small muted' }, 'השכר השעתי ודמי הנסיעה: בדף של העובד, בלחיצה על השם.')), [dlgButton('ביטול'), send]);
     input.focus();
   };
-  const rates = cashRates();
-  const rate = rates && !rates.error ? rates.rates : null;
+  const st = cashStaff();
+  const ok = st && !st.error ? st : null;
   const ym = M.todayIso().slice(0, 7);
   return h('section', { class: 'card cc-card' },
     h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('person', 22)), h('h2', {}, 'צוות')),
-    h('p', { class: 'muted' }, 'לכל עובד קישור אישי לאפליקציה של החנות: הקופה, דיווח מלאי, והמקדמות שלו. השכר השעתי קובע את השכר היומי שהעובד רושם לפי השעות שעבד. לחיצה על שם פותחת את המקדמות והשכר שלו.'),
+    h('p', { class: 'muted' }, 'לכל עובד קישור אישי לאפליקציה של החנות: הקופה, דיווח מלאי, והמקדמות שלו. לחיצה על שם פותחת את הדף שלו: הגדרות השכר (יומי או חודשי, שכר שעתי, דמי נסיעה), המקדמות והשכר היומי.'),
     ord.error ? h('p', { class: 'error' }, ord.error) : null,
-    rates?.error ? h('p', { class: 'error' }, rates.error) : null,
+    st?.error ? h('p', { class: 'error' }, st.error) : null,
     !ord.state && ord.loading ? h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })) : null,
     ord.employees.filter((e) => e.active !== false).map((e) => h('div', { class: 'ord-emp' },
       h('a', { class: 'grow strong', href: personLink(e.name, ym) }, e.name),
-      h('button', { class: 'text emp-rate' + (rate && !rate[e.key] ? ' missing' : ''), type: 'button', disabled: !rate || null, onclick: () => rateDialog(e, rate[e.key]) },
-        !rate ? '…' : rate[e.key] ? `${money(rate[e.key])} לשעה` : 'שכר שעתי'),
+      // Daily or monthly, and a missing hourly rate stands out (owner, 2026-12-16); the rate itself on their page.
+      ok && !ok.rates[e.key] ? h('a', { class: 'emp-rate missing', href: personLink(e.name, ym) }, 'חסר שכר שעתי') : null,
+      ok?.staff[e.key]?.kind ? h('span', { class: 'emp-rate muted' }, ok.staff[e.key].kind === 'daily' ? 'יומי' : 'חודשי') : null,
       h('button', { class: 'icon-button', type: 'button', title: 'שלח את הקישור שוב', 'aria-label': 'שלח את הקישור שוב', onclick: () => share(e.name, e.key) }, oicon('share', 20)),
       h('button', { class: 'icon-button', type: 'button', title: 'בטל קישור', 'aria-label': 'בטל קישור', onclick: () =>
         ordDialog(`לבטל את הקישור של ${e.name}?`, h('p', {}, 'הקישור יפסיק לעבוד. אפשר להוסיף אותו שוב ולשלוח קישור חדש.'),
@@ -3013,28 +3054,70 @@ function teamTab() {
     h('button', { class: 'button outlined ord-wide', type: 'button', onclick: hire }, oicon('add'), 'הוסף עובד'));
 }
 
-/** An employee's hourly rate: set, changed or removed. Wages written before keep the rate they were written at. */
-function rateDialog(e, now) {
-  const input = amountInput(now, 'למשל 40');
+/**
+ * An employee's pay settings (owner, 2026-12-16), on their page: by the day (a day's wage out of the
+ * register, and travel added to it if paid) or by the month (a payslip, and its month's travel); the
+ * hourly rate for both. Wages written before keep the rate and travel they were written with.
+ */
+function staffDialog(e, st) {
+  const mine = st.staff[e.key] ?? {};
+  let kind = mine.kind ?? 'daily';
+  const rateIn = amountInput(st.rates[e.key], 'למשל 40');
+  const travelIn = amountInput(mine.travel, 'למשל 22.6');
+  const monthIn = amountInput(st.travel[e.key], '500');
+  const paid = h('input', { type: 'checkbox', checked: mine.travelPaid || null });
   const err = h('div', { class: 'mn-small error' });
-  const send = async (rate) => {
+  const dailyBox = h('div', { class: 'mn-form' },
+    h('label', { class: 'emp-check' }, paid, 'משולמים דמי נסיעה'),
+    field('נסיעות ליום (₪)', travelIn),
+    h('div', { class: 'mn-small muted' }, 'נוספים לשכר היומי בקופה, בשורה נפרדת, ולסכום שיצא מהקופה.'));
+  const monthBox = h('div', { class: 'mn-form' }, field('נסיעות לחודש (₪, בתלוש)', monthIn),
+    h('div', { class: 'mn-small muted' }, 'עובד חודשי מקבל תלוש: בלי שכר יומי ובלי נסיעות מהקופה. הנסיעות ממלאות את מסך השכר לחודש.'));
+  const show = () => {
+    dailyBox.style.display = kind === 'daily' ? '' : 'none';
+    monthBox.style.display = kind === 'monthly' ? '' : 'none';
+    travelIn.closest('.form-row').style.display = paid.checked ? '' : 'none';
+  };
+  paid.onchange = () => { show(); if (paid.checked) travelIn.focus(); };
+  const bad = (el) => { const v = num(el.value); return Number.isNaN(v) || v < 0; };
+  const save = h('button', { class: 'text', onclick: async () => {
+    for (const el of [rateIn, travelIn, monthIn]) if (bad(el)) { el.focus(); return; }
+    const travelPaid = kind === 'daily' && paid.checked;
+    if (travelPaid && !num(travelIn.value)) { travelIn.focus(); err.textContent = CASH_ERRORS['bad travel']; return; }
     try {
-      cashState.misc.rates = await cashCall('rate', { key: e.key, rate });
-      cashState.days = {}; cashState.months = {}; // the days carry the rates
+      cashState.misc.staff = await cashCall('staffSet', { key: e.key, kind, rate: num(rateIn.value), travelPaid, travel: num(travelIn.value),
+        monthTravel: kind === 'monthly' ? num(monthIn.value) : null });
+      // The days carry the rates, the pay screen the month's travel.
+      cashState.days = {}; cashState.months = {};
+      for (const k of Object.keys(cashState.misc)) if (k === 'rates' || k.startsWith('pay')) delete cashState.misc[k];
       dlg.close();
       render();
     } catch (x) { err.textContent = CASH_ERRORS[x.message] ?? x.message; }
-  };
-  const save = h('button', { class: 'text', onclick: () => {
-    const v = num(input.value);
-    if (!v || Number.isNaN(v) || v < 0) { input.focus(); return; }
-    send(v);
   } }, 'שמור');
-  const dlg = moneyDialog(`שכר שעתי · ${e.name}`, h('div', { class: 'mn-form' },
-    field('₪ לשעה', input), err,
-    h('div', { class: 'mn-small muted' }, 'שכר יומי שכבר נרשם נשאר לפי השכר שהיה כשנרשם.')),
-  [now ? h('button', { class: 'text danger', onclick: () => send(null) }, 'הסר') : null, h('span', { class: 'grow' }), closeBtn(), save]);
-  input.focus();
+  const dlg = moneyDialog(`הגדרות שכר · ${e.name}`, h('div', { class: 'mn-form' },
+    segRow([['daily', 'עובד יומי'], ['monthly', 'עובד חודשי']], kind, (v) => { kind = v; show(); }),
+    field('שכר שעתי (₪ לשעה)', rateIn), dailyBox, monthBox, err,
+    h('div', { class: 'mn-small muted' }, 'שכר יומי שכבר נרשם נשאר לפי השכר ודמי הנסיעה שהיו כשנרשם.')),
+  [h('span', { class: 'grow' }), closeBtn(), save]);
+  show();
+}
+
+/** The pay settings card on an employee's page (owner, 2026-12-16): daily or monthly, the hourly rate, travel. */
+function staffCard(who) {
+  const st = cashStaff();
+  const head = h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('wallet'), 'הגדרות שכר'),
+    st && !st.error && who ? h('button', { class: 'button outlined', type: 'button', onclick: () => staffDialog(who, st) }, oicon('edit'), 'עריכה') : null);
+  if (!who) return null;
+  if (!st) return h('section', { class: 'mn-card mn-stack' }, head, h('p', { class: 'muted' }, 'טוען…'));
+  if (st.error) return h('section', { class: 'mn-card mn-stack' }, head, h('p', { class: 'error' }, st.error));
+  const s = st.staff[who.key] ?? {}, rate = st.rates[who.key];
+  const row = (label, value, warn) => h('div', { class: 'emp-pay-row' }, h('span', { class: 'muted' }, label), h('b', { class: warn ? 'mn-bad' : null }, value));
+  return h('section', { class: 'mn-card mn-stack' }, head,
+    h('div', { class: 'emp-pay' },
+      row('סוג', KIND_TEXT[s.kind] ?? 'לא הוגדר', !s.kind),
+      row('שכר שעתי', rate ? `${money(rate)} לשעה` : 'לא הוגדר', !rate),
+      s.kind === 'daily' ? row('דמי נסיעה', s.travelPaid ? `${money(s.travel)} ליום` : 'לא משולמים') : null,
+      s.kind === 'monthly' ? row('נסיעות לחודש', st.travel[who.key] != null ? `${money(st.travel[who.key])} (בתלוש)` : 'לא הוגדר') : null));
 }
 
 /** This week and this month so far, each against the same days before (inside the day's card). */
