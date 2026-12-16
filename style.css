@@ -709,8 +709,6 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-pay-row:last-child { border-bottom: 0; }
 .emp-seg { display: flex; }
 .emp-seg .seg { flex: 1; }
-.emp-seg.wrap { flex-wrap: wrap; border-radius: 12px; }
-.emp-seg.wrap .seg { flex: 1 1 30%; }
 .emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .emp-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
@@ -798,3 +796,17 @@ img.dpick-pic { background: #fff; }
 .dpick-qty b { min-width: 22px; text-align: center; }
 .dpick .dpick-price, .mn-dialog .form-row .dpick .dpick-price { width: 90px; flex: none; }
 .debt-dialog { width: min(560px, 94vw); }
+/* Where the money came from (owner, 2026-12-16): tiles, two a row, an icon each. */
+.src-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.src-tile { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px; border: 1.5px solid var(--grid); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; font-size: 14px; text-align: start; line-height: 1.25; cursor: pointer; }
+.src-tile:hover { border-color: var(--outline); }
+.src-tile.on { border-color: var(--primary); background: var(--primary-bg); color: var(--primary-ink); box-shadow: 0 0 0 1px var(--primary) inset; }
+.src-tile:last-child { grid-column: 1 / -1; }
+.src-ic { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center; }
+.src-ic svg { width: 20px; height: 20px; }
+.src-ic.src-bit svg { width: 32px; height: 32px; }
+.src-debts { background: var(--success-bg); color: var(--success); }
+.src-bank { background: var(--info-bg); color: var(--info); }
+.src-dror { background: #EDE9FE; color: #5B21B6; }
+.src-other { background: var(--neutral-bg); color: var(--neutral); }
+:root[data-theme="dark"] .src-dror { background: #3B2F63; color: #DDD6FE; }

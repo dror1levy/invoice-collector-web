@@ -202,8 +202,16 @@
     .pill.off { background: var(--surface-2); color: var(--ink-2); }
     .off-head { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 12px 0 2px; display: flex; justify-content: space-between; }
     .item.off .amt { color: var(--ink-2); }
-    .seg.many { flex-wrap: wrap; }
-    .seg.many button { flex: 1 1 30%; }
+    .from-shift { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+    .src-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-self: stretch; }
+    .src-tile { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 14px; text-align: start; line-height: 1.25; }
+    .src-tile.on { border-color: var(--primary); background: #F0FDFA; box-shadow: 0 0 0 1px var(--primary) inset; }
+    .src-tile:last-child { grid-column: 1 / -1; }
+    .src-ic { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; }
+    .src-ic svg { width: 22px; height: 22px; }
+    .src-ic.src-bit { background: none; } .src-ic.src-bit svg { width: 34px; height: 34px; }
+    .src-debts { background: #DCFCE7; color: #166534; } .src-bank { background: #DBEAFE; color: #1E40AF; }
+    .src-dror { background: #EDE9FE; color: #5B21B6; } .src-other { background: #F3F4F6; color: #4B5563; }
     .src-label { font-size: 14px; font-weight: 600; color: var(--ink-2); margin-bottom: -6px; }
     .amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; unicode-bidi: plaintext; }
     .add { background: none; border: 1.5px dashed var(--outline); border-radius: 14px; padding: 12px; font-weight: 700; color: var(--primary); }
@@ -433,6 +441,7 @@
           async updateDay(d, change) { const rec = structuredClone(saved.days[d] ?? { date: d }); const out = change(rec); saved.days[d] = { ...rec, date: d }; keep(); return out; },
           async daysBetween(a, b) { return Object.values(saved.days).filter((x) => x.date >= a && x.date <= b).map((x) => structuredClone(x)); },
           async getSchedule() { return saved.schedule && structuredClone(saved.schedule); },
+          async shiftHours(d) { const S = await import('../cloud/stock/shifts.js'); return S.hoursOn(JSON.parse(localStorage.getItem('dev-shifts') ?? '{}')[S.weekOf(d)], d); },
           async updateSchedule(change) { const rec = structuredClone(saved.schedule ?? {}); change(rec); saved.schedule = rec; keep(); },
           async getPay(m) { return saved.pay?.[m] ? structuredClone(saved.pay[m]) : null; },
           async setPay(m, rec) { saved.pay = { ...saved.pay, [m]: structuredClone(rec) }; keep(); },
@@ -1060,6 +1069,14 @@
     const TYPE_TEXT = { advance: 'מקדמה', wage: 'שכר יומי', other: 'אחר', manual: 'מקדמה ידנית' };
     /** Where an advance's or a wage's money came from (owner, 2026-12-16); all but Dror's in the shortages. */
     const SRC_TEXT = { debts: 'מזומן מהחובות', bit: 'ביט מלקוח', bank: 'העברה בנקאית מלקוח', dror: 'העברה מדרור', other: 'מקור אחר' };
+    /** Each source's icon (owner, 2026-12-16): drawn here; Bit a badge of its word and color. */
+    const SRC_SVG = {
+      debts: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 6H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zm-1 10H4V8h16v8zm-8-7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 10.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>',
+      bit: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="3" width="22" height="18" rx="6" fill="#14A89A"/><text x="12" y="16.2" text-anchor="middle" font-size="11" font-weight="800" font-family="Arial, sans-serif" fill="#fff">bit</text></svg>',
+      bank: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 2 7v2h20V7L12 2zm0 2.2L17.5 7h-11L12 4.2zM4 11v6h2.5v-6H4zm5 0v6h2.5v-6H9zm4.5 0v6H16v-6h-2.5zm4.5 0v6h2.5v-6H18zM2 19v3h20v-3H2z"/></svg>',
+      dror: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h11.3a6.5 6.5 0 0 1 .9-5.6c-1.6-.3-3.1-.4-4.2-.4zm9 -1.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm.6 7v.8h-1.2v-.8c-.8-.2-1.4-.7-1.5-1.5h1.2c.1.4.4.6 1 .6s.9-.2.9-.5-.2-.5-1-.7c-1.1-.2-1.9-.6-1.9-1.5 0-.7.6-1.3 1.3-1.5v-.8h1.2v.8c.7.2 1.2.7 1.3 1.4h-1.2c-.1-.3-.4-.5-.8-.5s-.8.2-.8.5.3.4 1.1.6c1.1.3 1.8.6 1.8 1.6 0 .8-.6 1.3-1.4 1.5z"/></svg>',
+      other: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
+    };
     const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
     const ils = (x) => (x == null ? '—' : `₪${Number(x).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`);
     /** A typed amount: null when empty, NaN when not a number. */
@@ -1161,6 +1178,14 @@
       } }, label)));
       return el;
     }
+    /** The sources as tiles, two a row, an icon each; "another source" the whole row (owner, 2026-12-16). */
+    function srcTiles(now, pick) {
+      const el = h('div', { class: 'src-grid' }, Object.entries(SRC_TEXT).map(([v, label]) => h('button', {
+        type: 'button', class: now === v ? 'src-tile on' : 'src-tile', onclick: (e) => {
+          pick(v); for (const b of el.children) b.classList.toggle('on', b === e.currentTarget);
+        } }, h('span', { class: `src-ic src-${v}`, html: SRC_SVG[v] }), h('span', {}, label))));
+      return el;
+    }
     const moneyInput = (value, placeholder = '0') => h('input', { inputmode: 'decimal', placeholder, value: value ?? '' });
 
     function entrySheet(d) {
@@ -1173,10 +1198,13 @@
       const rate = d.me.rate;
       const amountIn = moneyInput(ex?.type === 'wage' ? null : ex?.amount);
       const noteIn = h('input', { value: ex?.note ?? '' });
-      const fromIn = h('input', { type: 'time', value: ex?.from ?? '' }), toIn = h('input', { type: 'time', value: ex?.to ?? '' });
+      // A new day's wage starts from one's hours in the day's shifts, to change (owner, 2026-12-16).
+      const shift = !ex && d.me.shift?.from && d.me.shift?.to ? d.me.shift : null;
+      const fromIn = h('input', { type: 'time', value: ex?.from ?? shift?.from ?? '' }), toIn = h('input', { type: 'time', value: ex?.to ?? shift?.to ?? '' });
       const noteLabel = h('span', {}), who = h('div', { class: 'sub' }), wageLine = h('div', { class: 'wage-line' });
       const amountField = h('label', { class: 'field' }, 'סכום', amountIn);
-      const hoursField = h('div', { class: 'two' }, h('label', { class: 'field' }, 'משעה', fromIn), h('label', { class: 'field' }, 'עד שעה', toIn));
+      const hoursField = h('div', {}, h('div', { class: 'two' }, h('label', { class: 'field' }, 'משעה', fromIn), h('label', { class: 'field' }, 'עד שעה', toIn)),
+        shift ? h('div', { class: 'sub from-shift' }, 'השעות מהסידור של היום. אם עבדת אחרת, שנה אותן.') : null);
       // The wage: the hours at one's rate (kept on a wage written before, if the rate changed since).
       const wageRate = () => (ex?.type === 'wage' && ex.rate ? ex.rate : rate);
       // Paid by the month: no day's wage (owner, 2026-12-16). By the day with travel: added to the
@@ -1204,8 +1232,7 @@
       let src = ex?.src ?? null, biz = ex?.src === 'other' ? !ex.off : null;
       const title = h('h3', {});
       const srcLabel = h('div', { class: 'src-label' }, 'מאיפה הכסף?');
-      const srcSeg = seg(Object.entries(SRC_TEXT), src, (v) => { src = v; show(); });
-      srcSeg.classList.add('many');
+      const srcSeg = srcTiles(src, (v) => { src = v; show(); });
       const bizLabel = h('div', { class: 'src-label' }, 'הכסף יצא מהכנסות העסק?');
       const bizSeg = seg([['yes', 'כן'], ['no', 'לא']], biz == null ? null : biz ? 'yes' : 'no', (v) => { biz = v === 'yes'; show(); });
       const offNow = () => (src ? src === 'dror' || (src === 'other' && biz === false) : !!ex?.off);

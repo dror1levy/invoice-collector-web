@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=93';
-import { Data } from './data.js?v=93';
-import { timeChart } from './charts.js?v=93';
-import * as M from './money.js?v=93';
-import { account, matchAll, merge, parseStatement } from './card.js?v=93';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=93';
-import * as S from './orders.js?v=93';
-import * as Pay from './pay.js?v=93';
-import * as R from './rises.js?v=93';
+import { CONFIG } from './config.js?v=94';
+import { Data } from './data.js?v=94';
+import { timeChart } from './charts.js?v=94';
+import * as M from './money.js?v=94';
+import { account, matchAll, merge, parseStatement } from './card.js?v=94';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=94';
+import * as S from './orders.js?v=94';
+import * as Pay from './pay.js?v=94';
+import * as R from './rises.js?v=94';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=93';
+} from './logic.js?v=94';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2491,6 +2491,25 @@ function takenPart(d) {
 const CASH_TYPE = { advance: 'מקדמה', wage: 'שכר יומי', other: 'אחר', manual: 'מקדמה ידנית' };
 /** Where an advance's or a wage's money came from (owner, 2026-12-16), as the employees' page has it. */
 const CASH_SRC = { debts: 'מזומן מהחובות', bit: 'ביט מלקוח', bank: 'העברה בנקאית מלקוח', dror: 'העברה מדרור', other: 'מקור אחר' };
+/** Each source's icon (owner, 2026-12-16): drawn here; Bit a badge of its word and color. */
+const SRC_SVG = {
+  debts: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 6H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zm-1 10H4V8h16v8zm-8-7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 10.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>',
+  bit: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="3" width="22" height="18" rx="6" fill="#14A89A"/><text x="12" y="16.2" text-anchor="middle" font-size="11" font-weight="800" font-family="Arial, sans-serif" fill="#fff">bit</text></svg>',
+  bank: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 2 7v2h20V7L12 2zm0 2.2L17.5 7h-11L12 4.2zM4 11v6h2.5v-6H4zm5 0v6h2.5v-6H9zm4.5 0v6H16v-6h-2.5zm4.5 0v6h2.5v-6H18zM2 19v3h20v-3H2z"/></svg>',
+  dror: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h11.3a6.5 6.5 0 0 1 .9-5.6c-1.6-.3-3.1-.4-4.2-.4zm9 -1.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm.6 7v.8h-1.2v-.8c-.8-.2-1.4-.7-1.5-1.5h1.2c.1.4.4.6 1 .6s.9-.2.9-.5-.2-.5-1-.7c-1.1-.2-1.9-.6-1.9-1.5 0-.7.6-1.3 1.3-1.5v-.8h1.2v.8c.7.2 1.2.7 1.3 1.4h-1.2c-.1-.3-.4-.5-.8-.5s-.8.2-.8.5.3.4 1.1.6c1.1.3 1.8.6 1.8 1.6 0 .8-.6 1.3-1.4 1.5z"/></svg>',
+  other: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
+};
+/** The sources as tiles, two a row, an icon each; "another source" the whole row (owner, 2026-12-16). */
+function srcTiles(now, pick) {
+  const el = h('div', { class: 'src-grid' }, Object.entries(CASH_SRC).map(([v, label]) => {
+    const ic = h('span', { class: `src-ic src-${v}` });
+    ic.innerHTML = SRC_SVG[v];
+    return h('button', { type: 'button', class: now === v ? 'src-tile on' : 'src-tile', onclick: (e) => {
+      pick(v); for (const b of el.children) b.classList.toggle('on', b === e.currentTarget);
+    } }, ic, h('span', {}, label));
+  }));
+  return el;
+}
 const CASH_TONE = { advance: 'info', wage: 'success', other: 'warning', manual: 'primary' };
 const cashState = { months: {}, days: {}, misc: {}, loading: new Set() };
 const empPath = (hash) => /^#\/employees/.test(hash);
@@ -2516,6 +2535,7 @@ async function devCash(op, body) {
       async updateDay(d, change) { const rec = structuredClone(saved.days[d] ?? { date: d }); const out = change(rec); saved.days[d] = { ...rec, date: d }; keep(); return out; },
       async daysBetween(a, b) { return Object.values(saved.days).filter((x) => x.date >= a && x.date <= b).map((x) => structuredClone(x)); },
       async getSchedule() { return saved.schedule && structuredClone(saved.schedule); },
+      async shiftHours(d) { const S = await import('../cloud/stock/shifts.js'); return S.hoursOn(JSON.parse(localGet('dev-shifts') ?? '{}')[S.weekOf(d)], d); },
       async updateSchedule(change) { const rec = structuredClone(saved.schedule ?? {}); change(rec); saved.schedule = rec; keep(); },
       async getPay(m) { return saved.pay?.[m] ? structuredClone(saved.pay[m]) : null; },
       async setPay(m, rec) { saved.pay = { ...saved.pay, [m]: structuredClone(rec) }; keep(); },
@@ -3062,7 +3082,18 @@ function entryDialog(d, ex) {
   const whoSel = h('select', { class: 'select' }, h('option', { value: '' }, 'בחר עובד'),
     staff.map((w) => h('option', { value: w.key, selected: w.key === first || null }, w.name)));
   const whoRow = field('של מי', whoSel), amountRow = field('סכום', amountIn);
-  const hoursRow = h('div', { class: 'emp-two' }, field('משעה', fromIn), field('עד שעה', toIn));
+  // A new day's wage starts from the employee's hours in the day's shifts, to change (owner, 2026-12-16):
+  // filled when one is chosen, unless the hours were typed.
+  const shiftNote = h('div', { class: 'mn-small muted' }, 'השעות מהסידור של היום. אפשר לשנות.');
+  const hoursRow = h('div', {}, h('div', { class: 'emp-two' }, field('משעה', fromIn), field('עד שעה', toIn)), shiftNote);
+  let typed = !!ex;
+  const fromShift = () => {
+    const sh = typed ? null : d.shifts?.[whoSel.value];
+    const ok = !!(sh?.from && sh?.to);
+    if (!typed) { fromIn.value = ok ? sh.from : ''; toIn.value = ok ? sh.to : ''; }
+    shiftNote.style.display = ok ? '' : 'none';
+  };
+  fromShift();
   // The rate it was written at stays for the same employee; another's is theirs.
   const same = () => ex?.type === 'wage' && whoSel.value === (ex.key ?? '');
   const rateFor = () => (same() && ex.rate ? ex.rate : d.rates?.[whoSel.value] ?? null);
@@ -3086,13 +3117,14 @@ function entryDialog(d, ex) {
     wageLine.textContent = !whoSel.value ? 'בחר עובד.' : monthly ? CASH_ERRORS[d.staff[whoSel.value].kind === 'none' ? 'no pay' : 'monthly'] : !r ? CASH_ERRORS['no rate']
       : hours ? `${hoursText(hours.hours)} × ${money(r)} = ${money(hours.amount)}${plus ? ` + נסיעות ${money(t)} = ${money(hours.amount + t)}` : ''}` : `${money(r)} לשעה`;
   };
-  fromIn.oninput = toIn.oninput = whoSel.onchange = travelBox.onchange = showWage;
+  fromIn.oninput = toIn.oninput = () => { typed = true; shiftNote.style.display = 'none'; showWage(); };
+  whoSel.onchange = () => { fromShift(); showWage(); };
+  travelBox.onchange = showWage;
   // Where the money came from (owner, 2026-12-16): a source each, a choice needed. All but Dror's
   // transfer are the business's income and in the shortages; "another source" asks, with who or how.
   // One written before (no source) keeps its {off}.
   let src = ex?.src ?? null, biz = ex?.src === 'other' ? !ex.off : null;
-  const srcSeg = segRow(Object.entries(CASH_SRC), src, (v) => { src = v; show(); });
-  srcSeg.classList.add('wrap');
+  const srcSeg = srcTiles(src, (v) => { src = v; show(); });
   const srcRow = field('מאיפה הכסף?', srcSeg);
   const bizRow = field('הכסף יצא מהכנסות העסק?', segRow([['yes', 'כן'], ['no', 'לא']], biz == null ? null : biz ? 'yes' : 'no', (v) => { biz = v === 'yes'; show(); }));
   const srcWarn = h('div', { class: 'emp-wage warn' });
