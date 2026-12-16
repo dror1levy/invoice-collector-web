@@ -1566,7 +1566,7 @@
           const hrs = shiftHours(c.from, c.to);
           return h('button', { class: 'cell' + (d.today ? ' today' : '') + (double ? ' double' : '') + (!c.people.length ? ' empty' : ''), 'aria-label': `${name} ${d.name}`,
             // As one box, a sheet for both shifts, with a tab for each (owner, 2026-12-16).
-            onclick: () => { s.ss = { day: i, slot, both: double }; render(); } },
+            onclick: () => { s.ss = { day: i, slot }; render(); } },
             c.people.map((p) => h('span', { class: 'who' + (p.mine ? ' me' : '') }, p.name)),
             // Under the names, small and grey, the hours; a note only as a speech bubble (owner, 2026-12-16).
             hrs || c.note ? h('span', { class: 'nt' }, hrs ? h('span', {}, hrs) : null,
@@ -1608,12 +1608,8 @@
       const close = () => { s.ss = null; render(); };
       const names = (c) => c.people.map((p) => p.name).join(', ');
       const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
+      // A merged box opens as the double it is: no "רק בוקר / רק ערב" (owner, 2026-12-16: confusing).
       const merged = shiftBoxes(d)[0][3];
-      const view = merged ? (ss.both ? 'double' : ss.slot) : null;
-      const tabs = merged ? h('div', { class: 'seg' }, [['double', 'כפולה'], ['morning', 'רק בוקר'], ['evening', 'רק ערב']].map(([v, label]) => h('button', {
-        type: 'button', class: view === v ? 'on' : null,
-        onclick: () => { s.ss = { day: ss.day, slot: v === 'double' ? 'morning' : v, both: v === 'double' }; render(); },
-      }, label))) : null;
       // People to choose from: one only, or no one; one who left and is still in the shift too.
       const radios = (c, group, onChange) => {
         const list = [...w.people, ...c.people.filter((p) => !w.people.some((x) => x.key === p.key))];
@@ -1685,12 +1681,12 @@
         return { hours, els: [hoursEl, pickerEl], ok, set };
       };
       const sheet = (title, ...body) => [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
-        h('h3', {}, title), h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`), tabs, ...body,
+        h('h3', {}, title), h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`), ...body,
         h('button', { class: 'ghost', onclick: close }, 'סגור'))];
       const noteField = (value) => h('input', { type: 'text', value, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
 
       // A merged box, kept a double: who is in both, the day's start (the morning's) and end (the evening's), a note.
-      if (view === 'double') {
+      if (merged) {
         const m = d.slots.morning, e = d.slots.evening, mine = !!m.people[0]?.mine;
         const pick = radios(m, 'both', () => pending(''));
         const hf = hoursField({ from: m.from, to: e.to }, null);
@@ -1710,32 +1706,12 @@
           done('הסידור נשמר');
         };
         return sheet(`משמרת כפולה, יום ${d.name}`,
-          h('button', { class: 'ghost', onclick: () => { pick.set(mine ? '' : w.me.key); pending(mine ? 'בלחיצה על שמור: הסרה שלך מהכפולה.' : `בלחיצה על שמור: שיבוץ שלך במקום ${names(m)}, בוקר וערב.`); } }, mine ? 'הסר אותי מהכפולה' : `שבץ אותי במקום ${names(m)}`),
+          // Taking oneself off the double is done at once: a message, the sheet closes, the morning and the evening empty (owner, 2026-12-16).
+          h('button', { class: 'ghost', onclick: () => { if (mine) return double(w.me.key, true); pick.set(w.me.key); pending(`בלחיצה על שמור: שיבוץ שלך במקום ${names(m)}, בוקר וערב.`); } }, mine ? 'הסר אותי מהכפולה' : `שבץ אותי במקום ${names(m)}`),
           pendingEl,
           h('div', { class: 'note-line' }, 'או בחר מי בשתי המשמרות:'),
           pick.els,
           h('div', { class: 'note-line' }, 'שעת התחלה (בוקר) ושעת סיום (ערב):'),
-          hf.els,
-          h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
-          h('button', { class: 'primary', onclick: save }, 'שמור'));
-      }
-
-      // A merged box, only one shift kept: the other goes, the box splits; the kept one's hours and note as shown.
-      if (view) {
-        const keep = view, drop = view === 'morning' ? 'evening' : 'morning';
-        const c = d.slots[keep];
-        const hf = hoursField({ from: c.from || c.usual?.from, to: c.to || c.usual?.to }, keep);
-        const noteIn = noteField(c.note);
-        const save = async () => {
-          if (!hf.ok()) return;
-          const note = noteIn.value.trim();
-          if (!(await shiftCall('shiftCell', { day: ss.day, slot: drop, person: '' }))) return;
-          const changed = { ...(hf.hours.from !== (c.from ?? '') ? { from: hf.hours.from } : {}), ...(hf.hours.to !== (c.to ?? '') ? { to: hf.hours.to } : {}), ...(note !== c.note ? { note } : {}) };
-          if (Object.keys(changed).length && !(await shiftCall('shiftCell', { day: ss.day, slot: keep, ...changed }))) return;
-          done(`נשארה רק משמרת ה${slotName(keep)}`);
-        };
-        return sheet(`משמרת ${slotName(keep)}, יום ${d.name}`,
-          h('div', { class: 'note-line' }, `רק משמרת ה${slotName(keep)} של ${names(c)} תישאר. משמרת ה${slotName(drop)} תימחק.`),
           hf.els,
           h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
           h('button', { class: 'primary', onclick: save }, 'שמור'));
@@ -1791,7 +1767,8 @@
       const pickDouble = () => {
         dbl = true;
         if (!meBoth) hf.set(doubleHours);
-        pick.set(pick.now);
+        // The choice shows who the double is for: me (it was set back to who is in the shift, often "אף אחד").
+        pick.set(meBoth ? '' : w.me.key);
         pending(meBoth ? 'בלחיצה על שמור: הסרה שלך מהמשמרת הכפולה.' : 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.');
       };
       return sheet(`משמרת ${slotName(ss.slot)}, יום ${d.name}`,
