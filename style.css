@@ -842,3 +842,47 @@ img.dpick-pic { background: #fff; }
 .emp-hours .dial text.in { font-size: 14px; font-weight: 600; }
 .emp-hours .dial text.on { fill: var(--on-primary); }
 .emp-hours .dial text.off { opacity: .22; }
+
+/* The week's shifts and the requests on the employees' tab (owner, 2026-12-17), as on the employees' page. */
+.rs-week { display: flex; align-items: center; gap: 6px; }
+.rs-week-t { display: flex; flex-direction: column; align-items: center; }
+.rs-week-t b { font-size: 18px; }
+.rs-grid { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 6px; align-items: stretch; max-width: 640px; }
+.rs-hd { font-size: 12px; font-weight: 700; color: var(--ink-2); text-align: center; }
+.rs-day { display: flex; flex-direction: column; justify-content: center; font-weight: 700; font-size: 14px; padding: 4px 2px; }
+.rs-day span { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.rs-day.today { color: var(--primary); }
+.rs-cell { background: var(--surface-2); border: 1px solid transparent; border-radius: 12px; padding: 6px; min-height: 52px; text-align: start; color: var(--ink);
+  display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; font: inherit; cursor: pointer; }
+.rs-cell:hover { border-color: var(--outline); }
+.rs-cell.today { border-color: var(--primary); }
+.rs-cell.double { grid-column: span 2; }
+.rs-cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
+.rs-cell.closed { background: none; border: 1px dashed var(--grid); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; cursor: default; }
+.rs-who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
+.rs-who.me { background: var(--primary-bg); color: var(--primary-ink); }
+.rs-nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+.rs-note svg { width: 13px; height: 13px; display: block; transform: scaleX(-1); }
+.rs-tag { flex-basis: 100%; font-size: 10.5px; font-weight: 700; color: #92400E; }
+.rs-tag span { background: #FEF3C7; border-radius: 99px; padding: 1px 6px; }
+.rs-log { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.rs-log b { color: var(--ink); }
+.rs-dialog { width: min(440px, 94vw); }
+.rs-form { display: flex; flex-direction: column; gap: 8px; }
+.rs-main.put { background: var(--primary-bg); color: var(--primary-ink); border-color: transparent; }
+.rs-main.take { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
+.rs-pending { color: var(--primary); font-weight: 700; font-size: 14px; }
+.rs-pending:empty { display: none; }
+.rs-radio { cursor: pointer; }
+.rq-head { display: flex; align-items: baseline; gap: 8px; }
+.rq-row { display: flex; align-items: stretch; border: 1px solid var(--grid); border-radius: 16px; background: var(--lowest); overflow: hidden; }
+.rq-main { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: inherit; text-decoration: none; min-width: 0; }
+.rq-main:hover { background: var(--surface-2); }
+.rq-count { display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: 20px; line-height: 1; color: var(--primary); min-width: 40px; }
+.rq-count small { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 2px; }
+.rq-plus { border: 0; border-inline-start: 1px solid var(--grid); background: var(--surface-2); color: var(--primary); font: inherit; font-weight: 800; font-size: 16px; min-width: 56px; cursor: pointer; }
+.rq-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.rq-step { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
+.rq-step.past { color: var(--success); }
+.rq-step.on { background: var(--primary); color: var(--on-primary); font-weight: 700; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 18px; border-radius: 12px; z-index: 1000; font-size: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }

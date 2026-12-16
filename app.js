@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=97';
-import { Data } from './data.js?v=97';
-import { timeChart } from './charts.js?v=97';
-import * as M from './money.js?v=97';
-import { account, matchAll, merge, parseStatement } from './card.js?v=97';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=97';
-import * as S from './orders.js?v=97';
-import * as Pay from './pay.js?v=97';
-import * as R from './rises.js?v=97';
+import { CONFIG } from './config.js?v=98';
+import { Data } from './data.js?v=98';
+import { timeChart } from './charts.js?v=98';
+import * as M from './money.js?v=98';
+import { account, matchAll, merge, parseStatement } from './card.js?v=98';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=98';
+import * as S from './orders.js?v=98';
+import * as Pay from './pay.js?v=98';
+import * as R from './rises.js?v=98';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=97';
+} from './logic.js?v=98';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2568,7 +2568,7 @@ const cashStaff = () => (ord.state ? cashFetch('misc', 'staff', 'staff', { keys:
 const KIND_TEXT = { daily: 'עובד יומי', monthly: 'עובד חודשי', none: 'ללא שכר (בעלים)' };
 /** The three kinds, for a choice (owner, 2026-12-16: the owner on the list is paid nothing). */
 const KIND_SEG = [['daily', 'יומי'], ['monthly', 'חודשי'], ['none', 'ללא שכר']];
-function cashRefresh() { cashState.months = {}; cashState.days = {}; cashState.misc = {}; debtState.got = {}; }
+function cashRefresh() { cashState.months = {}; cashState.days = {}; cashState.misc = {}; debtState.got = {}; roster.w = undefined; reqs.list = undefined; reqs.got = {}; }
 
 // --- customers' debts ("הקפה", owner 2026-12-16): as on the employees' page, to see and to delete -----
 // As on the phone and the employees' page (cloud/stock/debts.js): who owes and how much, a new customer,
@@ -2921,6 +2921,463 @@ function debtCustomerCard(link, id) {
           h('div', { class: 'mn-small muted' }, `${c.created.name} · ${whenText(c.created.at)}`)))));
 }
 
+// --- the week's shifts and the requests (owner, 2026-12-16: as on the phone's employees' tab) ----
+// As on the employees' page (web/stock.html) and the phone (RosterUi.kt, RequestsUi.kt): the week's
+// shifts, built and changed by everyone, a morning and an evening a day, one employee a shift; and the
+// customers' requests, the suggestions for products and for working better. Rules in cloud/stock/shifts.js
+// and cloud/stock/requests.js; the owner is a person there too (key "owner").
+const OWNER_ME = { owner: true, name: 'בעלים', key: null };
+let devShiftOps = null, devReqOps = null;
+/** Local testing only: the rules in the page, kept with the employees' page's test copy. */
+async function devShifts(op, body) {
+  if (!devShiftOps) {
+    const SH = await import('../cloud/stock/shifts.js');
+    const saved = JSON.parse(localGet('dev-shifts') ?? '{}');
+    const staff = [{ key: 'dev-dana-000000000000', name: 'דנה' }, { key: 'dev-avi-0000000000000', name: 'אבי' }];
+    devShiftOps = SH.shiftOps(SH.memoryShifts(saved, staff, () => localSet('dev-shifts', JSON.stringify(saved))), async () => {});
+  }
+  return structuredClone(await devShiftOps[op](OWNER_ME, body));
+}
+async function devReqs(op, body) {
+  if (!devReqOps) {
+    const RQ = await import('../cloud/stock/requests.js');
+    const saved = JSON.parse(localGet('dev-requests') ?? '{}');
+    devReqOps = RQ.requestOps(RQ.memoryRequests(saved, () => localSet('dev-requests', JSON.stringify(saved))), async () => {});
+  }
+  return structuredClone(await devReqOps[op](OWNER_ME, body));
+}
+const shiftApi = (op, body) => (ord.dev ? devShifts(op, body) : ordCall(op, body));
+const reqApi = (op, body) => (ord.dev ? devReqs(op, body) : ordCall(op, body));
+/** Drawn again when something comes, unless a dialog is open. */
+const empRedraw = () => { if (empPath(location.hash) && !document.querySelector('dialog[open]')) render(); };
+/** A short message at the bottom (as the employees' page's). */
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = h('div', { class: 'toast', role: 'status' }, msg);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+const SLOTS = [['morning', 'בוקר'], ['evening', 'ערב']];
+const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
+const ROSTER_ERRORS = {
+  'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן.', 'too many': 'במשמרת יש רק עובד אחד.',
+  'bad time': 'השעה לא תקינה.', 'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
+};
+const roster = { week: null, w: undefined, loading: false, busy: false };
+function rosterLoad() {
+  if (roster.loading || !ordConfigured()) return;
+  roster.loading = true;
+  shiftApi('shifts', roster.week ? { week: roster.week } : {}).then((r) => { roster.w = r.shifts; roster.week = r.shifts.week; }, (e) => { roster.w = { error: e.message }; })
+    .finally(() => { roster.loading = false; empRedraw(); });
+}
+/** Sends a change; the answer is the week again. False when refused. */
+async function rosterAct(op, body) {
+  if (roster.busy) return false;
+  roster.busy = true;
+  try { const r = await shiftApi(op, { week: roster.week, ...body }); roster.w = r.shifts; roster.week = r.shifts.week; return true; }
+  catch (e) { alert(ROSTER_ERRORS[e.message] ?? e.message); return false; }
+  finally { roster.busy = false; }
+}
+const goWeek = (week) => { roster.week = week; roster.w = null; render(); rosterLoad(); };
+/** The same people in the morning and the evening: one box over both, from the morning's start to the evening's end. */
+const shiftBoxes = (d) => {
+  const m = d.slots.morning, e = d.slots.evening, keys = (c) => c.people.map((p) => p.key).sort().join('\n');
+  if (!m.people.length || keys(m) !== keys(e)) return SLOTS.map(([slot, name]) => [slot, name, d.slots[slot], false]);
+  return [['morning', 'בוקר וערב', { ...m, to: e.to, note: [m.note, e.note].filter(Boolean).join(' · ') }, true]];
+};
+/** A morning starting later than the store opens, an evening ending earlier than it closes. */
+const shiftTags = (d, slot, double) => {
+  const m = d.slots.morning, e = d.slots.evening, tags = [];
+  if ((double || slot === 'morning') && m.people.length && m.from && m.usual?.from && m.from > m.usual.from) tags.push('התחלה מאוחרת');
+  if ((double || slot === 'evening') && e.people.length && e.to && e.usual?.to && e.to < e.usual.to) tags.push('סיום מוקדם');
+  return tags;
+};
+const shiftHours = (from, to) => (from && to ? ltr(`${from}–${to}`) : from ? ['מ-', ltr(from)] : to ? ['עד ', ltr(to)] : null);
+const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>';
+
+function rosterTab() {
+  const w = roster.w;
+  if (w === undefined) rosterLoad();
+  const card = (...body) => h('section', { class: 'card cc-card' },
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, micon('calendar')), h('h2', {}, 'סידור משמרות')), ...body);
+  if (!w) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
+  if (w.error) return card(h('p', { class: 'error' }, ROSTER_ERRORS[w.error] ?? w.error), h('button', { class: 'text', type: 'button', onclick: () => goWeek(null) }, 'לשבוע הזה'));
+  const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
+  const cells = w.days.flatMap((d, i) => [
+    h('div', { class: 'rs-day' + (d.today ? ' today' : '') }, d.name, h('span', {}, shortDate(d.date))),
+    // Saturday the store is closed: no shifts.
+    ...(d.closed ? [h('div', { class: 'rs-cell double closed' }, 'סגור')] : shiftBoxes(d).map(([slot, name, c, double]) => {
+      const hrs = shiftHours(c.from, c.to);
+      const ic = c.note ? h('span', { class: 'rs-note', title: c.note, 'aria-label': c.note }) : null;
+      if (ic) ic.innerHTML = NOTE_SVG;
+      return h('button', { class: 'rs-cell' + (d.today ? ' today' : '') + (double ? ' double' : '') + (!c.people.length ? ' empty' : ''), type: 'button', 'aria-label': `${name} ${d.name}`,
+        onclick: () => shiftDialog(i, slot) },
+        c.people.map((p) => h('span', { class: 'rs-who' + (p.mine ? ' me' : '') }, p.name)),
+        shiftTags(d, slot, double).map((t) => h('span', { class: 'rs-tag' }, h('span', {}, t))),
+        hrs || ic ? h('span', { class: 'rs-nt' }, hrs ? h('span', {}, hrs) : null, ic) : null);
+    })),
+  ]);
+  return card(
+    h('div', { class: 'rs-week' },
+      h('button', { class: 'text', type: 'button', 'aria-label': 'שבוע קודם', onclick: () => goWeek(w.prev) }, '→'),
+      h('div', { class: 'grow rs-week-t' }, h('b', {}, ltr(w.title)), h('span', { class: 'mn-small muted' }, rel)),
+      h('button', { class: 'text', type: 'button', 'aria-label': 'שבוע הבא', onclick: () => goWeek(w.next) }, '←')),
+    w.week !== w.now ? h('button', { class: 'text', type: 'button', onclick: () => goWeek(w.now) }, 'חזרה לשבוע הזה') : null,
+    h('div', { class: 'rs-grid' }, h('div', {}), SLOTS.map(([, name]) => h('div', { class: 'rs-hd' }, name)), cells),
+    h('p', { class: 'mn-small muted' }, w.changed ? `עודכן לאחרונה ע"י ${w.changed.mine ? 'אותך' : w.changed.name}, ${whenText(w.changed.at)}` : 'הסידור של השבוע הזה עוד ריק. לחץ על משמרת כדי לשבץ.'),
+    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: async () => {
+      if (!w.empty && !confirm(`להעתיק את הסידור מהשבוע הקודם? מה שכבר כתוב בשבוע ${w.title} יוחלף.`)) return;
+      if (await rosterAct('shiftCopy', {})) { toast('הסידור הועתק מהשבוע הקודם'); render(); }
+    } }, 'העתק מהשבוע הקודם'),
+    w.log.length ? [h('h3', {}, 'שינויים אחרונים'),
+      h('div', { class: 'rs-log' }, w.log.slice(0, 12).map((x) => h('div', {}, h('b', {}, x.mine ? 'אתה' : x.name), ` · ${whenText(x.at)}: ${x.text}`)))] : null);
+}
+
+/**
+ * A shift's dialog, as the employees' page's sheet: one employee a shift. The main button chooses me in,
+ * me off, or whoever is chosen off; "שמור" does it. A merged box opens as the double it is (who, the
+ * start and the end, a note); a double shift can be chosen for a single one, Sunday to Thursday.
+ */
+function shiftDialog(dayIdx, slotKey) {
+  const w = roster.w;
+  const d = w?.days?.[dayIdx];
+  if (!d || d.closed) return;
+  let dlg = null;
+  const close = () => dlg?.close();
+  const names = (c) => c.people.map((p) => p.name).join(', ');
+  const merged = shiftBoxes(d)[0][3];
+  // People to choose from: one only, or no one; one who left and is still in the shift too.
+  const radios = (c, group, onChange) => {
+    const list = [...w.people, ...c.people.filter((p) => !w.people.some((x) => x.key === p.key))];
+    const now = c.people[0]?.key ?? '';
+    const items = [...list.map((p) => [p.key, p.me ? `${p.name} (אני)` : p.name]), ['', 'אף אחד']].map(([key, label]) => {
+      const box = h('input', { type: 'radio', name: group, value: key, onchange: () => onChange?.() });
+      box.checked = key === now;
+      return { key, box, el: h('label', { class: 'check-row rs-radio' }, box, h('span', { class: 'check-title' }, label)) };
+    });
+    return { els: items.map((x) => x.el), chosen: () => items.find((x) => x.box.checked)?.key ?? now, now, set: (k) => items.forEach((x) => { x.box.checked = x.key === k; }) };
+  };
+  const done = (msg) => { close(); toast(msg); render(); };
+  const unchanged = () => done('לא היה שינוי');
+  const pendingEl = h('div', { class: 'rs-pending' });
+  const pending = (text) => { pendingEl.textContent = text; };
+  /** Asks before putting [who] in instead of those in the day's shifts ([slots]); false: not to. */
+  const replaceOk = (slots, who) => {
+    const taken = slots.map((slot) => [slot, d.slots[slot].people.filter((p) => p.key !== who)]).filter(([, ps]) => ps.length);
+    if (!taken.length) return true;
+    const nm = (ps) => ps.map((p) => p.name).join(', ');
+    if (taken.length === 1) return confirm(slots.length === 1 ? `${nm(taken[0][1])} משובץ/ת במשמרת הזו. להחליף?` : `המשמרת של ${nm(taken[0][1])} ב${slotName(taken[0][0])} תוחלף. להמשיך?`);
+    const [[, a], [, b]] = taken;
+    return confirm(nm(a) === nm(b) ? `המשמרות של ${nm(a)} בבוקר ובערב יוחלפו. להמשיך?` : `${nm(a)} בבוקר ו-${nm(b)} בערב יוחלפו. להמשיך?`);
+  };
+  const double = async (person, off) => {
+    if (!off && !replaceOk(['morning', 'evening'], person)) return;
+    if (await rosterAct('shiftDouble', { day: dayIdx, person, ...(off ? { off: true } : {}) })) {
+      done(off ? (person === w.me.key ? 'הוסרת מהמשמרת הכפולה' : 'המשמרת הכפולה נמחקה') : person === w.me.key ? 'שובצת למשמרת כפולה' : 'המשמרת הכפולה נשמרה');
+    }
+  };
+  // An empty hour opens where the shifts change hands: 14:00, on Sunday 13:00.
+  const hoursField = (init, guess) => hourPicker(init, (k) => (guess && (guess === 'morning') === (k === 'to') ? (dayIdx === 0 ? '13:00' : '14:00') : ''));
+  const noteField = (value) => h('input', { class: 'search', type: 'text', value, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
+  const open = (title, body, save) => {
+    dlg = ordDialog(title, h('div', { class: 'mn-form rs-form' }, h('div', { class: 'mn-small muted' }, shortDate(d.date)), body),
+      [closeBtn('סגור'), h('button', { class: 'button primary', type: 'button', onclick: save }, 'שמור')], 'rs-dialog');
+  };
+  const mainBtn = h('button', { class: 'button outlined rs-main', type: 'button' });
+  const paint = (k, text) => { mainBtn.className = 'button outlined rs-main ' + (k ? 'take' : 'put'); mainBtn.textContent = text; };
+
+  if (merged) {
+    const m = d.slots.morning, e = d.slots.evening;
+    const pick = radios(m, 'both', () => { drawMain(); pending(''); });
+    const who = (k) => [...w.people, ...m.people].find((p) => p.key === k)?.name ?? '';
+    const drawMain = () => { const k = pick.chosen(); paint(k, !k ? 'שבץ אותי במשמרת הכפולה' : k === w.me.key ? 'הסר אותי מהכפולה' : `הסר את ${who(k)} מהכפולה`); };
+    mainBtn.addEventListener('click', () => {
+      const k = pick.chosen(), now = pick.now;
+      if (k && k === now && k === w.me.key) return double(w.me.key, true);
+      if (k && k === now) { pick.set(''); pending(`בלחיצה על שמור: הסרה של ${who(k)} מהכפולה, בוקר וערב.`); }
+      else if (k) { pick.set(now); pending(''); }
+      else { pick.set(w.me.key); pending(now === w.me.key ? '' : now ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(m)}, בוקר וערב.` : 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.'); }
+      drawMain();
+    });
+    const hf = hoursField({ from: m.from, to: e.to }, null);
+    const noteWas = [m.note, e.note].filter(Boolean).join(' · ');
+    const noteIn = noteField(noteWas);
+    const save = async () => {
+      const k = pick.chosen(), note = noteIn.value.trim();
+      if (!k) return double(pick.now, true);
+      if (!hf.ok()) return;
+      const start = hf.hours.from !== (m.from ?? ''), end = hf.hours.to !== (e.to ?? ''), noted = note !== noteWas;
+      if (k === pick.now && !start && !end && !noted) return unchanged();
+      if (k !== pick.now && !replaceOk(['morning', 'evening'], k)) return;
+      if (k !== pick.now && !(await rosterAct('shiftDouble', { day: dayIdx, person: k }))) return;
+      // The note goes on the morning, the evening's is cleared: the box shows them together.
+      if ((start || noted) && !(await rosterAct('shiftCell', { day: dayIdx, slot: 'morning', ...(start ? { from: hf.hours.from } : {}), ...(noted ? { note } : {}) }))) return;
+      if ((end || (noted && e.note)) && !(await rosterAct('shiftCell', { day: dayIdx, slot: 'evening', ...(end ? { to: hf.hours.to } : {}), ...(noted ? { note: '' } : {}) }))) return;
+      done('הסידור נשמר');
+    };
+    drawMain();
+    return open(`משמרת כפולה, יום ${d.name}`, [mainBtn, pendingEl,
+      h('div', { class: 'mn-small muted' }, 'או בחר מי בשתי המשמרות:'), pick.els,
+      h('div', { class: 'mn-small muted' }, 'שעת התחלה (בוקר) ושעת סיום (ערב):'), h('div', { class: 'emp-hours' }, hf.els),
+      field('הערה (לא חובה)', noteIn)], save);
+  }
+
+  const c = d.slots[slotKey];
+  const meIn = c.people.some((p) => p.mine);
+  let dbl = false;
+  const personName = (k) => [...w.people, ...c.people].find((p) => p.key === k)?.name ?? '';
+  const pick = radios(c, 'who', () => { drawMain(); if (dbl && pick.chosen()) return pendingDouble(); if (dbl) leaveDouble(); pending(''); });
+  const noteIn = noteField(c.note);
+  // Empty, the hours start as usual, as the server works them out.
+  const single = { from: c.from || c.usual?.from, to: c.to || c.usual?.to };
+  const m = d.slots.morning, e = d.slots.evening;
+  const doubleHours = { from: m.people.length ? m.from : m.usual?.from, to: e.people.length ? e.to : e.usual?.to };
+  const hf = hoursField(single, slotKey);
+  const hours = hf.hours;
+  const changedHours = () => ({ ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) });
+  const save = async () => {
+    if (dbl) {
+      const who = pick.chosen();
+      if (!hf.ok() || !replaceOk(['morning', 'evening'], who)) return;
+      if (!(await rosterAct('shiftDouble', { day: dayIdx, person: who }))) return;
+      const nd = roster.w.days[dayIdx].slots;
+      if (hours.from !== nd.morning.from && !(await rosterAct('shiftCell', { day: dayIdx, slot: 'morning', from: hours.from }))) return;
+      if (hours.to !== nd.evening.to && !(await rosterAct('shiftCell', { day: dayIdx, slot: 'evening', to: hours.to }))) return;
+      return done(who === w.me.key ? 'שובצת למשמרת כפולה' : `המשמרת הכפולה של ${personName(who)} נשמרה`);
+    }
+    const k = pick.chosen();
+    if (!k) {
+      if (!pick.now) return close();
+      if (await rosterAct('shiftCell', { day: dayIdx, slot: slotKey, person: '' })) done(meIn ? 'הוסרת מהמשמרת' : 'המשמרת נמחקה');
+      return;
+    }
+    if (k === pick.now && noteIn.value.trim() === c.note && !Object.keys(changedHours()).length) return unchanged();
+    if (k !== pick.now && !replaceOk([slotKey], k)) return;
+    if (!hf.ok()) return;
+    // Instead of someone, the shift keeps its hours and note unless changed here.
+    const instead = k !== pick.now && pick.now;
+    const body = instead ? { ...changedHours(), ...(noteIn.value.trim() !== c.note ? { note: noteIn.value.trim() } : {}) } : { note: noteIn.value.trim(), from: hours.from, to: hours.to };
+    if (await rosterAct('shiftCell', { day: dayIdx, slot: slotKey, person: k, ...body })) done(k === w.me.key && k !== pick.now ? (instead ? `שובצת במקום ${names(c)}` : 'שובצת במשמרת') : 'הסידור נשמר');
+  };
+  const drawMain = () => { const k = pick.chosen(); paint(k, !k ? 'שבץ אותי במשמרת' : k === w.me.key ? 'הסר אותי מהמשמרת' : `הסר את ${personName(k)} מהמשמרת`); };
+  mainBtn.addEventListener('click', () => {
+    if (dbl) leaveDouble();
+    const k = pick.chosen();
+    pick.set(k ? (k === pick.now ? '' : pick.now) : w.me.key);
+    drawMain();
+    if (k) pending(k !== pick.now ? '' : k === w.me.key ? 'בלחיצה על שמור: הסרה שלך מהמשמרת.' : `בלחיצה על שמור: הסרה של ${personName(k)} מהמשמרת.`);
+    else pending(pick.now === w.me.key ? '' : pick.now ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(c)}.` : 'בלחיצה על שמור: שיבוץ שלך במשמרת.');
+  });
+  const meBoth = SLOTS.every(([slot]) => d.slots[slot].people.some((p) => p.mine));
+  const dblBtn = h('button', { class: 'button outlined', type: 'button', onclick: () => {
+    if (meBoth) return double(w.me.key, true);
+    if (dbl) { leaveDouble(); pending(''); return; }
+    dbl = true;
+    hf.set(doubleHours);
+    if (!pick.chosen()) pick.set(w.me.key);
+    drawMain();
+    pendingDouble();
+  } }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)');
+  const pendingDouble = () => {
+    const k = pick.chosen();
+    dblBtn.textContent = 'ביטול משמרת כפולה';
+    pending(k === w.me.key ? 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.' : `בלחיצה על שמור: משמרת כפולה ל${personName(k)}, בוקר וערב.`);
+  };
+  const leaveDouble = () => { dbl = false; hf.set(single); dblBtn.textContent = 'משמרת כפולה (בוקר וערב)'; };
+  drawMain();
+  open(`משמרת ${slotName(slotKey)}, יום ${d.name}`, [mainBtn, d.double ? dblBtn : null, pendingEl,
+    h('div', { class: 'mn-small muted' }, 'או בחר מי במשמרת:'), pick.els,
+    h('div', { class: 'emp-hours' }, hf.els),
+    field('הערה (לא חובה)', noteIn)], save);
+}
+
+// The customers' requests and the suggestions: one inbox of three. A request: what a customer asked for,
+// ordered for them, and when it arrives they get a WhatsApp message. A suggestion (a product, or a way to
+// work better): the employees add them, with "+1" each time; the owner comments and decides.
+const ORDER_STEPS = [['new', 'חדשה'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
+const IDEA_STEPS = [['open', 'פתוחה'], ['taken', 'הוכנס לחנות'], ['no', 'לא מתאים']];
+const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'לא מתאים']];
+const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
+const REQ_TONE = { new: 'info', ordered: 'warning', arrived: 'danger', told: 'primary', collected: 'success', cancelled: 'neutral', open: 'info', taken: 'success', done: 'success', no: 'neutral' };
+const REQ_ERRORS = { 'no what': 'כתוב מה הבקשה.', 'no name': 'כתוב את שם הלקוח.', 'bad phone': 'מספר הטלפון לא תקין.', 'bad amount': 'הסכום לא תקין.',
+  'employees only': 'רק העובדים מוסיפים הצעות.', 'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).' };
+const plusWord = (r, n = r.count) => (r.type === 'improve' ? 'בעד' : n === 1 ? 'ביקש' : 'ביקשו');
+const byWho = (x) => (x.mine ? 'אתה' : x.name);
+const reqs = { list: undefined, loading: false, kind: 'orders', all: false, got: {}, busy: false };
+function reqsLoad() {
+  if (reqs.loading || !ordConfigured()) return;
+  reqs.loading = true;
+  reqApi('requests').then((d) => { reqs.list = d; }, (e) => { reqs.list = { error: e.message }; })
+    .finally(() => { reqs.loading = false; empRedraw(); });
+}
+function reqFetch(id) {
+  if (id in reqs.got || !ordConfigured()) return reqs.got[id];
+  reqs.got[id] = undefined;
+  reqApi('request', { id }).then((r) => { reqs.got[id] = r.request; }, (e) => { reqs.got[id] = { error: e.message }; }).finally(empRedraw);
+  return undefined;
+}
+/** A change of a request or a suggestion; the answer (it again) shows at once, the list is read again. Null when refused. */
+async function reqAct(op, body) {
+  if (reqs.busy) return null;
+  reqs.busy = true;
+  try {
+    const r = await reqApi(op, body);
+    reqs.got[r.request.id] = r.request;
+    reqApi('requests').then((d) => { reqs.list = d; empRedraw(); }, () => {});
+    return r;
+  } catch (e) { alert(REQ_ERRORS[e.message] ?? e.message); return null; }
+  finally { reqs.busy = false; }
+}
+const reqLink = (link, id) => `${link(4)}&r=${encodeURIComponent(id)}`;
+
+function requestsTab(link, id) {
+  if (id) return requestCard(link, id);
+  const d = reqs.list;
+  if (d === undefined) reqsLoad();
+  const card = (...body) => h('section', { class: 'card cc-card' },
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('cart')), h('h2', {}, 'בקשות והצעות')), ...body);
+  if (!d) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
+  if (d.error) return card(h('p', { class: 'error' }, d.error));
+  const kind = ['ideas', 'improves'].includes(reqs.kind) ? reqs.kind : 'orders';
+  const open = (list) => (list ?? []).filter((r) => !r.done);
+  const all = d[kind] ?? [];
+  const list = open(all), done = all.filter((r) => r.done);
+  const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
+  const row = (r) => h('div', { class: 'rq-row' },
+    h('a', { class: 'rq-main', href: reqLink(link, r.id) },
+      h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.type === 'order' ? r.name : r.what),
+        h('div', { class: 'mn-small muted' }, (r.type === 'order'
+          ? [r.what, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
+          : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgoText(r.created.at) : `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
+            r.last && !['new', 'plus'].includes(r.last.kind) ? `${byWho(r.last)}: ${r.last.text}` : null]).filter(Boolean).join(' · '))),
+      r.type !== 'order' && !r.done ? h('span', { class: 'rq-count' }, String(r.count), h('small', {}, plusWord(r))) : pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
+    r.type !== 'order' && !r.done ? h('button', { class: 'rq-plus', type: 'button', 'aria-label': r.type === 'improve' ? 'גם אני בעד' : 'עוד לקוח ביקש', onclick: async () => {
+      if (await reqAct('requestPlus', { id: r.id })) { toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
+    } }, '+1') : null);
+  const ideas = kind === 'ideas', improve = kind === 'improves';
+  return card(
+    segRow([['orders', `בקשות לקוחות (${open(d.orders).length})`], ['ideas', `הצעות למוצרים (${open(d.ideas).length})`], ['improves', `הצעות ייעול (${open(d.improves).length})`]],
+      kind, (v) => { reqs.kind = v; reqs.all = false; render(); }),
+    !ideas && !improve && waiting ? sectionCard({ tone: 'info' }, h('p', {}, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
+    improve ? h('p', { class: 'mn-small muted' }, 'העובדים מציעים איך לעבוד טוב יותר. אפשר לסמן +1, להגיב ולהחליט מה מיישמים.')
+      : ideas ? h('p', { class: 'mn-small muted' }, 'העובדים מוסיפים הצעות. אפשר לסמן +1, להגיב ולהחליט מה נכנס לחנות.')
+        : h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, 'order', null) }, oicon('add'), 'בקשה חדשה מלקוח'),
+    h('div', { class: 'rq-head' }, h('h3', { class: 'grow' }, kind === 'orders' ? 'בקשות פתוחות' : 'הצעות פתוחות'),
+      list.length && kind !== 'orders' ? h('span', { class: 'mn-small muted' }, improve ? 'הכי הרבה בעד למעלה' : 'הכי מבוקש למעלה') : null),
+    list.length ? list.map(row) : h('p', { class: 'muted' }, improve ? 'אין הצעות ייעול פתוחות.' : ideas ? 'אין הצעות פתוחות.' : 'אין בקשות פתוחות.'),
+    done.length ? [h('h3', {}, kind === 'orders' ? 'סגורות' : 'הוחלט'),
+      (reqs.all ? done : done.slice(0, 5)).map(row),
+      done.length > 5 && !reqs.all ? h('button', { class: 'text', type: 'button', onclick: () => { reqs.all = true; render(); } }, `הצג את כל ${done.length}`) : null] : null);
+}
+
+/** The WhatsApp message to the customer that what they asked for arrived; written down as "the customer was told". */
+function tellCustomer(r) {
+  const digits = r.phone.replace(/\D/g, '');
+  const intl = r.phone.startsWith('+') ? digits : digits.startsWith('0') ? '972' + digits.slice(1) : digits;
+  const msg = `שלום ${r.name}, ההזמנה שביקשת (${r.what}) הגיעה לחנות ומחכה לך.${r.deposit ? ` שילמת עליה מקדמה של ${money(r.deposit)}.` : ''} נשמח לראותך!`;
+  window.open(`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`, '_blank');
+  reqAct('requestStatus', { id: r.id, status: 'told', note: 'נשלחה הודעה בוואטסאפ' }).then((x) => { if (x) { toast('נרשם שהלקוח עודכן'); render(); } });
+}
+
+/** One request or suggestion: its steps, the actions, and its history. */
+function requestCard(link, id) {
+  const r = reqFetch(id);
+  const back = h('a', { href: link(4) }, '→ כל הבקשות וההצעות');
+  if (!r) return h('section', { class: 'card cc-card' }, back, h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
+  if (r.error) return h('section', { class: 'card cc-card' }, back, h('p', { class: 'error' }, REQ_ERRORS[r.error] ?? r.error));
+  const order = r.type === 'order', improve = r.type === 'improve';
+  const steps = order ? ORDER_STEPS : improve ? IMPROVE_STEPS : IDEA_STEPS;
+  const at = steps.findIndex(([v]) => v === r.status);
+  const step = async (status, note) => { if (await reqAct('requestStatus', { id: r.id, status, note })) { toast('נשמר'); render(); } };
+  const next = order ? ORDER_NEXT[r.status] : null;
+  const btn = (label, onclick, cls = 'button outlined') => h('button', { class: cls, type: 'button', onclick }, label);
+  const actions = order ? [
+    r.status === 'arrived' && r.phone ? btn([debtIcon('whatsapp'), 'שלח ללקוח הודעה בוואטסאפ'], () => tellCustomer(r), 'button primary') : null,
+    r.status === 'arrived' ? btn(r.phone ? 'עדכנתי אותו בדרך אחרת' : 'הלקוח עודכן (בטלפון או בחנות)', () => step('told'), r.phone ? 'button outlined' : 'button primary') : null,
+    next ? btn(next[1], () => step(next[0]), 'button primary') : null,
+  ] : [
+    !r.done ? btn(improve ? '+1, גם אני בעד' : '+1, עוד לקוח ביקש', async () => { if (await reqAct('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } }, 'button primary') : null,
+    !r.done ? (improve ? btn('יושם', () => step('done')) : btn('הוכנס לחנות', () => step('taken'))) : null,
+    !r.done ? btn('לא מתאים', () => step('no')) : null,
+  ];
+  return h('section', { class: 'card cc-card' },
+    back,
+    h('div', { class: 'card-title cc-title' }, h('h2', { class: 'grow' }, order ? r.name : r.what), btn('עריכה', () => reqSaveDialog(link, r.type, r), 'text')),
+    order ? h('p', { class: 'muted' }, r.phone ? h('a', { href: `tel:${r.phone}` }, ltr(r.phone)) : 'אין טלפון')
+      : h('p', { class: 'muted' }, `${r.count} ${plusWord(r)}${improve ? ` · הציע ${byWho(r.created)}` : ''}`),
+    order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
+    r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
+    h('div', { class: 'rq-steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
+      h('span', { class: 'rq-step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
+    h('div', { class: 'debt-actions' }, actions.filter(Boolean),
+      btn('הוספת הערה', () => reqNoteDialog(r)),
+      btn('שינוי מצב', () => reqStatusDialog(r))),
+    h('h3', {}, 'היסטוריה'),
+    h('div', { class: 'rs-log' }, r.log.map((x) => h('div', {}, h('b', {}, byWho(x)), ` · ${whenText(x.at)}: ${x.text}`))));
+}
+
+/** A new customer's request, or a request or a suggestion changed. */
+function reqSaveDialog(link, type, ex) {
+  const order = type === 'order', improve = type === 'improve';
+  const nameIn = h('input', { class: 'search', value: ex?.name ?? '', placeholder: 'שם הלקוח' });
+  const phoneIn = h('input', { class: 'search', type: 'tel', inputmode: 'tel', value: ex?.phone ?? '', placeholder: 'להודעה בוואטסאפ כשזה מגיע', dir: 'ltr' });
+  const whatIn = improve ? h('textarea', { class: 'search', rows: 3 }) : h('input', { class: 'search', value: ex?.what ?? '', placeholder: order ? 'למשל: כפפות טקטיות מידה L, שחור' : 'למשל: פודים ל-Xros 4' });
+  if (improve) whatIn.value = ex?.what ?? '';
+  const depositIn = amountInput(ex?.deposit, 'לא חובה');
+  const noteIn = h('input', { class: 'search', value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : 'לא חובה' });
+  const save = async (e) => {
+    const what = whatIn.value.trim();
+    if (order && !nameIn.value.trim()) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
+    if (!what) { whatIn.focus(); toast(order ? 'כתוב מה הלקוח מבקש' : 'כתוב מה ההצעה'); return; }
+    const deposit = num(depositIn.value);
+    if (order && (Number.isNaN(deposit) || deposit < 0)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
+    if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
+    const dlg = e.currentTarget.closest('dialog');
+    const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
+    if (!x) return;
+    dlg.close();
+    toast(ex ? 'נשמר' : 'הבקשה נרשמה');
+    if (!ex) location.hash = reqLink(link, x.request.id); else render();
+  };
+  ordDialog(ex ? 'עריכה' : 'בקשה חדשה מלקוח', h('div', { class: 'mn-form' },
+    order ? field('שם הלקוח', nameIn) : null,
+    order ? field('טלפון', phoneIn) : null,
+    field(order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
+    order ? field('מקדמה', depositIn) : null,
+    field('הערה', noteIn)),
+  [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, ex ? 'שמור' : 'הוסף')]);
+  setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50);
+}
+function reqNoteDialog(r) {
+  const noteIn = h('textarea', { class: 'search', rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : 'למשל: ננסה את זה בשבוע הבא' });
+  const save = async (e) => {
+    if (!noteIn.value.trim()) { noteIn.focus(); toast('כתוב הערה'); return; }
+    const dlg = e.currentTarget.closest('dialog');
+    if (await reqAct('requestNote', { id: r.id, note: noteIn.value.trim() })) { dlg.close(); toast('נרשם'); render(); }
+  };
+  ordDialog('הערה', h('div', { class: 'mn-form' }, h('p', { class: 'mn-small muted' }, 'כולם יראו אותה ומי כתב.'), field('מה לרשום', noteIn)),
+    [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, 'רשום')]);
+  setTimeout(() => noteIn.focus(), 50);
+}
+function reqStatusDialog(r) {
+  const steps = r.type === 'order' ? [...ORDER_STEPS, ['cancelled', 'בוטלה']] : r.type === 'improve' ? IMPROVE_STEPS : IDEA_STEPS;
+  let pick = r.status;
+  const noteIn = h('input', { class: 'search', placeholder: 'לא חובה, למשל: הלקוח ביטל' });
+  const save = async (e) => {
+    const dlg = e.currentTarget.closest('dialog');
+    if (await reqAct('requestStatus', { id: r.id, status: pick, note: noteIn.value.trim() })) { dlg.close(); toast('נשמר'); render(); }
+  };
+  ordDialog('שינוי מצב', h('div', { class: 'mn-form' }, h('p', { class: 'mn-small muted' }, 'אפשר גם לחזור אחורה אם משהו נרשם בטעות.'),
+    steps.map(([v, label]) => {
+      const box = h('input', { type: 'radio', name: 'rq-st', onchange: () => { pick = v; } });
+      box.checked = v === r.status;
+      return h('label', { class: 'check-row rs-radio' }, box, h('span', { class: 'check-title' }, label));
+    }),
+    field('הערה', noteIn)),
+  [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, 'שמור')]);
+}
+
 // --- alerts -----------------------------------------------------------------------------------
 /** What the employees wrote in [days] (today and yesterday) after [seenAt]. (The phone's core/ShiftAlerts.kt.) */
 function empAlerts(days, seenAt) {
@@ -2989,7 +3446,8 @@ function empEnter() {
 function employeesView(query) {
   const today = M.todayIso();
   // The day moved to the money tab (owner, 2026-12-16): the month first, then the team.
-  const TABS = ['', 'team', 'debts'];
+  // The shifts and the requests too (owner, 2026-12-17), as on the phone's employees' tab.
+  const TABS = ['', 'team', 'debts', 'shifts', 'requests'];
   const tab = Math.max(0, TABS.indexOf(query.get('tab') ?? ''));
   const day = /^\d{4}-\d{2}-\d{2}$/.test(query.get('d') ?? '') && query.get('d') <= today ? query.get('d') : today;
   const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : today.slice(0, 7);
@@ -3013,9 +3471,10 @@ function employeesView(query) {
   }
   pageAlerts = empBell(link);
   // The customers' debts (owner, 2026-12-16): to see them and to delete one, as on the employees' page.
-  const tabs = tabRow([[micon('list'), 'חודש'], [micon('person'), 'צוות'], [micon('card'), 'חובות']], tab, (i) => { location.hash = link(i); });
-  const body = h('div', { class: 'mn' }, tab === 0 ? empMonthCard(ym, day, today, link) : tab === 1 ? teamTab(link) : debtsTab(link, query.get('c')));
-  onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(2, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
+  const tabs = tabRow([[micon('list'), 'חודש'], [micon('person'), 'צוות'], [micon('card'), 'חובות'], [micon('calendar'), 'משמרות'], [oicon('cart'), 'בקשות']], tab, (i) => { location.hash = link(i); });
+  const body = h('div', { class: 'mn' }, tab === 0 ? empMonthCard(ym, day, today, link) : tab === 1 ? teamTab(link) : tab === 2 ? debtsTab(link, query.get('c'))
+    : tab === 3 ? rosterTab() : requestsTab(link, query.get('r')));
+  onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(TABS.length - 1, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
   return page('employees', 'עובדים', null, tabs, body);
 }
 
