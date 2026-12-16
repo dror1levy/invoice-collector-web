@@ -811,3 +811,34 @@ img.dpick-pic { background: #fff; }
 .src-dror { background: #EDE9FE; color: #5B21B6; }
 .src-other { background: var(--neutral-bg); color: var(--neutral); }
 :root[data-theme="dark"] .src-dror { background: #3B2F63; color: #DDD6FE; }
+/* A day's wage's hours on a clock, as on the employees' page (owner, 2026-12-16). */
+.emp-hours { display: flex; flex-direction: column; gap: 8px; }
+.emp-hours .hours { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.emp-hours .hour-btn { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--outline); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.emp-hours .hour-btn .l { font-weight: 800; font-size: 16px; color: var(--ink-2); }
+.emp-hours .hour-btn .v { font-size: 14px; color: var(--ink-2); }
+.emp-hours .hour-btn.set { background: var(--primary-bg); border-color: var(--primary); }
+.emp-hours .hour-btn.set .v { font-size: 19px; font-weight: 800; color: var(--primary-ink); }
+.emp-hours .hour-btn.open { box-shadow: 0 0 0 2px var(--primary); }
+.emp-hours .picker { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 12px; }
+.emp-hours .picker .t { font-weight: 700; font-size: 14px; }
+.emp-hours .picker .row { display: flex; justify-content: space-between; align-items: center; }
+.emp-hours .picker .readout { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 32px; font-weight: 800; }
+.emp-hours .picker .part { border: 0; border-radius: 10px; background: var(--surface); padding: 2px 14px; font: inherit; color: var(--ink-2); cursor: pointer; }
+.emp-hours .picker .part.on { background: var(--primary-bg); color: var(--primary-ink); }
+.emp-hours .picker .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.emp-hours .picker .acts button { min-height: 40px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.emp-hours .picker .acts .primary { background: var(--primary); color: var(--on-primary); border: 0; }
+.emp-hours .picker .acts .primary:disabled { opacity: .45; cursor: default; }
+.emp-hours .picker .acts .ghost { background: transparent; color: var(--ink); border: 1px solid var(--outline); }
+.emp-hours .picker .link { background: none; border: 0; font: inherit; font-size: 13px; color: var(--danger); cursor: pointer; }
+.emp-hours .dial { width: 100%; max-width: 240px; align-self: center; touch-action: none; user-select: none; cursor: pointer; }
+.emp-hours .dial .face { fill: var(--surface); }
+.emp-hours .dial .q { fill: var(--primary-bg); }
+.emp-hours .dial .hand { stroke: var(--primary); stroke-width: 2; }
+.emp-hours .dial .dot { fill: var(--primary); }
+.emp-hours .dial text { pointer-events: none; fill: var(--ink); }
+.emp-hours .dial text.st { font-size: 18px; font-weight: 700; }
+.emp-hours .dial text.in { font-size: 14px; font-weight: 600; }
+.emp-hours .dial text.on { fill: var(--on-primary); }
+.emp-hours .dial text.off { opacity: .22; }

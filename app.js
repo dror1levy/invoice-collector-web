@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=96';
-import { Data } from './data.js?v=96';
-import { timeChart } from './charts.js?v=96';
-import * as M from './money.js?v=96';
-import { account, matchAll, merge, parseStatement } from './card.js?v=96';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=96';
-import * as S from './orders.js?v=96';
-import * as Pay from './pay.js?v=96';
-import * as R from './rises.js?v=96';
+import { CONFIG } from './config.js?v=97';
+import { Data } from './data.js?v=97';
+import { timeChart } from './charts.js?v=97';
+import * as M from './money.js?v=97';
+import { account, matchAll, merge, parseStatement } from './card.js?v=97';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=97';
+import * as S from './orders.js?v=97';
+import * as Pay from './pay.js?v=97';
+import * as R from './rises.js?v=97';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=96';
+} from './logic.js?v=97';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3066,6 +3066,108 @@ const field = (label, el) => h('label', { class: 'form-row' }, h('span', { class
 const amountInput = (v, placeholder = '') => h('input', { class: 'search', inputmode: 'decimal', placeholder, value: amountText(v) });
 const closeBtn = (label = 'ביטול') => h('button', { class: 'text', type: 'button', onclick: (e) => e.currentTarget.closest('dialog').close() }, label);
 
+/** The clock (owner, 2026-12-16): the hours as on a phone, 1–12 outside, 13–23 and 00 inside; the minutes only by quarters of an hour. */
+const two = (n) => String(n).padStart(2, '0');
+const HOUR_MARKS = Array.from({ length: 24 }, (_, hr) => ({ value: hr, label: hr === 0 ? '00' : String(hr), at: hr % 12, inner: hr === 0 || hr > 12, strong: true }));
+const MINUTE_MARKS = [0, 15, 30, 45].map((m) => ({ value: m, label: two(m), at: m / 5, inner: false, strong: true }));
+/** The hour at [angle] (degrees from 12 o'clock, clockwise). */
+const hourAt = (angle, inner) => { const i = Math.round(angle / 30) % 12; return inner ? (i === 0 ? 0 : i + 12) : (i === 0 ? 12 : i); };
+/** The quarter of an hour nearest [angle]. */
+const minuteAt = (angle) => (Math.round(angle / 90) % 4) * 15;
+/** The store's day (owner, 2026-12-16): shifts start at 06:30 at the earliest and end at 21:00 at the latest; the rest of the clock is greyed out. */
+const hourOpen = (hr) => hr >= 6 && hr <= 21;
+const minuteOpen = (hr, m) => (hr === 6 ? m >= 30 : hr === 21 ? m === 0 : true);
+const fitMinute = (hr, m) => (hr === 6 ? Math.max(m, 30) : hr === 21 ? 0 : m);
+const svgEl = (tag, attrs = {}, text) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (text != null) el.textContent = text;
+  return el;
+};
+/** A clock face: tap a number or drag the hand; [onChange] follows the finger, [onDone] gets where it was let go. */
+function clockDial(marks, selected, valueAt, onChange, onDone, ok = () => true) {
+  const C = 130, rings = marks.some((m) => m.inner);
+  const pos = (m) => { const a = (m.at * Math.PI) / 6, r = m.inner ? 68 : 104; return [C + r * Math.sin(a), C - r * Math.cos(a)]; };
+  const svg = svgEl('svg', { viewBox: '0 0 260 260', class: 'dial' });
+  const draw = (sel) => {
+    const m = marks.find((x) => x.value === sel);
+    svg.replaceChildren(svgEl('circle', { cx: C, cy: C, r: C, class: 'face' }));
+    if (!rings) marks.filter((x) => x.strong && ok(x.value)).forEach((x) => { const [px, py] = pos(x); svg.append(svgEl('circle', { cx: px, cy: py, r: 19, class: 'q' })); });
+    if (m) {
+      const [px, py] = pos(m);
+      svg.append(svgEl('line', { x1: C, y1: C, x2: px, y2: py, class: 'hand' }), svgEl('circle', { cx: C, cy: C, r: 4, class: 'dot' }), svgEl('circle', { cx: px, cy: py, r: 20, class: 'dot' }));
+    }
+    marks.forEach((x) => {
+      const [px, py] = pos(x);
+      svg.append(svgEl('text', { x: px, y: py, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: (x.inner ? 'in' : x.strong ? 'st' : 'wk') + (x === m ? ' on' : ok(x.value) ? '' : ' off') }, x.label));
+    });
+  };
+  draw(selected);
+  let down = null, moved = false, cur = selected;
+  const at = (e, drag) => {
+    const b = svg.getBoundingClientRect();
+    const x = ((e.clientX - b.left) * 260) / b.width - C, y = ((e.clientY - b.top) * 260) / b.height - C;
+    let a = (Math.atan2(x, -y) * 180) / Math.PI;
+    if (a < 0) a += 360;
+    return valueAt(a, rings && Math.hypot(x, y) < 86, drag);
+  };
+  svg.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; moved = false; svg.setPointerCapture(e.pointerId); e.preventDefault(); });
+  svg.addEventListener('pointermove', (e) => {
+    if (!down || (!moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 8)) return;
+    moved = true;
+    const v = at(e, true);
+    if (ok(v)) { cur = v; draw(cur); onChange(cur); }
+  });
+  svg.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    down = null;
+    const v = moved ? cur : at(e, false);
+    if (v == null || !ok(v)) return;
+    draw(v); onDone(v);
+  });
+  svg.addEventListener('pointercancel', () => { down = null; });
+  return svg;
+}
+/**
+ * Hours from–to on a clock (owner, 2026-12-16): a tap opens it under them, the hour, then by itself
+ * the minutes. [guess](k): where it opens when that hour is empty; [empty]: shown for none; [onSet]: after a change.
+ * As on the employees' page (web/stock.html), for a day's wage (owner, 2026-12-16).
+ */
+function hourPicker(init, guess = () => "", empty = "לא חובה", onSet = () => {}) {
+  const hours = { from: init.from ?? '', to: init.to ?? '' };
+  let picking = null, pH = null, pM = 0, mode = 'h';
+  const hoursEl = h('div', { class: 'hours' }), pickerEl = h('div', {});
+  const openHour = (k) => {
+    picking = picking === k ? null : k;
+    const t = /^(\d\d):(\d\d)$/.exec(hours[k] || guess(k));
+    pH = t ? +t[1] : null; pM = t ? (Math.round(+t[2] / 15) % 4) * 15 : 0; mode = 'h';
+    draw();
+  };
+  const draw = () => {
+    hoursEl.replaceChildren(...[['from', 'מ-'], ['to', 'עד']].map(([k, label]) => h('button', {
+      class: 'hour-btn' + (hours[k] ? ' set' : '') + (picking === k ? ' open' : ''), type: 'button', onclick: () => openHour(k),
+    }, h('span', { class: 'l' }, label), h('span', { class: 'v' }, hours[k] ? ltr(hours[k]) : empty))));
+    if (!picking) { pickerEl.replaceChildren(); return; }
+    const hh = h('button', { class: 'part' + (mode === 'h' ? ' on' : ''), type: 'button', onclick: () => { mode = 'h'; draw(); } }, pH == null ? '--' : two(pH));
+    const mm = h('button', { class: 'part' + (mode === 'm' ? ' on' : ''), type: 'button', onclick: () => { mode = 'm'; draw(); } }, two(pM));
+    const dial = mode === 'h'
+      ? clockDial(HOUR_MARKS, pH, hourAt, (v) => { hh.textContent = two(v); }, (v) => { pH = v; pM = fitMinute(v, pM); mode = 'm'; draw(); }, hourOpen)
+      : clockDial(MINUTE_MARKS, pM, minuteAt, (v) => { mm.textContent = two(v); }, (v) => { pM = v; mm.textContent = two(v); }, (m) => minuteOpen(pH, m));
+    pickerEl.replaceChildren(h('div', { class: 'picker' },
+      h('div', { class: 'row' }, h('span', { class: 't' }, picking === 'from' ? 'מאיזו שעה?' : 'עד איזו שעה?'),
+        hours[picking] ? h('button', { class: 'link danger-text', type: 'button', onclick: () => { hours[picking] = ''; picking = null; draw(); onSet(); } }, 'בלי שעה') : null),
+      h('div', { class: 'readout', dir: 'ltr' }, hh, h('span', {}, ':'), mm),
+      dial,
+      h('div', { class: 'acts' },
+        h('button', { class: 'primary', type: 'button', disabled: !(pH != null && hourOpen(pH) && minuteOpen(pH, pM)), onclick: () => { hours[picking] = `${two(pH)}:${two(pM)}`; picking = null; draw(); onSet(); } }, 'אישור'),
+        h('button', { class: 'ghost', type: 'button', onclick: () => { picking = null; draw(); } }, 'ביטול'))));
+  };
+  draw();
+  // The end after the start (owner, 2026-12-16): said here before anything is sent.
+  const ok = () => (hours.from && hours.to && hours.to <= hours.from ? (alert('השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.'), false) : true);
+  const set = (v) => { hours.from = v.from ?? ''; hours.to = v.to ?? ''; picking = null; draw(); };
+  return { hours, els: [hoursEl, pickerEl], ok, set };
+}
 /**
  * Money taken out of the register: a new one, or one changed or deleted (anyone's, as the owner).
  * An advance or a wage is an employee's, written for them; a wage is their hours at their rate.
@@ -3073,7 +3175,9 @@ const closeBtn = (label = 'ביטול') => h('button', { class: 'text', type: 'b
 function entryDialog(d, ex) {
   let type = ex?.type ?? 'advance';
   const amountIn = amountInput(ex?.type === 'wage' ? null : ex?.amount, '0'), noteIn = h('input', { class: 'search', value: ex?.note ?? '' });
-  const fromIn = h('input', { class: 'search', type: 'time', value: ex?.from ?? '' }), toIn = h('input', { class: 'search', type: 'time', value: ex?.to ?? '' });
+  // The hours on a clock, as on the employees' page (owner, 2026-12-16): hours, then quarter hours.
+  const hp = hourPicker({ from: ex?.from ?? '', to: ex?.to ?? '' }, () => '', 'בחר שעה', () => { typed = true; shiftNote.style.display = 'none'; showWage(); });
+  const fromIn = { get value() { return hp.hours.from; }, focus() {} }, toIn = { get value() { return hp.hours.to; }, focus() {} };
   const noteLabel = h('span', { class: 'muted' }), who = h('div', { class: 'mn-small muted' }), wageLine = h('div', { class: 'emp-wage' });
   // No advance or wage for the shop's owner on the list (owner, 2026-12-16).
   const staff = payStaff();
@@ -3085,12 +3189,12 @@ function entryDialog(d, ex) {
   // A new day's wage starts from the employee's hours in the day's shifts, to change (owner, 2026-12-16):
   // filled when one is chosen, unless the hours were typed.
   const shiftNote = h('div', { class: 'mn-small muted' }, 'השעות מהסידור של היום. אפשר לשנות.');
-  const hoursRow = h('div', {}, h('div', { class: 'emp-two' }, field('משעה', fromIn), field('עד שעה', toIn)), shiftNote);
+  const hoursRow = h('div', { class: 'emp-hours' }, ...hp.els, shiftNote);
   let typed = !!ex;
   const fromShift = () => {
     const sh = typed ? null : d.shifts?.[whoSel.value];
     const ok = !!(sh?.from && sh?.to);
-    if (!typed) { fromIn.value = ok ? sh.from : ''; toIn.value = ok ? sh.to : ''; }
+    if (!typed) hp.set(ok ? sh : { from: '', to: '' });
     shiftNote.style.display = ok ? '' : 'none';
   };
   fromShift();
@@ -3117,7 +3221,6 @@ function entryDialog(d, ex) {
     wageLine.textContent = !whoSel.value ? 'בחר עובד.' : monthly ? CASH_ERRORS[d.staff[whoSel.value].kind === 'none' ? 'no pay' : 'monthly'] : !r ? CASH_ERRORS['no rate']
       : hours ? `${hoursText(hours.hours)} × ${money(r)} = ${money(hours.amount)}${plus ? ` + נסיעות ${money(t)} = ${money(hours.amount + t)}` : ''}` : `${money(r)} לשעה`;
   };
-  fromIn.oninput = toIn.oninput = () => { typed = true; shiftNote.style.display = 'none'; showWage(); };
   whoSel.onchange = () => { fromShift(); showWage(); };
   travelBox.onchange = showWage;
   // Where the money came from (owner, 2026-12-16): a source each, a choice needed. All but Dror's
