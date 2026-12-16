@@ -1427,16 +1427,14 @@
           h('div', { class: 'two' },
             h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ קנה בהקפה'),
             h('button', { class: 'primary', style: 'background:var(--success)', onclick: () => openDebtSheet({ kind: 'entry', entry: 'pay' }) }, 'שילם')),
-          h('div', { class: 'two' },
+          // No "תיקון טעות" (owner, 2026-12-16): a wrong line is edited or deleted instead.
+          c.phone && c.balance > 0 ? h('div', { class: 'two' },
             h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, 'תיעוד פנייה'),
-            c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => remind(c) }, 'תזכורת בוואטסאפ')
-              : h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'entry', entry: 'fix' }) }, 'תיקון')),
-          c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'entry', entry: 'fix' }) }, 'תיקון טעות') : null,
+            h('button', { class: 'ghost', onclick: () => remind(c) }, 'תזכורת בוואטסאפ'))
+            : h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, 'תיעוד פנייה'),
           c.balance <= 0 ? h('button', { class: 'ghost', onclick: async () => {
             if (await debtCall('debtArchive', { id: c.id, archived: !c.archived })) { toast(c.archived ? 'הלקוח חזר לרשימה' : 'הלקוח הועבר לארכיון'); render(); }
-          } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null,
-          // Deleted, owing or not, after asking (owner, 2026-12-16).
-          h('button', { class: 'ghost danger-text', onclick: () => openDebtSheet({ kind: 'delete' }) }, 'מחק לקוח')),
+          } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null),
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
           c.entries.length ? h('div', { class: 'meta' }, 'לחיצה על רישום פותחת אותו לעריכה.') : null,
@@ -1527,6 +1525,8 @@
     function debtSheet() {
       const c = s.debt, ds = s.ds;
       const close = () => { s.ds = null; render(); };
+      // A line or the customer's delete opened from the customer's edit sheet goes back to it (owner, 2026-12-16).
+      const back = () => (ds.fromEdit ? openDebtSheet({ kind: 'edit' }) : close());
       let body = null;
       if (ds.kind === 'new' || ds.kind === 'edit') {
         const ex = ds.kind === 'edit' ? c : null;
@@ -1551,7 +1551,16 @@
           ex ? null : h('div', { class: 'field' }, 'פריטים שלקח', picker.el),
           ex ? null : h('label', { class: 'field' }, 'קנה עכשיו ב-', amountIn),
           h('label', { class: 'field' }, 'הערה', noteIn),
-          h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף')];
+          h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף'),
+          // The lines of the debt, newest first, each opened to edit or delete; and the customer deleted (owner, 2026-12-16).
+          ex ? h('h3', { style: 'margin-top:14px' }, 'רישומי החוב') : null,
+          ex ? (ex.entries.length ? h('div', { class: 'sub' }, 'לחיצה על רישום פותחת אותו לעריכה או למחיקה.') : h('p', { class: 'muted' }, 'אין עדיין רישומים.')) : null,
+          ...(ex ? [...ex.entries].sort((a, b) => b.at - a.at).map((x) => h('button', { class: 'item', onclick: () => openDebtSheet({ kind: 'entry', entry: x.kind, line: x, fromEdit: true }) },
+            h('span', { class: `pill ${{ buy: 'out', pay: 'now', fix: 'other' }[x.kind]}` }, DEBT_KIND[x.kind]),
+            h('div', { class: 't' }, h('div', { class: 'name' }, x.note || (x.items?.length ? x.items.map((i) => i.name).join(', ') : DEBT_KIND[x.kind])),
+              h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)),
+            h('span', { class: 'amt' }, signedIls(x.kind, x.amount)))) : []),
+          ex ? h('button', { class: 'ghost danger-text', style: 'margin-top:10px', onclick: () => openDebtSheet({ kind: 'delete', fromEdit: true }) }, 'מחק לקוח') : null];
       } else if (ds.kind === 'entry') {
         // A new line, or ds.line, one written already, edited: its amount, note and items (owner, 2026-12-16).
         const ln = ds.line;
@@ -1569,7 +1578,7 @@
           if (ds.entry === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${ils(base)}. לרשום תשלום של ${ils(amount)}? היתרה תהיה זכות לטובתו.`)) return;
           const line = { amount: ds.entry === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []) };
           if (await debtCall(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind: ds.entry }), ...line })) {
-            s.ds = null; toast(ln ? 'הרישום עודכן' : 'נרשם'); render();
+            toast(ln ? 'הרישום עודכן' : 'נרשם'); back();
           }
         }
         setTimeout(() => amountIn.focus(), 50);
@@ -1579,7 +1588,18 @@
           h('label', { class: 'field' }, 'סכום', amountIn),
           h('label', { class: 'field' }, ds.entry === 'fix' ? 'סיבה' : 'הערה', noteIn),
           picker ? h('div', { class: 'field' }, 'פריטים שלקח', picker.el) : null,
-          h('button', { class: 'primary', onclick: save }, ln ? 'שמור' : 'רשום')];
+          h('button', { class: 'primary', onclick: save }, ln ? 'שמור' : 'רשום'),
+          ln ? h('button', { class: 'ghost danger-text', onclick: () => openDebtSheet({ kind: 'deleteLine', entry: ds.entry, line: ln, fromEdit: ds.fromEdit }) }, 'מחק רישום') : null];
+      } else if (ds.kind === 'deleteLine') {
+        // One line deleted, after asking (owner, 2026-12-16): off the history and the debt.
+        const ln = ds.line;
+        async function del() {
+          if (await debtCall('debtEntryDelete', { id: c.id, entry: ln.id })) { toast('הרישום נמחק'); back(); }
+        }
+        body = [h('h3', {}, 'למחוק את הרישום?'),
+          h('div', { class: 'sub' }, `${DEBT_KIND[ln.kind]} של ${ils(Math.abs(ln.amount))}, נרשם על ידי ${ln.mine ? 'אתה' : ln.name} · ${when(ln.at)}. הרישום יימחק מההיסטוריה והחוב יחושב בלעדיו.`),
+          h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
+          h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'entry', entry: ds.entry, line: ln, fromEdit: ds.fromEdit }) }, 'ביטול')];
       } else if (ds.kind === 'delete') {
         async function del() {
           if (s.busy) return;
@@ -1595,7 +1615,7 @@
             ? `הלקוח עדיין חייב ${ils(c.balance)}. אחרי המחיקה החוב לא ייספר יותר בסך החובות, והלקוח וההיסטוריה שלו לא יופיעו יותר.`
             : 'הלקוח וההיסטוריה שלו לא יופיעו יותר ברשימה.'),
           h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
-          ];
+          h('button', { class: 'ghost', onclick: back }, 'ביטול')];
       } else if (ds.kind === 'contact') {
         const noteIn = h('textarea', { rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
         async function save() {
@@ -1609,7 +1629,7 @@
           h('button', { class: 'primary', onclick: save }, 'רשום')];
       }
       if (!body) return [];
-      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean), h('button', { class: 'ghost', onclick: close }, 'סגור'))];
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean), h('button', { class: 'ghost', onclick: back }, ds.fromEdit ? 'חזרה' : 'סגור'))];
     }
 
     // --- the week's shifts ("סידור משמרות", owner 2026-12-15) ----------------------------------------
