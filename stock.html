@@ -425,7 +425,7 @@
     const ERRORS = {
       'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
-      'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
+      'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'daily no advance': 'עובד יומי לא לוקח מקדמה: רק שכר יומי או "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
@@ -1110,7 +1110,9 @@
       const ex = s.cs.id ? d.entries.find((e) => e.id === s.cs.id) : null;
       // The shop's owner on the list writes only "other": no advance, no daily wage (owner, 2026-12-16).
       const boss = d.me.role === 'owner';
-      let type = ex?.type ?? (boss ? 'other' : 'advance');
+      // One paid by the day takes out no advance: the day's wage, or "other" (owner, 2026-12-16).
+      const daily = d.me.kind === 'daily' && ex?.type !== 'advance';
+      let type = ex?.type ?? (boss ? 'other' : daily ? 'wage' : 'advance');
       const rate = d.me.rate;
       const amountIn = moneyInput(ex?.type === 'wage' ? null : ex?.amount);
       const noteIn = h('input', { value: ex?.note ?? '' });
@@ -1165,7 +1167,7 @@
       }
       setTimeout(() => (ex ? null : type === 'wage' ? fromIn.focus() : amountIn.focus()), 50);
       return [h('h3', {}, ex ? 'תיקון רישום' : 'כסף שיצא מהקופה'),
-        boss && type === 'other' ? null : seg([boss ? null : ['advance', 'מקדמה'], monthly || boss ? null : ['wage', 'שכר יומי'], ['other', 'אחר']].filter(Boolean), type, (v) => { type = v; show(); }), who,
+        boss && type === 'other' ? null : seg([boss || daily ? null : ['advance', 'מקדמה'], monthly || boss ? null : ['wage', 'שכר יומי'], ['other', 'אחר']].filter(Boolean), type, (v) => { type = v; show(); }), who,
         amountField, hoursField, travelField, wageLine,
         h('label', { class: 'field' }, noteLabel, noteIn),
         h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'רשום'),

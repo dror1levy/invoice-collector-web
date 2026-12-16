@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=83';
-import { Data } from './data.js?v=83';
-import { timeChart } from './charts.js?v=83';
-import * as M from './money.js?v=83';
-import { account, matchAll, merge, parseStatement } from './card.js?v=83';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=83';
-import * as S from './orders.js?v=83';
-import * as Pay from './pay.js?v=83';
+import { CONFIG } from './config.js?v=84';
+import { Data } from './data.js?v=84';
+import { timeChart } from './charts.js?v=84';
+import * as M from './money.js?v=84';
+import { account, matchAll, merge, parseStatement } from './card.js?v=84';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=84';
+import * as S from './orders.js?v=84';
+import * as Pay from './pay.js?v=84';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=83';
+} from './logic.js?v=84';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2412,7 +2412,7 @@ const EMP_SEEN = 'employees-seen-at';
 const CASH_ERRORS = {
   'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.',
   'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'bad employee': 'בחר עובד.', 'no rate': 'לעובד הזה עוד אין שכר שעתי. מגדירים אותו בדף העובד (צוות ← השם שלו).',
-  'monthly': 'העובד מוגדר חודשי: הוא מקבל תלוש, בלי שכר יומי מהקופה.', 'no pay': 'מוגדר ללא שכר: אין לו שכר יומי מהקופה.', 'owner other only': 'הוא מסומן כבעלים: בלי מקדמה ובלי שכר יומי, רק "אחר".', 'bad travel': 'כתוב כמה דמי נסיעה ליום.', 'bad kind': 'בחר עובד יומי או חודשי.',
+  'monthly': 'העובד מוגדר חודשי: הוא מקבל תלוש, בלי שכר יומי מהקופה.', 'no pay': 'מוגדר ללא שכר: אין לו שכר יומי מהקופה.', 'owner other only': 'הוא מסומן כבעלים: בלי מקדמה ובלי שכר יומי, רק "אחר".', 'daily no advance': 'העובד מוגדר יומי: בלי מקדמה, רק שכר יומי או "אחר".', 'bad travel': 'כתוב כמה דמי נסיעה ליום.', 'bad kind': 'בחר עובד יומי או חודשי.',
 };
 
 let devCashOps = null;
