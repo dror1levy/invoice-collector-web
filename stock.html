@@ -214,6 +214,7 @@
     .seg button { flex: 1; border: 0; background: none; border-radius: 10px; padding: 10px 4px; font-weight: 700; color: var(--ink-2); }
     .seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .item .idx { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); font-weight: 800; font-size: 13px; }
     .tl { margin-top: 10px; }
     .tl-ev { --c: var(--ink-2); position: relative; display: block; width: 100%; padding: 0 0 12px; padding-inline-start: 30px; background: none; border: 0; font: inherit; color: inherit; text-align: start; }
     button.tl-ev { cursor: pointer; }
@@ -1378,12 +1379,15 @@
     }
     const openDebtSheet = (ds) => { s.ds = ds; render(); };
 
-    function debtRow(c) {
+    /** A customer in the list; [n]: among those who owe, a running number (owner, 2026-12-16), with the date the debt was opened. */
+    function debtRow(c, n) {
+      const d = c.since ? new Date(c.since) : null;
       const meta = [
-        c.balance > 0 && c.since ? `חייב מ${daysAgo(c.since)}` : null,
+        c.balance > 0 && d ? `חוב מ-${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)} (${daysAgo(c.since)})` : null,
         c.lastContact ? `פנייה אחרונה: ${daysAgo(c.lastContact.at)}, ${c.lastContact.mine ? 'אתה' : c.lastContact.name}` : c.balance > 0 ? 'עוד לא פנו אליו' : null,
       ].filter(Boolean).join(' · ');
       return h('button', { class: 'item', onclick: () => openDebt(c.id) },
+        n ? h('span', { class: 'idx' }, String(n)) : null,
         h('div', { class: 't' }, h('div', { class: 'name' }, c.name),
           meta ? h('div', { class: 'meta' }, meta) : null),
         h('span', { class: 'amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance)));
@@ -1410,8 +1414,8 @@
         h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'new', name: s.debtQuery.trim() }) }, '+ לקוח חדש בהקפה'),
         h('div', { class: 'card' },
           h('div', { class: 'shift-head' }, h('h2', {}, 'חייבים'), owing.length ? h('span', { class: 'hrs' }, 'החוב הוותיק ביותר למעלה') : null),
-          owing.length ? owing.map(debtRow) : h('p', { class: 'muted' }, q ? 'לא נמצא לקוח שחייב בשם הזה.' : 'אף לקוח לא חייב כרגע.')),
-        clear.length ? h('div', { class: 'card' }, h('h2', {}, 'בלי חוב'), clear.map(debtRow)) : null,
+          owing.length ? owing.map((c, i) => debtRow(c, i + 1)) : h('p', { class: 'muted' }, q ? 'לא נמצא לקוח שחייב בשם הזה.' : 'אף לקוח לא חייב כרגע.')),
+        clear.length ? h('div', { class: 'card' }, h('h2', {}, 'בלי חוב'), clear.map((c) => debtRow(c))) : null,
         archived && !q ? h('p', { class: 'muted' }, `${archived} לקוחות בארכיון (מופיעים בחיפוש)`) : null,
       ].filter(Boolean);
     }
@@ -1468,11 +1472,12 @@
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
           // A timeline (owner, 2026-12-16): the last event on top, down to where it started; what was owed after each line.
-          h('div', { class: 'meta' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום פותחת אותו לעריכה.' : 'אין עדיין רישומים.'),
+          h('div', { class: 'meta' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום או פנייה פותחת אותם לעריכה.' : 'אין עדיין רישומים.'),
           h('div', { class: 'tl' },
             lines.map((x, i) => {
               const line = x.type !== 'contact';
-              return h(line ? 'button' : 'div', { class: `tl-ev ${x.type}${i === 0 ? ' last' : ''}`, ...(line ? { onclick: () => openDebtSheet({ kind: 'entry', entry: x.kind, line: x }) } : {}) },
+              // A line opens to edit it; a follow-up too, its words (owner, 2026-12-16).
+              return h('button', { class: `tl-ev ${x.type}${i === 0 ? ' last' : ''}`, onclick: () => openDebtSheet(line ? { kind: 'entry', entry: x.kind, line: x } : { kind: 'contact', contact: x }) },
                 h('span', { class: 'tl-dot' }),
                 h('div', { class: 'tl-body' },
                   h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
@@ -1481,7 +1486,7 @@
                   x.note ? h('div', { class: 'name' }, x.note) : null,
                   line ? lineItems(x.items) : null,
                   h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`),
-                  x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)} (לפני העריכה: ${signedIls(x.type, x.edited.was.amount)})`) : null,
+                  x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)}${line ? ` (לפני העריכה: ${signedIls(x.type, x.edited.was.amount)})` : ''}`) : null,
                   line ? h('div', { class: 'tl-bal' }, `חוב אחרי זה: ${ils(after[x.id])}`) : null));
             }),
             h('div', { class: 'tl-ev start' }, h('span', { class: 'tl-dot' }),
@@ -1596,10 +1601,10 @@
             h('div', { class: 't' }, h('div', { class: 'name' }, x.note || (x.items?.length ? x.items.map((i) => i.name).join(', ') : DEBT_KIND[x.kind])),
               h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)),
             h('span', { class: 'amt' }, signedIls(x.kind, x.amount)))) : []),
-          // The follow-ups, a WhatsApp reminder's too, each deleted after asking (owner, 2026-12-16).
+          // The follow-ups, a WhatsApp reminder's too, each edited or deleted (owner, 2026-12-16).
           ex?.contacts.length ? h('h3', { style: 'margin-top:14px' }, 'פניות') : null,
-          ex?.contacts.length ? h('div', { class: 'sub' }, 'לחיצה על פנייה מוחקת אותה, אחרי אישור.') : null,
-          ...(ex ? [...ex.contacts].sort((a, b) => b.at - a.at).map((x) => h('button', { class: 'item', onclick: () => openDebtSheet({ kind: 'deleteContact', contact: x, fromEdit: true }) },
+          ex?.contacts.length ? h('div', { class: 'sub' }, 'לחיצה על פנייה פותחת אותה לעריכה או למחיקה.') : null,
+          ...(ex ? [...ex.contacts].sort((a, b) => b.at - a.at).map((x) => h('button', { class: 'item', onclick: () => openDebtSheet({ kind: 'contact', contact: x, fromEdit: true }) },
             h('span', { class: 'pill advance' }, DEBT_KIND.contact),
             h('div', { class: 't' }, h('div', { class: 'name' }, x.note), h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)))) : []),
           ex ? h('button', { class: 'ghost danger-text', style: 'margin-top:10px', onclick: () => openDebtSheet({ kind: 'delete', fromEdit: true }) }, 'מחק לקוח') : null];
@@ -1650,7 +1655,7 @@
         body = [h('h3', {}, 'למחוק את הפנייה?'),
           h('div', { class: 'sub' }, `"${x.note}", נרשמה על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. הפנייה תימחק מההיסטוריה.`),
           h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
-          h('button', { class: 'ghost', onclick: back }, 'ביטול')];
+          h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact', contact: x, fromEdit: ds.fromEdit }) }, 'ביטול')];
       } else if (ds.kind === 'delete') {
         async function del() {
           if (s.busy) return;
@@ -1668,16 +1673,22 @@
           h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
           h('button', { class: 'ghost', onclick: back }, 'ביטול')];
       } else if (ds.kind === 'contact') {
+        // A new follow-up, or ds.contact, one written already: its words edited, or deleted (owner, 2026-12-16).
+        const x = ds.contact;
         const noteIn = h('textarea', { rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
+        if (x) noteIn.value = x.note;
         async function save() {
-          if (!noteIn.value.trim()) { noteIn.focus(); toast('כתוב מה היה'); return; }
-          if (await debtCall('debtContact', { id: c.id, note: noteIn.value.trim() })) { s.ds = null; toast('נרשם'); render(); }
+          const note = noteIn.value.trim();
+          if (!note) { noteIn.focus(); toast('כתוב מה היה'); return; }
+          if (x && note === x.note) { back(); return; }
+          if (await debtCall(x ? 'debtContactEdit' : 'debtContact', { id: c.id, note, ...(x ? { contact: x.id } : {}) })) { toast(x ? 'הפנייה עודכנה' : 'נרשם'); back(); }
         }
         setTimeout(() => noteIn.focus(), 50);
-        body = [h('h3', {}, `פנייה ל${c.name}`),
-          h('div', { class: 'sub' }, 'כך כולם יודעים מי דיבר איתו ומה סוכם.'),
+        body = [h('h3', {}, x ? 'עריכת פנייה' : `פנייה ל${c.name}`),
+          h('div', { class: 'sub' }, x ? `נרשמה על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. מה שהיה לפני העריכה נשמר.` : 'כך כולם יודעים מי דיבר איתו ומה סוכם.'),
           h('label', { class: 'field' }, 'מה היה', noteIn),
-          h('button', { class: 'primary', onclick: save }, 'רשום')];
+          h('button', { class: 'primary', onclick: save }, x ? 'שמור' : 'רשום'),
+          x ? h('button', { class: 'ghost danger-text', onclick: () => openDebtSheet({ kind: 'deleteContact', contact: x, fromEdit: ds.fromEdit }) }, 'מחק פנייה') : null];
       }
       if (!body) return [];
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean), h('button', { class: 'ghost', onclick: back }, ds.fromEdit ? 'חזרה' : 'סגור'))];

@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=91';
-import { Data } from './data.js?v=91';
-import { timeChart } from './charts.js?v=91';
-import * as M from './money.js?v=91';
-import { account, matchAll, merge, parseStatement } from './card.js?v=91';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=91';
-import * as S from './orders.js?v=91';
-import * as Pay from './pay.js?v=91';
-import * as R from './rises.js?v=91';
+import { CONFIG } from './config.js?v=92';
+import { Data } from './data.js?v=92';
+import { timeChart } from './charts.js?v=92';
+import * as M from './money.js?v=92';
+import { account, matchAll, merge, parseStatement } from './card.js?v=92';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=92';
+import * as S from './orders.js?v=92';
+import * as Pay from './pay.js?v=92';
+import * as R from './rises.js?v=92';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=91';
+} from './logic.js?v=92';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2687,10 +2687,10 @@ function debtCustomerDialog(link, ex) {
           h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}`)),
         h('b', {}, signedMoney(x.kind, x.amount)))),
       // The follow-ups, a WhatsApp reminder's too, each deleted after asking (owner, 2026-12-16).
-      ex.contacts.length ? [h('h3', {}, 'פניות'), h('div', { class: 'mn-small muted' }, 'לחיצה על פנייה מוחקת אותה, אחרי אישור.'),
+      ex.contacts.length ? [h('h3', {}, 'פניות'), h('div', { class: 'mn-small muted' }, 'לחיצה על פנייה פותחת אותה לעריכה או למחיקה.'),
         [...ex.contacts].sort((a, b) => b.at - a.at).map((x) => h('button', { class: 'ord-emp debt-line', type: 'button', onclick: (e) => {
           e.currentTarget.closest('dialog').close();
-          debtContactDelete(link, ex, x);
+          debtContactDialog(ex, x, (c) => debtCustomerDialog(link, c));
         } },
           pill(DEBT_KIND.contact[0], DEBT_KIND.contact[1]),
           h('div', { class: 'grow' }, h('div', {}, x.note), h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}`))))] : null,
@@ -2699,13 +2699,13 @@ function debtCustomerDialog(link, ex) {
   if (!ex) nameIn.focus();
 }
 
-/** A follow-up deleted, after asking (owner, 2026-12-16); back to the customer's details either way. */
-function debtContactDelete(link, c, x) {
+/** A follow-up deleted, after asking (owner, 2026-12-16); back to editing it on "ביטול". [done]: as in debtContactDialog. */
+function debtContactDelete(c, x, done) {
   ordDialog('למחוק את הפנייה?', h('div', { class: 'mn-form' }, h('div', {},
     `"${x.note}", נרשמה על ידי ${x.name} · ${whenText(x.at)}. הפנייה תימחק מההיסטוריה.`)),
-  [dlgButton('ביטול', () => debtCustomerDialog(link, c)), dlgButton('כן, מחק', async () => {
+  [dlgButton('ביטול', () => debtContactDialog(c, x, done)), dlgButton('כן, מחק', async () => {
     const r = await debtAct('debtContactDelete', { id: c.id, contact: x.id });
-    debtCustomerDialog(link, r?.customer ?? c);
+    if (r) done?.(r.customer ?? c);
   }, 'text danger')]);
 }
 
@@ -2766,13 +2766,25 @@ function debtLineDelete(c, ln, done) {
 }
 
 /** A follow-up with the customer: a call, a message, what they said. */
-function debtContactDialog(c) {
+/**
+ * A follow-up with the customer: a call, a message, what they said; or [x], one written already, its words
+ * edited or deleted (owner, 2026-12-16). [done]: opened from the customer's details, which it goes back to after.
+ */
+function debtContactDialog(c, x, done) {
   const noteIn = h('textarea', { class: 'search', rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
+  if (x) noteIn.value = x.note;
   const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
-    if (!noteIn.value.trim()) { noteIn.focus(); return; }
-    if (await debtAct('debtContact', { id: c.id, note: noteIn.value.trim() })) e.target.closest('dialog').close();
-  } }, 'רשום');
-  ordDialog(`פנייה ל${c.name}`, h('div', { class: 'mn-form' }, h('div', { class: 'mn-small muted' }, 'כך כולם יודעים מי דיבר איתו ומה סוכם.'), field('מה היה', noteIn)), [closeBtn(), save]);
+    const note = noteIn.value.trim();
+    if (!note) { noteIn.focus(); return; }
+    const r = x && note === x.note ? { customer: c } : await debtAct(x ? 'debtContactEdit' : 'debtContact', { id: c.id, note, ...(x ? { contact: x.id } : {}) });
+    if (!r) return;
+    e.target.closest('dialog').close();
+    done?.(r.customer ?? c);
+  } }, x ? 'שמור' : 'רשום');
+  ordDialog(x ? 'עריכת פנייה' : `פנייה ל${c.name}`, h('div', { class: 'mn-form' },
+    h('div', { class: 'mn-small muted' }, x ? `נרשמה על ידי ${x.name} · ${whenText(x.at)}. מה שהיה לפני העריכה נשמר.` : 'כך כולם יודעים מי דיבר איתו ומה סוכם.'),
+    field('מה היה', noteIn)),
+  [x ? dlgButton('מחק פנייה', () => debtContactDelete(c, x, done), 'text danger') : null, done ? dlgButton('ביטול', () => done(c)) : closeBtn(), save]);
   noteIn.focus();
 }
 
@@ -2801,9 +2813,12 @@ function debtRemind(c) {
 function debtsTab(link, id) {
   if (id) return debtCustomerCard(link, id);
   const d = debtFetch('list', 'debts', {});
-  const row = (c) => h('a', { class: 'ord-emp debt-row', href: debtLink(link, c.id), 'data-find': `${c.name} ${c.phone}`.toLowerCase(), 'data-archived': c.archived && c.balance <= 0 ? '1' : null },
+  // Among those who owe: a running number [n] and the date the debt was opened (owner, 2026-12-16).
+  const sinceText = (ms) => { const d = new Date(ms); return `חוב מ-${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(2)} (${daysAgoText(ms)})`; };
+  const row = (c, n) => h('a', { class: 'ord-emp debt-row', href: debtLink(link, c.id), 'data-find': `${c.name} ${c.phone}`.toLowerCase(), 'data-archived': c.archived && c.balance <= 0 ? '1' : null },
+    n ? h('span', { class: 'debt-idx' }, String(n)) : null,
     h('span', { class: 'grow' }, h('div', { class: 'strong' }, c.name),
-      h('div', { class: 'mn-small muted' }, [c.balance > 0 && c.since ? `חייב מ${daysAgoText(c.since)}` : null,
+      h('div', { class: 'mn-small muted' }, [c.balance > 0 && c.since ? sinceText(c.since) : null,
         c.lastContact ? `פנייה אחרונה: ${daysAgoText(c.lastContact.at)}, ${c.lastContact.name}` : c.balance > 0 ? 'עוד לא פנו אליו' : null,
         c.archived && c.balance <= 0 ? 'בארכיון' : null].filter(Boolean).join(' · '))),
     h('b', { class: c.balance > 0 ? 'danger-text' : '' }, money(c.balance)));
@@ -2822,7 +2837,7 @@ function debtsTab(link, id) {
       search,
       h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => debtCustomerDialog(link, null) }, oicon('add'), 'לקוח חדש בהקפה'),
       h('h3', {}, 'חייבים'),
-      owing.length ? owing.map(row) : h('p', { class: 'muted' }, 'אף לקוח לא חייב כרגע.'),
+      owing.length ? owing.map((c, i) => row(c, i + 1)) : h('p', { class: 'muted' }, 'אף לקוח לא חייב כרגע.'),
       clear.length ? [h('h3', {}, 'בלי חוב'), clear.map((c) => { const r = row(c); if (c.archived) r.style.display = 'none'; return r; })] : null,
       archived ? h('p', { class: 'mn-small muted' }, `${archived} לקוחות בארכיון (מופיעים בחיפוש)`) : null,
     ]);
@@ -2861,11 +2876,12 @@ function debtCustomerCard(link, id) {
       c.balance <= 0 ? btn(c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)', () => debtAct('debtArchive', { id: c.id, archived: !c.archived })) : null),
     h('h3', {}, 'היסטוריה'),
     // A timeline (owner, 2026-12-16): the last event on top, down to where it started; what was owed after each line.
-    h('p', { class: 'mn-small muted' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום פותחת אותו לעריכה.' : 'אין עדיין רישומים.'),
+    h('p', { class: 'mn-small muted' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום או פנייה פותחת אותם לעריכה.' : 'אין עדיין רישומים.'),
     h('div', { class: 'tl' },
       lines.map((x, i) => {
         const line = x.type !== 'contact';
-        return h(line ? 'button' : 'div', { class: `tl-ev ${x.type}${i === 0 ? ' last' : ''}`, type: line ? 'button' : null, onclick: line ? () => debtEntryDialog(c, x.kind, x) : null },
+        // A line opens to edit it; a follow-up too, its words (owner, 2026-12-16).
+        return h('button', { class: `tl-ev ${x.type}${i === 0 ? ' last' : ''}`, type: 'button', onclick: () => (line ? debtEntryDialog(c, x.kind, x) : debtContactDialog(c, x)) },
           h('span', { class: 'tl-dot' }),
           h('div', { class: 'tl-body' },
             h('div', { class: 'tl-top' }, pill(DEBT_KIND[x.type][0], DEBT_KIND[x.type][1]),
@@ -2874,7 +2890,7 @@ function debtCustomerCard(link, id) {
             x.note ? h('div', { class: 'tl-note' }, x.note) : null,
             line ? items(x.items) : null,
             h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}`),
-            x.edited ? h('div', { class: 'mn-small muted' }, `נערך על ידי ${x.edited.name} · ${whenText(x.edited.at)} (לפני העריכה: `, signedMoney(x.type, x.edited.was.amount), ')') : null,
+            x.edited ? h('div', { class: 'mn-small muted' }, `נערך על ידי ${x.edited.name} · ${whenText(x.edited.at)}`, line ? [' (לפני העריכה: ', signedMoney(x.type, x.edited.was.amount), ')'] : null) : null,
             line ? h('div', { class: 'mn-small muted' }, 'חוב אחרי זה: ', money(after[x.id])) : null));
       }),
       h('div', { class: 'tl-ev start' }, h('span', { class: 'tl-dot' }),
