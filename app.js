@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=82';
-import { Data } from './data.js?v=82';
-import { timeChart } from './charts.js?v=82';
-import * as M from './money.js?v=82';
-import { account, matchAll, merge, parseStatement } from './card.js?v=82';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=82';
-import * as S from './orders.js?v=82';
-import * as Pay from './pay.js?v=82';
+import { CONFIG } from './config.js?v=83';
+import { Data } from './data.js?v=83';
+import { timeChart } from './charts.js?v=83';
+import * as M from './money.js?v=83';
+import { account, matchAll, merge, parseStatement } from './card.js?v=83';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=83';
+import * as S from './orders.js?v=83';
+import * as Pay from './pay.js?v=83';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=82';
+} from './logic.js?v=83';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2412,7 +2412,7 @@ const EMP_SEEN = 'employees-seen-at';
 const CASH_ERRORS = {
   'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.',
   'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'bad employee': 'בחר עובד.', 'no rate': 'לעובד הזה עוד אין שכר שעתי. מגדירים אותו בדף העובד (צוות ← השם שלו).',
-  'monthly': 'העובד מוגדר חודשי: הוא מקבל תלוש, בלי שכר יומי מהקופה.', 'no pay': 'מוגדר ללא שכר: אין לו שכר יומי מהקופה.', 'bad travel': 'כתוב כמה דמי נסיעה ליום.', 'bad kind': 'בחר עובד יומי או חודשי.',
+  'monthly': 'העובד מוגדר חודשי: הוא מקבל תלוש, בלי שכר יומי מהקופה.', 'no pay': 'מוגדר ללא שכר: אין לו שכר יומי מהקופה.', 'owner other only': 'הוא מסומן כבעלים: בלי מקדמה ובלי שכר יומי, רק "אחר".', 'bad travel': 'כתוב כמה דמי נסיעה ליום.', 'bad kind': 'בחר עובד יומי או חודשי.',
 };
 
 let devCashOps = null;
@@ -2599,8 +2599,9 @@ function entryDialog(d, ex) {
   const amountIn = amountInput(ex?.type === 'wage' ? null : ex?.amount, '0'), noteIn = h('input', { class: 'search', value: ex?.note ?? '' });
   const fromIn = h('input', { class: 'search', type: 'time', value: ex?.from ?? '' }), toIn = h('input', { class: 'search', type: 'time', value: ex?.to ?? '' });
   const noteLabel = h('span', { class: 'muted' }), who = h('div', { class: 'mn-small muted' }), wageLine = h('div', { class: 'emp-wage' });
-  const staff = empStaff();
-  if (ex && !ex.mine && ex.key && !staff.some((w) => w.key === ex.key)) staff.push({ key: ex.key, name: ex.by });
+  // No advance or wage for the shop's owner on the list (owner, 2026-12-16).
+  const staff = payStaff();
+  if (ex && !ex.mine && ex.key && ex.type !== 'other' && !staff.some((w) => w.key === ex.key)) staff.push({ key: ex.key, name: ex.by });
   const first = ex && !ex.mine ? ex.key ?? '' : '';
   const whoSel = h('select', { class: 'select' }, h('option', { value: '' }, 'בחר עובד'),
     staff.map((w) => h('option', { value: w.key, selected: w.key === first || null }, w.name)));
@@ -2689,7 +2690,11 @@ function closeDialog(d) {
 }
 
 /** The employees on the list. */
-const empStaff = () => ord.employees.filter((e) => e.active !== false).map((e) => ({ key: e.key, name: e.name }));
+const empStaff = () => ord.employees.filter((e) => e.active !== false).map((e) => ({ key: e.key, name: e.name, role: e.role ?? null }));
+/** The shop's owner on the list (owner, 2026-12-16): a role of its own, its rules in each feature (no pay; the register: only "other"). */
+const isBoss = (key) => ord.employees.some((e) => e.key === key && e.role === 'owner');
+/** Those who take out advances and wages: not the shop's owner. */
+const payStaff = () => empStaff().filter((e) => e.role !== 'owner');
 
 // --- the month ------------------------------------------------------------------------------
 const lastMonths = (today) => {
@@ -2744,6 +2749,7 @@ function personView(name, ym, today, link) {
   const who = p ?? empStaff().find((e) => e.name === name);
   return page('employees', name, 'הגדרות שכר, מקדמות ושכר יומי', null, back, h('div', { class: 'mn' },
     // How they are paid, on top (owner, 2026-12-16: not on the team's list).
+    roleCard(who ? { key: who.key, name: who.name } : null),
     staffCard(who ? { key: who.key, name: who.name } : null),
     h('section', { class: 'mn-card mn-stack' },
       h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('person'), 'החודש'), pick),
@@ -2754,7 +2760,8 @@ function personView(name, ym, today, link) {
         !p ? h('p', { class: 'muted' }, `ל${name} אין מקדמות או שכר יומי בחודש הזה.`) : null,
       ]),
     // The manual advances above the register's long table, to stand out (owner, 2026-12-16).
-    m && !m.error && who ? manualCard(manualItems(p ? [p] : []), ym, { key: who.key, name: who.name }) : null,
+    // None for the shop's owner on the list, unless some were written before (owner, 2026-12-16).
+    m && !m.error && who && !(isBoss(who.key) && !manualItems(p ? [p] : []).length) ? manualCard(manualItems(p ? [p] : []), ym, { key: who.key, name: who.name }) : null,
     p && (p.advance || p.wage) ? h('section', { class: 'mn-card mn-stack' },
       h('h2', { class: 'mn-card-title' }, micon('cash'), 'מהקופה: מקדמות ושכר יומי'),
       personTable(p, (date) => { location.hash = moneyDayLink(date); })) : null));
@@ -2828,8 +2835,8 @@ const personTotal = (p) => Math.round((p.advance + p.wage + (p.manual ?? 0)) * 1
  */
 function manualDialog(ex, person, ym) {
   const today = M.todayIso();
-  const staff = empStaff();
-  if (person && !staff.some((w) => w.key === person.key)) staff.push({ key: person.key, name: person.name });
+  const staff = payStaff();
+  if (person && !staff.some((w) => w.key === person.key) && (ex || !isBoss(person.key))) staff.push({ key: person.key, name: person.name });
   const whoSel = h('select', { class: 'select' }, h('option', { value: '' }, 'בחר עובד'),
     staff.map((w) => h('option', { value: w.key, selected: w.key === (ex?.key ?? person?.key) || null }, w.name)));
   const dateIn = h('input', { class: 'search', type: 'date', max: today, value: ex?.date ?? (ym === today.slice(0, 7) ? today : `${ym}-01`) });
@@ -2908,7 +2915,7 @@ function payColumns(d, scr, month) {
     let key = ed.key ?? pref ?? Pay.matchName(a.name, staff)?.key ?? null;
     // Paid by the day (and not chosen by hand): no payslip. Set on their page (owner, 2026-12-16);
     // not set yet, by this month: a day's wage and nothing else.
-    const kind = scr.staff?.[key]?.kind;
+    const kind = isBoss(key) ? 'none' : scr.staff?.[key]?.kind;
     if (!ed.key && !pref && key && (kind === 'daily' || kind === 'none' || (!kind && taken(key)?.wage && !taken(key)?.advance && !taken(key)?.manualDeduct))) key = SKIP;
     const e = staff.find((x) => x.key === key);
     const t = taken(key);
@@ -3048,8 +3055,9 @@ function teamTab() {
     ord.employees.filter((e) => e.active !== false).map((e) => h('div', { class: 'ord-emp' },
       h('a', { class: 'grow strong', href: personLink(e.name, ym) }, e.name),
       // Daily or monthly, and a missing hourly rate stands out (owner, 2026-12-16); the rate itself on their page.
-      ok && !ok.rates[e.key] && ok.staff[e.key]?.kind !== 'none' ? h('a', { class: 'emp-rate missing', href: personLink(e.name, ym) }, 'חסר שכר שעתי') : null,
-      ok?.staff[e.key]?.kind ? h('span', { class: 'emp-rate muted' }, KIND_SEG.find(([k]) => k === ok.staff[e.key].kind)[1]) : null,
+      e.role === 'owner' ? h('span', { class: 'emp-rate muted' }, 'בעלים') : null,
+      ok && e.role !== 'owner' && !ok.rates[e.key] && ok.staff[e.key]?.kind !== 'none' ? h('a', { class: 'emp-rate missing', href: personLink(e.name, ym) }, 'חסר שכר שעתי') : null,
+      e.role !== 'owner' && ok?.staff[e.key]?.kind ? h('span', { class: 'emp-rate muted' }, KIND_SEG.find(([k]) => k === ok.staff[e.key].kind)[1]) : null,
       h('button', { class: 'icon-button', type: 'button', title: 'שלח את הקישור שוב', 'aria-label': 'שלח את הקישור שוב', onclick: () => share(e.name, e.key) }, oicon('share', 20)),
       h('button', { class: 'icon-button', type: 'button', title: 'בטל קישור', 'aria-label': 'בטל קישור', onclick: () =>
         ordDialog(`לבטל את הקישור של ${e.name}?`, h('p', {}, 'הקישור יפסיק לעבוד. אפשר להוסיף אותו שוב ולשלוח קישור חדש.'),
@@ -3109,8 +3117,36 @@ function staffDialog(e, st) {
   show();
 }
 
+/**
+ * The role on the list (owner, 2026-12-16), on top of an employee's page: an employee, or the shop's
+ * owner with an employee's link. The owner's rules, feature by feature: no pay (no pay settings, not
+ * on the month's pay screen); the register: only "other" taken out, no advance and no daily wage.
+ */
+function roleCard(who) {
+  if (!who || !ord.employees.some((e) => e.key === who.key)) return null;
+  const boss = isBoss(who.key);
+  const change = () => ordDialog(boss ? `להחזיר את ${who.name} לעובד רגיל?` : `לסמן את ${who.name} כבעלים?`,
+    h('p', {}, boss ? 'יחזרו אצלו הגדרות השכר, ובקופה יוכל לרשום שוב מקדמה ושכר יומי.'
+      : 'לבעלים אין שכר: אין לו הגדרות שכר, והוא לא נכלל במסך השכר לחודש. בקופה הוא רושם רק "אחר", בלי מקדמה ובלי שכר יומי. סגירת קופה וחוסרים כמו אצל כולם.'),
+    [dlgButton('ביטול'), dlgButton(boss ? 'החזר לעובד' : 'סמן כבעלים', async () => {
+      try {
+        ord.employees = (await ordCall('role', { key: who.key, role: boss ? null : 'owner' })).employees ?? ord.employees;
+        cashState.days = {}; cashState.months = {};
+        for (const k of Object.keys(cashState.misc)) if (k.startsWith('pay')) delete cashState.misc[k];
+        ord.error = null;
+      } catch (e) { ord.error = e.message; }
+      render();
+    })]);
+  return h('section', { class: 'mn-card mn-stack' },
+    h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('person'), 'תפקיד'),
+      h('button', { class: 'button outlined', type: 'button', onclick: change }, boss ? 'החזר לעובד' : 'סמן כבעלים')),
+    h('div', { class: 'emp-pay' }, h('div', { class: 'emp-pay-row' }, h('span', { class: 'muted' }, 'תפקיד'), h('b', {}, boss ? 'בעלים' : 'עובד'))),
+    boss ? h('div', { class: 'mn-small muted' }, 'ללא שכר. בקופה רושם רק "אחר", בלי מקדמה ובלי שכר יומי.') : null);
+}
+
 /** The pay settings card on an employee's page (owner, 2026-12-16): daily or monthly, the hourly rate, travel. */
 function staffCard(who) {
+  if (who && isBoss(who.key)) return null; // the shop's owner: no pay (roleCard says so)
   const st = cashStaff();
   const head = h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('wallet'), 'הגדרות שכר'),
     st && !st.error && who ? h('button', { class: 'button outlined', type: 'button', onclick: () => staffDialog(who, st) }, oicon('edit'), 'עריכה') : null);

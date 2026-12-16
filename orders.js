@@ -340,6 +340,7 @@ export function devStock() {
     },
     hire: (b) => { const key = 'dev-key-' + ++seq; employees.push({ key, name: b.name, active: true }); return { key }; },
     revoke: (b) => { employees.find((e) => e.key === b.key).active = false; },
+    role: (b) => { employees.find((e) => e.key === b.key).role = b.role === 'owner' ? 'owner' : null; return { employees }; },
   };
   return {
     /** As the cloud: a copy of the answer, after a short wait. */
