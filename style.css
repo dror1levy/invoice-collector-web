@@ -760,6 +760,24 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 /* Debts on the owner's page (owner, 2026-12-16): the actions, the lines, and the items picked. */
 .debt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
 .debt-actions .debt-pay { background: #2E7D32; color: #fff; }
+/* The customer's history as a timeline (owner, 2026-12-16): the last event on top, down to where it started. */
+.tl { margin-top: 10px; }
+.tl-ev { --c: var(--ink-2); position: relative; display: block; width: 100%; padding: 0 0 12px; padding-inline-start: 30px; background: none; border: 0; font: inherit; color: inherit; text-align: start; }
+button.tl-ev { cursor: pointer; }
+.tl-ev::before { content: ''; position: absolute; inset-inline-start: 9px; top: 12px; bottom: -12px; width: 2px; background: var(--outline); }
+.tl-ev.start::before { display: none; }
+.tl-ev.buy { --c: var(--danger); } .tl-ev.pay { --c: var(--success); } .tl-ev.fix { --c: var(--warning); } .tl-ev.contact { --c: var(--info); } .tl-ev.start { --c: var(--primary); }
+.tl-dot { position: absolute; inset-inline-start: 3px; top: 12px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--surface); border: 3px solid var(--c); z-index: 1; }
+.tl-ev.last .tl-dot, .tl-ev.start .tl-dot { background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 20%, transparent); }
+.tl-body { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; border-inline-start: 3px solid var(--c); }
+button.tl-ev:hover .tl-body { background: var(--surface-3); }
+.tl-ev.last .tl-body { background: color-mix(in srgb, var(--c) 8%, var(--surface)); }
+.tl-note { font-weight: 600; margin-top: 4px; }
+.tl-top { display: flex; align-items: center; gap: 8px; }
+.tl-amt { margin-inline-start: auto; }
+.tl-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--ink); color: var(--surface); }
+.debt-icon { margin-inline-end: 6px; vertical-align: -4px; }
+.debt-icon svg { width: 18px; height: 18px; }
 .debt-line { width: 100%; text-align: start; align-items: flex-start; padding-block: 8px; gap: 8px; cursor: pointer; font: inherit; color: inherit; }
 div.debt-line { cursor: default; }
 .debt-row { text-decoration: none; color: inherit; padding-block: 6px; }

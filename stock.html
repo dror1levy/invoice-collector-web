@@ -214,6 +214,23 @@
     .seg button { flex: 1; border: 0; background: none; border-radius: 10px; padding: 10px 4px; font-weight: 700; color: var(--ink-2); }
     .seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .tl { margin-top: 10px; }
+    .tl-ev { --c: var(--ink-2); position: relative; display: block; width: 100%; padding: 0 0 12px; padding-inline-start: 30px; background: none; border: 0; font: inherit; color: inherit; text-align: start; }
+    button.tl-ev { cursor: pointer; }
+    .tl-ev::before { content: ''; position: absolute; inset-inline-start: 9px; top: 12px; bottom: -12px; width: 2px; background: var(--outline); }
+    .tl-ev.start::before { display: none; }
+    .tl-ev.buy { --c: var(--danger); } .tl-ev.pay { --c: var(--success); } .tl-ev.fix { --c: var(--warning); } .tl-ev.contact { --c: var(--info); } .tl-ev.start { --c: var(--primary); }
+    .tl-dot { position: absolute; inset-inline-start: 3px; top: 12px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--surface); border: 3px solid var(--c); z-index: 1; }
+    .tl-ev.last .tl-dot, .tl-ev.start .tl-dot { background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 20%, transparent); }
+    .tl-body { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; border-inline-start: 3px solid var(--c); }
+    .tl-ev.last .tl-body { background: color-mix(in srgb, var(--c) 8%, var(--surface)); }
+    .tl-body .name { font-weight: 600; margin-top: 4px; }
+    .tl-top { display: flex; align-items: center; gap: 8px; }
+    .tl-top .amt { margin-inline-start: auto; font-weight: 800; }
+    .tl-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--ink); color: var(--surface); }
+    .tl-bal { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+    .bicon { display: inline-flex; vertical-align: -4px; margin-inline-end: 6px; }
+    .bicon svg { width: 18px; height: 18px; }
     .calc { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: var(--ink-2); }
     .hours-row { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; }
     .hours-row input[type=time] { padding: 10px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); color: var(--ink); width: 100%; }
@@ -455,7 +472,7 @@
       'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.', 'employees only': 'רק העובדים מוסיפים הצעות למוצרים.',
       'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
       'no count': 'הספירה כבר נסגרה.', 'count closed': 'הספירה כבר נסגרה.', 'bad qty': 'הכמות לא תקינה.', 'no product': 'צריך לבחור מוצר או לכתוב שם.',
-      'unknown product': 'המוצר לא נמצא ברשימה. רענן את הדף.', 'unknown line': 'השורה כבר לא קיימת.', 'bad line': 'שגיאה בשורה. רענן את הדף.',
+      'unknown product': 'המוצר לא נמצא ברשימה. רענן את הדף.', 'unknown line': 'השורה כבר לא קיימת.', 'unknown contact': 'הפנייה כבר לא קיימת (אולי נמחקה).', 'bad line': 'שגיאה בשורה. רענן את הדף.',
     };
 
     /**
@@ -1399,6 +1416,14 @@
       ].filter(Boolean);
     }
 
+    /** The icons on a customer's buttons (owner, 2026-12-16), as on the phone: a call, WhatsApp (its own green), a follow-up. */
+    const DEBT_ICON = {
+      call: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>',
+      whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#25D366" d="M12 1.5a10.5 10.5 0 1 1-5.2 19.6L1.5 22.5l1.45-5.1A10.5 10.5 0 0 1 12 1.5z"/><g transform="translate(5.6 5.6) scale(.53)"><path fill="#fff" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></g></svg>',
+      contact: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>',
+    };
+    const debtIcon = (name) => h('span', { class: 'bicon', html: DEBT_ICON[name] });
+
     /** A WhatsApp message to the customer with what they owe; written down as a follow-up. */
     function remind(c) {
       const digits = c.phone.replace(/\D/g, '');
@@ -1414,6 +1439,9 @@
       if (!c) return [back, h('p', { class: 'muted' }, 'טוען…')];
       const lines = [...c.entries.map((e) => ({ ...e, type: e.kind })), ...c.contacts.map((x) => ({ ...x, type: 'contact' }))].sort((a, b) => b.at - a.at);
       const pill = { buy: 'out', pay: 'now', fix: 'other', contact: 'advance' };
+      // What was owed after each line, oldest first, for the timeline.
+      const after = {};
+      [...c.entries].sort((a, b) => a.at - b.at).reduce((t, e) => (after[e.id] = Math.round((t + (e.kind === 'pay' ? -e.amount : e.amount)) * 100) / 100), 0);
       return [
         back,
         h('div', { class: 'card' },
@@ -1425,32 +1453,40 @@
             c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null),
           c.note ? h('div', { class: 'note-line' }, c.note) : null,
           h('div', { class: 'two' },
-            h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ קנה בהקפה'),
+            h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ הוספת פריטים'),
             h('button', { class: 'primary', style: 'background:var(--success)', onclick: () => openDebtSheet({ kind: 'entry', entry: 'pay' }) }, 'שילם')),
           // No "תיקון טעות" (owner, 2026-12-16): a wrong line is edited or deleted instead.
-          c.phone && c.balance > 0 ? h('div', { class: 'two' },
-            h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, 'תיעוד פנייה'),
-            h('button', { class: 'ghost', onclick: () => remind(c) }, 'תזכורת בוואטסאפ'))
-            : h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, 'תיעוד פנייה'),
+          // A call when there is a phone (owner, 2026-12-16).
+          c.phone ? h('div', { class: 'two' },
+            h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, debtIcon('contact'), 'תיעוד פנייה'),
+            h('button', { class: 'ghost', onclick: () => { location.href = `tel:${c.phone}`; } }, debtIcon('call'), 'התקשר'))
+            : h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, debtIcon('contact'), 'תיעוד פנייה'),
+          c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => remind(c) }, debtIcon('whatsapp'), 'תזכורת בוואטסאפ') : null,
           c.balance <= 0 ? h('button', { class: 'ghost', onclick: async () => {
             if (await debtCall('debtArchive', { id: c.id, archived: !c.archived })) { toast(c.archived ? 'הלקוח חזר לרשימה' : 'הלקוח הועבר לארכיון'); render(); }
           } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null),
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
-          c.entries.length ? h('div', { class: 'meta' }, 'לחיצה על רישום פותחת אותו לעריכה.') : null,
-          lines.length ? lines.map((x) => {
-            const line = x.type !== 'contact';
-            const title = x.note || null;
-            return h(line ? 'button' : 'div', { class: 'item', ...(line ? { onclick: () => openDebtSheet({ kind: 'entry', entry: x.kind, line: x }) } : {}) },
-              h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
-              h('div', { class: 't' }, title ? h('div', { class: 'name' }, title) : null,
-                line ? lineItems(x.items) : null,
-                h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`),
-                x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)} (לפני העריכה: ${signedIls(x.type, x.edited.was.amount)})`) : null),
-              line ? h('span', { class: 'amt' }, signedIls(x.type, x.amount)) : null);
-          })
-            : h('p', { class: 'muted' }, 'אין עדיין רישומים.'),
-          h('div', { class: 'note-line' }, `נפתח על ידי ${c.created.mine ? 'אתה' : c.created.name} ב-${new Date(c.created.at).toLocaleDateString('he-IL')}`)),
+          // A timeline (owner, 2026-12-16): the last event on top, down to where it started; what was owed after each line.
+          h('div', { class: 'meta' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום פותחת אותו לעריכה.' : 'אין עדיין רישומים.'),
+          h('div', { class: 'tl' },
+            lines.map((x, i) => {
+              const line = x.type !== 'contact';
+              return h(line ? 'button' : 'div', { class: `tl-ev ${x.type}${i === 0 ? ' last' : ''}`, ...(line ? { onclick: () => openDebtSheet({ kind: 'entry', entry: x.kind, line: x }) } : {}) },
+                h('span', { class: 'tl-dot' }),
+                h('div', { class: 'tl-body' },
+                  h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
+                    i === 0 ? h('span', { class: 'tl-badge' }, 'האחרון') : null,
+                    line ? h('span', { class: 'amt' }, signedIls(x.type, x.amount)) : null),
+                  x.note ? h('div', { class: 'name' }, x.note) : null,
+                  line ? lineItems(x.items) : null,
+                  h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`),
+                  x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)} (לפני העריכה: ${signedIls(x.type, x.edited.was.amount)})`) : null,
+                  line ? h('div', { class: 'tl-bal' }, `חוב אחרי זה: ${ils(after[x.id])}`) : null));
+            }),
+            h('div', { class: 'tl-ev start' }, h('span', { class: 'tl-dot' }),
+              h('div', { class: 'tl-body' }, h('div', { class: 'name' }, 'ההתחלה: הלקוח נפתח'),
+                h('div', { class: 'meta' }, `${c.created.mine ? 'אתה' : c.created.name} · ${when(c.created.at)}`))))),
       ];
     }
 
@@ -1560,6 +1596,12 @@
             h('div', { class: 't' }, h('div', { class: 'name' }, x.note || (x.items?.length ? x.items.map((i) => i.name).join(', ') : DEBT_KIND[x.kind])),
               h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)),
             h('span', { class: 'amt' }, signedIls(x.kind, x.amount)))) : []),
+          // The follow-ups, a WhatsApp reminder's too, each deleted after asking (owner, 2026-12-16).
+          ex?.contacts.length ? h('h3', { style: 'margin-top:14px' }, 'פניות') : null,
+          ex?.contacts.length ? h('div', { class: 'sub' }, 'לחיצה על פנייה מוחקת אותה, אחרי אישור.') : null,
+          ...(ex ? [...ex.contacts].sort((a, b) => b.at - a.at).map((x) => h('button', { class: 'item', onclick: () => openDebtSheet({ kind: 'deleteContact', contact: x, fromEdit: true }) },
+            h('span', { class: 'pill advance' }, DEBT_KIND.contact),
+            h('div', { class: 't' }, h('div', { class: 'name' }, x.note), h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)))) : []),
           ex ? h('button', { class: 'ghost danger-text', style: 'margin-top:10px', onclick: () => openDebtSheet({ kind: 'delete', fromEdit: true }) }, 'מחק לקוח') : null];
       } else if (ds.kind === 'entry') {
         // A new line, or ds.line, one written already, edited: its amount, note and items (owner, 2026-12-16).
@@ -1600,6 +1642,15 @@
           h('div', { class: 'sub' }, `${DEBT_KIND[ln.kind]} של ${ils(Math.abs(ln.amount))}, נרשם על ידי ${ln.mine ? 'אתה' : ln.name} · ${when(ln.at)}. הרישום יימחק מההיסטוריה והחוב יחושב בלעדיו.`),
           h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
           h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'entry', entry: ds.entry, line: ln, fromEdit: ds.fromEdit }) }, 'ביטול')];
+      } else if (ds.kind === 'deleteContact') {
+        const x = ds.contact;
+        async function del() {
+          if (await debtCall('debtContactDelete', { id: c.id, contact: x.id })) { toast('הפנייה נמחקה'); back(); }
+        }
+        body = [h('h3', {}, 'למחוק את הפנייה?'),
+          h('div', { class: 'sub' }, `"${x.note}", נרשמה על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. הפנייה תימחק מההיסטוריה.`),
+          h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
+          h('button', { class: 'ghost', onclick: back }, 'ביטול')];
       } else if (ds.kind === 'delete') {
         async function del() {
           if (s.busy) return;
