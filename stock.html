@@ -1704,8 +1704,25 @@
 
       // A merged box, kept a double: who is in both, the day's start (the morning's) and end (the evening's), a note.
       if (merged) {
-        const m = d.slots.morning, e = d.slots.evening, mine = !!m.people[0]?.mine;
-        const pick = radios(m, 'both', () => pending(''));
+        const m = d.slots.morning, e = d.slots.evening;
+        const pick = radios(m, 'both', () => { drawMain(); pending(''); });
+        const who = (k) => [...w.people, ...m.people].find((p) => p.key === k)?.name ?? '';
+        // The main button follows whoever is chosen, as in a single shift (owner, 2026-12-16): no one,
+        // "שבץ אותי"; me, "הסר אותי" (at once, when the double is mine); another, "הסר את …". A choice not
+        // saved yet, taken off, goes back to who is in it.
+        const mainBtn = h('button', { class: 'ghost', onclick: () => {
+          const k = pick.chosen(), now = pick.now;
+          if (k && k === now && k === w.me.key) return double(w.me.key, true);
+          if (k && k === now) { pick.set(''); pending(`בלחיצה על שמור: הסרה של ${who(k)} מהכפולה, בוקר וערב.`); }
+          else if (k) { pick.set(now); pending(''); }
+          else { pick.set(w.me.key); pending(now === w.me.key ? '' : now ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(m)}, בוקר וערב.` : 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.'); }
+          drawMain();
+        } });
+        const drawMain = () => {
+          const k = pick.chosen();
+          mainBtn.className = 'ghost ' + (k ? 'take' : 'put');
+          mainBtn.textContent = !k ? 'שבץ אותי במשמרת הכפולה' : k === w.me.key ? 'הסר אותי מהכפולה' : `הסר את ${who(k)} מהכפולה`;
+        };
         const hf = hoursField({ from: m.from, to: e.to }, null);
         const noteWas = [m.note, e.note].filter(Boolean).join(' · ');
         const noteIn = noteField(noteWas);
@@ -1724,7 +1741,7 @@
         };
         return sheet(`משמרת כפולה, יום ${d.name}`,
           // Taking oneself off the double is done at once: a message, the sheet closes, the morning and the evening empty (owner, 2026-12-16).
-          h('button', { class: 'ghost', onclick: () => { if (mine) return double(w.me.key, true); pick.set(w.me.key); pending(`בלחיצה על שמור: שיבוץ שלך במקום ${names(m)}, בוקר וערב.`); } }, mine ? 'הסר אותי מהכפולה' : `שבץ אותי במקום ${names(m)}`),
+          (drawMain(), mainBtn),
           pendingEl,
           h('div', { class: 'note-line' }, 'או בחר מי בשתי המשמרות:'),
           pick.els,
@@ -1776,7 +1793,7 @@
       const quick = () => {
         if (dbl) leaveDouble();
         const k = pick.chosen();
-        pick.set(k ? '' : w.me.key);
+        pick.set(k ? (k === pick.now ? '' : pick.now) : w.me.key);
         drawMain();
         if (k) pending(k !== pick.now ? '' : k === w.me.key ? 'בלחיצה על שמור: הסרה שלך מהמשמרת.' : `בלחיצה על שמור: הסרה של ${personName(k)} מהמשמרת.`);
         else pending(pick.now === w.me.key ? '' : pick.now ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(c)}.` : 'בלחיצה על שמור: שיבוץ שלך במשמרת.');
