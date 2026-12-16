@@ -1,17 +1,17 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=76';
-import { Data } from './data.js?v=76';
-import { timeChart } from './charts.js?v=76';
-import * as M from './money.js?v=76';
-import { account, matchAll, merge, parseStatement } from './card.js?v=76';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=76';
-import * as S from './orders.js?v=76';
-import * as Pay from './pay.js?v=76';
+import { CONFIG } from './config.js?v=80';
+import { Data } from './data.js?v=80';
+import { timeChart } from './charts.js?v=80';
+import * as M from './money.js?v=80';
+import { account, matchAll, merge, parseStatement } from './card.js?v=80';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=80';
+import * as S from './orders.js?v=80';
+import * as Pay from './pay.js?v=80';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=76';
+} from './logic.js?v=80';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -96,6 +96,25 @@ function savedToken() {
   } catch { return null; }
 }
 
+/**
+ * When the hour runs out while the page is open (owner, 2026-12-16: the screens then said "not
+ * allowed" and the like): the page forgets the token at once and shows "התחבר מחדש" at the top,
+ * instead of each request failing with its own message.
+ */
+const EXPIRED = 'החיבור ל-Google פג. לחץ "התחבר מחדש" למעלה.';
+let expiryTimer;
+function watchExpiry() {
+  clearTimeout(expiryTimer);
+  let a = null;
+  try { a = JSON.parse(localGet(AUTH_KEY) ?? 'null'); } catch { /* */ }
+  if (!a?.expires) return;
+  expiryTimer = setTimeout(() => {
+    if (savedToken()) { watchExpiry(); return; } // signed in again meanwhile (another tab)
+    state.token = null;
+    render();
+  }, Math.max(0, a.expires - 60000 - Date.now()));
+}
+
 function signIn(extraScope) {
   if (!CONFIG.clientId) { show(errorView('חסר מזהה OAuth לאתר (config.js). אפשר בינתיים לפתוח קובץ גיבוי מהמחשב.')); return; }
   tokenClient ??= google.accounts.oauth2.initTokenClient({
@@ -107,6 +126,7 @@ function signIn(extraScope) {
       state.scopes = resp.scope ?? '';
       localSet(AUTH_KEY, JSON.stringify({ token: resp.access_token, scopes: state.scopes, expires: Date.now() + (+resp.expires_in || 3600) * 1000 }));
       localSet(SIGNED_IN_KEY, '1');
+      watchExpiry();
       afterStockSignIn();
       if (state.data && state.afterSignIn) { const next = state.afterSignIn; state.afterSignIn = null; render(); next(); }
       else loadFromDrive();
@@ -157,7 +177,8 @@ async function drive(url) {
     // The token ran out: forget it; "רענן" / "התחבר" gets a new one.
     state.token = null;
     try { localStorage.removeItem(AUTH_KEY); } catch { /* */ }
-    throw new Error('החיבור ל-Google פג. לחץ "רענן" כדי להתחבר שוב.');
+    queueMicrotask(render); // the "התחבר מחדש" button at the top
+    throw new Error(EXPIRED);
   }
   if (!r.ok) throw new Error(`Drive ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return r;
@@ -175,6 +196,12 @@ async function loadFromDrive() {
     await open(bytes, 'drive', file.modifiedTime);
     loadPending();
   } catch (e) {
+    // The sign-in ran out on the way: what is already here stays shown, with "התחבר מחדש" at the top.
+    if (signInExpired()) {
+      if (state.data) { render(); return; }
+      const last = await cache.get();
+      if (last) { await open(last.bytes, 'cache', last.time); return; }
+    }
     show(errorView(String(e.message ?? e)));
   }
 }
@@ -225,7 +252,9 @@ function topBar(active, alerts = null) {
       h('a', { href: '#/employees', class: 'emp-nav' + (active === 'employees' ? ' on' : '') }, 'עובדים', active === 'employees' ? null : empNavBadge())),
     h('div', { class: 'top-actions' }, alerts,
       ...(['drive', 'cache'].includes(state.source) ? [
-        h('button', { class: 'text', onclick: () => (state.token ? loadFromDrive() : signIn()), title: 'טען שוב את הגיבוי מ-Drive' }, 'רענן'),
+        signInExpired()
+          ? h('button', { class: 'reconnect', onclick: () => signIn(), title: 'החיבור ל-Google פג (הוא תקף שעה). לחיצה מחברת שוב בלי שאלות.' }, 'התחבר מחדש')
+          : h('button', { class: 'text', onclick: () => (state.token ? loadFromDrive() : signIn()), title: 'טען שוב את הגיבוי מ-Drive' }, 'רענן'),
         h('button', { class: 'text', onclick: signOut, title: 'התנתק ומחק את הנתונים מהדפדפן הזה' }, 'התנתק')] : [])));
 }
 
@@ -705,7 +734,7 @@ function reviewCard(fileId, e, groupId, doc = null) {
   const bar = h('div', { class: 'action-bar' },
     pending ? [commandPill(fileId), h('span', { class: 'muted grow' }, 'ההחלטה תבוצע כשהאפליקציה בטלפון תיפתח.'), h('button', { class: 'text', type: 'button', onclick: () => cancelCommand(fileId) }, 'בטל')]
       : signedIn ? [confirmBtn, msg]
-        : h('span', { class: 'muted' }, 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).'));
+        : h('span', { class: 'muted' }, signInExpired() ? EXPIRED : 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).'));
   return [doc?.supplier_name || e.supplier_name ? group.node : null, form, linesCard,
     h('p', { class: 'note' }, 'הבדיקות של הטלפון רצות גם כאן: חשבונית שכבר קיימת עם אותו ספק, מספר וסכום תסומן ככפולה גם אם תאשר.'), bar];
 }
@@ -804,7 +833,7 @@ function stockHeaders() {
  * signing in again); otherwise the key kept in this browser is not a valid one.
  */
 const signInExpired = () => !savedToken() && localGet(SIGNED_IN_KEY) === '1';
-const stockRefused = () => (signInExpired() ? 'החיבור ל-Google פג. התחבר שוב.' : 'הקישור לדף המלאי לא תקף');
+const stockRefused = () => (signInExpired() ? EXPIRED : 'הקישור לדף המלאי לא תקף');
 
 /**
  * After a Google sign-in: the stock list and the orders are read again at once with it (no
@@ -812,6 +841,8 @@ const stockRefused = () => (signInExpired() ? 'החיבור ל-Google פג. הת
  * (the old shared owner key, removed 2026-12-15) is forgotten when it no longer opens the list.
  */
 function afterStockSignIn() {
+  // What failed while the sign-in was out is read again (the money and employees screens).
+  for (const kind of ['months', 'days', 'misc']) for (const k in cashState[kind]) if (cashState[kind][k]?.error) delete cashState[kind][k];
   stock.tried = false;
   stock.error = null;
   ord.error = null;
@@ -2142,7 +2173,7 @@ async function loadMoney() {
     render(); return;
   }
   // Drawn after the view that called this has shown its "טוען…", or that would cover the error.
-  if (!state.token) { state.money = { error: 'צריך להתחבר כדי לראות ולעדכן' }; queueMicrotask(render); return; }
+  if (!state.token) { state.money = { error: signInExpired() ? EXPIRED : 'צריך להתחבר כדי לראות ולעדכן' }; queueMicrotask(render); return; }
   state.money = { ...(state.money ?? {}), loading: true };
   try {
     const f = (await driveList("appProperties has { key='role' and value='money' } and trashed=false", 'id'))[0];
@@ -2496,8 +2527,11 @@ function employeesView(query) {
   const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : today.slice(0, 7);
   const link = (t, d = day, mm = ym) => `#/employees?${t ? `tab=${TABS[t]}&` : ''}m=${mm}&d=${d}`;
   if (!ordConfigured()) {
-    return page('employees', 'עובדים', null, null, sectionCard({ tone: 'warning' },
-      h('p', {}, 'חסר מפתח לרשימה המשותפת. פתחו פעם אחת בדפדפן הזה את הקישור לדף המלאי עם המפתח של הבעלים.')));
+    return page('employees', 'עובדים', null, null, signInExpired()
+      ? sectionCard({ tone: 'warning' }, h('p', {}, 'החיבור ל-Google פג (הוא תקף שעה). כדי לראות כאן את העובדים, התחבר מחדש.'),
+        h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => signIn() }, 'התחבר מחדש')))
+      : sectionCard({ tone: 'warning' },
+        h('p', {}, 'חסר מפתח לרשימה המשותפת. פתחו פעם אחת בדפדפן הזה את הקישור לדף המלאי עם המפתח של הבעלים.')));
   }
   if (!state.money && state.data) loadMoney(); // for "into the book" beside the close
   const person = query.get('p');
@@ -3355,7 +3389,9 @@ async function ordCall(op, body = {}) {
   if (ord.dev) return ord.dev.call(op, body);
   const r = await fetch(STOCK_API, { method: 'POST', headers: stockHeaders(), body: JSON.stringify({ op, ...body }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 401 ? stockRefused() : j.error || `stock ${r.status}`);
+  // Signed out by the hour: whatever the server answered (401, or "not allowed" for a key of an
+  // employee kept in this browser), the cause is the sign-in.
+  if (!r.ok) throw new Error(r.status === 401 || signInExpired() ? stockRefused() : j.error || `stock ${r.status}`);
   return j;
 }
 
@@ -3516,7 +3552,7 @@ function ordersView() {
     [oicon('list'), 'מוצרים'],
   ], Math.min(ord.tab, 1), (i) => { ord.tab = i; render(); window.scrollTo(0, 0); });
   const body = [];
-  const signInButton = () => h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => signIn() }, 'התחבר עם Google'));
+  const signInButton = () => h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => signIn() }, signInExpired() ? 'התחבר מחדש' : 'התחבר עם Google'));
   if (!ordConfigured()) {
     body.push(sectionCard({ tone: 'warning' }, h('p', {}, signInExpired()
       ? 'החיבור ל-Google פג. כדי לראות כאן את ההזמנות, התחבר שוב.'
@@ -4073,6 +4109,7 @@ if (['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParam
 
 async function start() {
   state.token = savedToken();
+  watchExpiry();
   if (state.token) { loadFromDrive(); return; }
   const last = localGet(SIGNED_IN_KEY) === '1' ? await cache.get() : null;
   if (last) await open(last.bytes, 'cache', last.time);
