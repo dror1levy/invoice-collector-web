@@ -1719,7 +1719,8 @@
 
       const c = d.slots[ss.slot];
       const meIn = c.people.some((p) => p.mine);
-      const pick = radios(c, 'who', () => { if (dbl) hf.set(single); dbl = false; pending(''); });
+      // Chosen a double, a name from the list is who gets it; "אף אחד" goes back to the one shift (owner, 2026-12-16).
+      const pick = radios(c, 'who', () => { if (dbl && pick.chosen()) return pendingDouble(); if (dbl) leaveDouble(); pending(''); });
       const noteIn = noteField(c.note);
       // Empty, the hours start as usual, as the server works them out (owner, 2026-12-16).
       const single = { from: c.from || c.usual?.from, to: c.to || c.usual?.to };
@@ -1731,14 +1732,14 @@
       const changedHours = () => ({ ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) });
       const save = async () => {
         if (dbl) {
-          if (meBoth) return double(w.me.key, true);
+          const who = pick.chosen();
           // The double's hours as shown in the boxes (owner, 2026-12-16): the start on the morning, the end on the evening.
-          if (!hf.ok() || !replaceOk(['morning', 'evening'], w.me.key)) return;
-          if (!(await shiftCall('shiftDouble', { day: ss.day, person: w.me.key }))) return;
+          if (!hf.ok() || !replaceOk(['morning', 'evening'], who)) return;
+          if (!(await shiftCall('shiftDouble', { day: ss.day, person: who }))) return;
           const nd = s.shifts.days[ss.day].slots;
           if (hours.from !== nd.morning.from && !(await shiftCall('shiftCell', { day: ss.day, slot: 'morning', from: hours.from }))) return;
           if (hours.to !== nd.evening.to && !(await shiftCall('shiftCell', { day: ss.day, slot: 'evening', to: hours.to }))) return;
-          return done('שובצת למשמרת כפולה');
+          return done(who === w.me.key ? 'שובצת למשמרת כפולה' : `המשמרת הכפולה של ${personName(who)} נשמרה`);
         }
         const k = pick.chosen();
         if (!k) {
@@ -1756,24 +1757,33 @@
       };
       // The buttons only choose; "שמור" does it, and the sheet stays open until then (owner, 2026-12-16).
       const quick = () => {
-        if (dbl) hf.set(single);
-        dbl = false;
+        if (dbl) leaveDouble();
         pick.set(meIn ? '' : w.me.key);
         pending(meIn ? 'בלחיצה על שמור: הסרה שלך מהמשמרת.' : c.people.length ? `בלחיצה על שמור: שיבוץ שלך במקום ${names(c)}.` : 'בלחיצה על שמור: שיבוץ שלך במשמרת.');
       };
       // A double shift: the morning and the evening at once, no hours to choose (owner, 2026-12-16).
       const meBoth = SLOTS.every(([slot]) => d.slots[slot].people.some((p) => p.mine));
+      // The double is a choice like the others (owner, 2026-12-16): for whoever is chosen in the list, me
+      // when no one is; another name chosen, the double is theirs. Pressed again, back to the one shift.
       let dbl = false;
-      const pickDouble = () => {
+      const personName = (k) => [...w.people, ...c.people].find((p) => p.key === k)?.name ?? '';
+      const dblBtn = h('button', { class: 'ghost', onclick: () => {
+        if (meBoth) return double(w.me.key, true);
+        if (dbl) { leaveDouble(); pending(''); return; }
         dbl = true;
-        if (!meBoth) hf.set(doubleHours);
-        // The choice shows who the double is for: me (it was set back to who is in the shift, often "אף אחד").
-        pick.set(meBoth ? '' : w.me.key);
-        pending(meBoth ? 'בלחיצה על שמור: הסרה שלך מהמשמרת הכפולה.' : 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.');
+        hf.set(doubleHours);
+        if (!pick.chosen()) pick.set(w.me.key);
+        pendingDouble();
+      } }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)');
+      const pendingDouble = () => {
+        const k = pick.chosen();
+        dblBtn.textContent = 'ביטול משמרת כפולה';
+        pending(k === w.me.key ? 'בלחיצה על שמור: משמרת כפולה שלך, בוקר וערב.' : `בלחיצה על שמור: משמרת כפולה ל${personName(k)}, בוקר וערב.`);
       };
+      const leaveDouble = () => { dbl = false; hf.set(single); dblBtn.textContent = 'משמרת כפולה (בוקר וערב)'; };
       return sheet(`משמרת ${slotName(ss.slot)}, יום ${d.name}`,
         h('button', { class: 'ghost', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : c.people.length ? `שבץ אותי במקום ${names(c)}` : 'שבץ אותי במשמרת'),
-        d.double ? h('button', { class: 'ghost', onclick: pickDouble }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)') : null,
+        d.double ? dblBtn : null,
         pendingEl,
         h('div', { class: 'note-line' }, 'או בחר מי במשמרת:'),
         pick.els,
