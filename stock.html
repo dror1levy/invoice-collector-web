@@ -1646,10 +1646,17 @@
         const k = w.me.key;
         if (await shiftCall('shiftCell', { day: ss.day, slot: ss.slot, ...(meIn ? { remove: [k] } : { add: [k], ...(hours.from !== (c.from ?? '') ? { from: hours.from } : {}), ...(hours.to !== (c.to ?? '') ? { to: hours.to } : {}) }) })) { s.ss = null; toast(meIn ? 'הוסרת מהמשמרת' : 'שובצת במשמרת'); render(); }
       };
+      // A double shift: the morning and the evening at once, no hours to choose (owner, 2026-12-16).
+      const meBoth = SLOTS.every(([slot]) => d.slots[slot].people.some((p) => p.mine));
+      const double = async () => {
+        const k = [w.me.key];
+        if (await shiftCall('shiftDouble', { day: ss.day, ...(meBoth ? { remove: k } : { add: k }) })) { s.ss = null; toast(meBoth ? 'הוסרת מהמשמרת הכפולה' : 'שובצת למשמרת כפולה'); render(); }
+      };
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
         h('h3', {}, `משמרת ${name}, יום ${d.name}`),
         h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`),
         h('button', { class: 'primary', onclick: quick }, meIn ? 'הסר אותי מהמשמרת' : 'שבץ אותי במשמרת'),
+        d.double ? h('button', { class: 'ghost', onclick: double }, meBoth ? 'הסר אותי מהמשמרת הכפולה' : 'משמרת כפולה (בוקר וערב)') : null,
         h('div', { class: 'note-line' }, 'או בחר מי במשמרת:'),
         boxes.map((b) => b.el),
         hoursEl, pickerEl,
