@@ -247,6 +247,23 @@
     .day-top .t { flex: 1; }
     .day-top .d { font-size: 20px; font-weight: 800; }
     .day-top .n { font-size: 14px; color: var(--ink-2); }
+    /* The time to pay (owner, 2026-12-17): a bar of the days gone out of those given, and its slider. */
+    .term { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; }
+    .term .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+    .term .bar i { display: block; height: 100%; border-radius: 3px; background: var(--success); }
+    .term.warn .bar i { background: #D97706; }
+    .term.late .bar i { background: var(--danger); }
+    .term .txt { font-size: 12.5px; color: var(--ink-2); }
+    .term.warn .txt { color: var(--warning); font-weight: 700; }
+    .term.late .txt { color: var(--danger); font-weight: 700; }
+    .days-pick { display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); border-radius: 14px; padding: 12px; }
+    .days-pick .now { display: flex; align-items: baseline; gap: 8px; }
+    .days-pick .now b { font-size: 24px; font-weight: 800; color: var(--primary); }
+    .days-pick .now span { color: var(--ink-2); font-size: 14px; }
+    .days-pick input[type=range] { width: 100%; accent-color: var(--primary); height: 28px; margin: 0; }
+    .days-pick .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .days-pick .chips button { padding: 6px 12px; font-size: 13px; }
+    .days-pick .chips button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
     .chip-btn { background: var(--surface); border: 1px solid var(--outline); border-radius: 99px; padding: 8px 14px; font-weight: 700; font-size: 14px; color: var(--primary); }
     .shift-head { display: flex; align-items: center; gap: 8px; margin: 0 4px; }
     .shift-head h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); }
@@ -542,6 +559,7 @@
       'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
+      'bad days': 'מספר הימים לא תקין: בין 1 ל-90.', 'nothing owed': 'הלקוח לא חייב כלום, אין למה להאריך זמן.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
       'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.', 'bad time': 'השעה לא תקינה: בין 06:30 ל-21:00.',
       'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
@@ -1494,6 +1512,55 @@
     }
     const openDebtSheet = (ds) => { s.ds = ds; render(); };
 
+    // The time to pay (owner, 2026-12-17): days given when the customer is opened, counted from the day
+    // the debt was opened; the last day can be put right (an edit) or more days given from today (an
+    // extension). Dates are the store's days (YYYY-MM-DD).
+    const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const isoToday = () => isoOf(new Date());
+    const plusDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoOf(d); };
+    const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+    const dayWords = (n) => (n === 1 ? 'יום אחד' : `${n} ימים`);
+    const dueWords = (iso) => `יום ${DAYS[new Date(iso + 'T12:00:00').getDay()]} ${+iso.slice(8)}.${+iso.slice(5, 7)}`;
+    /** Where a debt stands in its time: {gone, total, left, late, cls, text}, or null. */
+    function termState(t) {
+      if (!t) return null;
+      const today = isoToday(), total = Math.max(1, daysBetween(t.start, t.due)), gone = Math.max(0, daysBetween(t.start, today)), left = daysBetween(today, t.due);
+      const late = left < 0 ? -left : 0;
+      const cls = late ? 'late' : left <= 2 || gone / total >= 0.75 ? 'warn' : '';
+      const when = late ? `באיחור ${dayWords(late)} (המועד היה ${dueWords(t.due)})` : left === 0 ? 'היום היום האחרון לתשלום'
+        : left === 1 ? `נשאר יום אחד, עד ${dueWords(t.due)}` : `נשארו ${left} ימים, עד ${dueWords(t.due)}`;
+      const of = `${gone ? `עברו ${dayWords(gone)}` : 'נפתח היום'} מתוך ${total}${t.extended ? ' (כולל הארכה)' : ''}`;
+      const short = `${gone} מתוך ${total} ימים · ${late ? `באיחור ${dayWords(late)}` : left === 0 ? 'היום האחרון' : `נשארו ${dayWords(left)}`}`;
+      return { gone, total, left, late, cls, text: `${of} · ${when}`, short };
+    }
+    /** A debt's bar: the days gone out of those given, green, then orange near the end, red when late; [short] in the list. */
+    function termBar(t, short = false) {
+      const st = termState(t);
+      if (!st) return null;
+      return h('div', { class: `term ${st.cls}`.trim() },
+        h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, Math.round((st.gone / st.total) * 100))}%` })),
+        h('div', { class: 'txt' }, short ? st.short : st.text));
+    }
+    /**
+     * A slider of days (1–60) with quick picks, and under it the last day it makes from [from] (today, or
+     * the day the debt was opened). [onPick] gets each change; .value() the days picked.
+     */
+    function daysPicker(start, from, quick, label, onPick) {
+      let n = start;
+      const big = h('b', {}), sub = h('span', {});
+      const range = h('input', { type: 'range', min: 1, max: 60, step: 1, value: String(Math.min(60, n)), 'aria-label': label });
+      const chips = h('div', { class: 'chips' });
+      const draw = () => {
+        big.textContent = dayWords(n);
+        sub.textContent = `עד ${dueWords(plusDays(from, n))}`;
+        if (+range.value !== n) range.value = String(Math.min(60, n));
+        chips.replaceChildren(...quick.map((q) => h('button', { type: 'button', class: 'chip-btn' + (q === n ? ' on' : ''), onclick: () => { n = q; draw(); onPick?.(n); } }, dayWords(q))));
+      };
+      range.addEventListener('input', () => { n = +range.value; draw(); onPick?.(n); });
+      draw();
+      return { el: h('div', { class: 'days-pick' }, h('div', { class: 'now' }, big, sub), range, chips), value: () => n };
+    }
+
     /** A customer in the list; [n]: among those who owe, a running number (owner, 2026-12-16), with the date the debt was opened. */
     function debtRow(c, n) {
       const d = c.since ? new Date(c.since) : null;
@@ -1504,7 +1571,8 @@
       return h('button', { class: 'item', onclick: () => openDebt(c.id) },
         n ? h('span', { class: 'idx' }, String(n)) : null,
         h('div', { class: 't' }, h('div', { class: 'name' }, c.name),
-          meta ? h('div', { class: 'meta' }, meta) : null),
+          meta ? h('div', { class: 'meta' }, meta) : null,
+          c.balance > 0 ? termBar(c.term, true) : null),
         h('span', { class: 'amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance)));
     }
 
@@ -1528,7 +1596,7 @@
         h('div', { class: 'search' }, search),
         h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'new', name: s.debtQuery.trim() }) }, '+ לקוח חדש בהקפה'),
         h('div', { class: 'card' },
-          h('div', { class: 'shift-head' }, h('h2', {}, 'חייבים'), owing.length ? h('span', { class: 'hrs' }, 'החוב הוותיק ביותר למעלה') : null),
+          h('div', { class: 'shift-head' }, h('h2', {}, 'חייבים'), owing.length ? h('span', { class: 'hrs' }, 'הכי קרוב למועד התשלום למעלה') : null),
           owing.length ? owing.map((c, i) => debtRow(c, i + 1)) : h('p', { class: 'muted' }, q ? 'לא נמצא לקוח שחייב בשם הזה.' : 'אף לקוח לא חייב כרגע.')),
         clear.length ? h('div', { class: 'card' }, h('h2', {}, 'בלי חוב'), clear.map((c) => debtRow(c))) : null,
         archived && !q ? h('p', { class: 'muted' }, `${archived} לקוחות בארכיון (מופיעים בחיפוש)`) : null,
@@ -1540,6 +1608,8 @@
       call: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>',
       whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#25D366" d="M12 1.5a10.5 10.5 0 1 1-5.2 19.6L1.5 22.5l1.45-5.1A10.5 10.5 0 0 1 12 1.5z"/><g transform="translate(5.6 5.6) scale(.53)"><path fill="#fff" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></g></svg>',
       contact: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>',
+      // Tabler's calendar-plus (MIT).
+      time: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 21h-6.5a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v5"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/><path d="M16 19h6"/><path d="M19 16v6"/></svg>',
     };
     const debtIcon = (name) => h('span', { class: 'bicon', html: DEBT_ICON[name] });
 
@@ -1569,7 +1639,10 @@
             h('button', { class: 'chip-btn', onclick: () => openDebtSheet({ kind: 'edit' }) }, 'עריכה')),
           h('div', { class: 'closebox', style: 'padding:4px 0' },
             h('div', { class: 'kv' }, h('span', {}, 'חוב כרגע'), h('b', { class: 'big amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance))),
-            c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null),
+            c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null,
+            // The time to pay, and more of it (owner, 2026-12-17).
+            c.balance > 0 && c.term ? kv('זמן לתשלום', `${dayWords(c.term.days)}${c.term.extended ? `, הוארך עד ${dueWords(c.term.extended.until)}` : ''}`) : null,
+            c.balance > 0 ? termBar(c.term) : null),
           c.note ? h('div', { class: 'note-line' }, c.note) : null,
           h('div', { class: 'two' },
             h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ הוספת פריטים'),
@@ -1581,6 +1654,7 @@
             h('button', { class: 'ghost', onclick: () => { location.href = `tel:${c.phone}`; } }, debtIcon('call'), 'התקשר'))
             : h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, debtIcon('contact'), 'תיעוד פנייה'),
           c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => remind(c) }, debtIcon('whatsapp'), 'תזכורת בוואטסאפ') : null,
+          c.balance > 0 && c.term ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'extend' }) }, debtIcon('time'), 'הארכת זמן לתשלום') : null,
           c.balance <= 0 ? h('button', { class: 'ghost', onclick: async () => {
             if (await debtCall('debtArchive', { id: c.id, archived: !c.archived })) { toast(c.archived ? 'הלקוח חזר לרשימה' : 'הלקוח הועבר לארכיון'); render(); }
           } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null),
@@ -1691,12 +1765,15 @@
         const amountIn = moneyInput(null), picker = itemsPicker([], autoAmount(amountIn));
         // No credit limit (owner, 2026-12-16): a customer saved here has none.
         const noteIn = h('input', { value: ex?.note ?? '', placeholder: 'לא חובה' });
+        // The time to pay (owner, 2026-12-17): 14 days when new; an edit puts the days given right
+        // (counted from the day the debt was opened), more days from today are an extension.
+        const days = daysPicker(ex?.days ?? 14, ex?.term?.start ?? isoToday(), [3, 7, 14, 30], 'ימים לתשלום');
         async function save() {
           const name = nameIn.value.trim();
           if (!name) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
           const amount = amountOf(amountIn.value);
           if (Number.isNaN(amount)) { amountIn.focus(); toast('הסכום לא תקין'); return; }
-          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items() }) })) {
+          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), days: days.value(), ...(ex ? {} : { amount, items: picker.items() }) })) {
             s.ds = null; s.debtQuery = ''; toast(ex ? 'הפרטים נשמרו' : 'הלקוח נוסף'); render();
           }
         }
@@ -1706,6 +1783,9 @@
           h('label', { class: 'field' }, 'טלפון (לתזכורת בוואטסאפ)', phoneIn),
           ex ? null : h('div', { class: 'field' }, 'פריטים שלקח', picker.el),
           ex ? null : h('label', { class: 'field' }, 'קנה עכשיו ב-', amountIn),
+          h('div', { class: 'field' }, ex ? 'זמן לתשלום (תיקון של מה שהוגדר)' : 'כמה ימים יש לו לשלם', days.el),
+          ex?.term ? h('div', { class: 'sub' }, `נספר מהיום שהחוב נפתח, ${dueWords(ex.term.start)}.${ex.term.extended ? ` כרגע יש הארכה עד ${dueWords(ex.term.extended.until)}, והיא קובעת את המועד.` : ''} הלקוח ביקש עוד זמן? זו הארכה, לא תיקון:`) : null,
+          ex?.term ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'extend', fromEdit: true }) }, debtIcon('time'), 'הארכת זמן לתשלום') : null,
           h('label', { class: 'field' }, 'הערה', noteIn),
           h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף'),
           // The lines of the debt, newest first, each opened to edit or delete; and the customer deleted (owner, 2026-12-16).
@@ -1787,6 +1867,19 @@
             : 'הלקוח וההיסטוריה שלו לא יופיעו יותר ברשימה.'),
           h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
           h('button', { class: 'ghost', onclick: back }, 'ביטול')];
+      } else if (ds.kind === 'extend') {
+        // More days to pay (owner, 2026-12-17): the customer asked, or said so when followed up; from today.
+        const days = daysPicker(3, isoToday(), [1, 3, 7, 14], 'עוד כמה ימים');
+        const noteIn = h('input', { placeholder: 'לא חובה, למשל: ביקש לחכות למשכורת' });
+        const st = termState(c.term);
+        async function save() {
+          if (await debtCall('debtExtend', { id: c.id, days: days.value(), note: noteIn.value.trim() })) { toast(`הוארך עד ${dueWords(plusDays(isoToday(), days.value()))}`); back(); }
+        }
+        body = [h('h3', {}, `הארכת זמן ל${c.name}`),
+          h('div', { class: 'sub' }, st ? `כרגע: ${st.text}. ההארכה נספרת מהיום, ותירשם גם כפנייה בהיסטוריה.` : 'ההארכה נספרת מהיום.'),
+          h('div', { class: 'field' }, 'עוד כמה ימים, מהיום', days.el),
+          h('label', { class: 'field' }, 'הערה', noteIn),
+          h('button', { class: 'primary', onclick: save }, 'הארך')];
       } else if (ds.kind === 'contact') {
         // A new follow-up, or ds.contact, one written already: its words edited, or deleted (owner, 2026-12-16).
         const x = ds.contact;
@@ -2756,14 +2849,15 @@
       const w = s.shifts, today = w && !w.error && w.week === w.now ? w.days.find((x) => x.today) : null;
       if (today && !today.closed) for (const [slot, name] of SLOTS) if (!today.slots[slot].people.length)
         out.push({ icon: 'shifts', title: `אין אף אחד במשמרת ה${name} היום`, sub: 'לשבץ בסידור', warn: true, go: () => goTab('shifts') });
-      // Debts nobody followed up on for a week: the longest first.
-      const week = 7 * 864e5;
-      const stale = (s.debts?.customers ?? []).filter((c) => c.balance > 0 && Date.now() - (c.lastContact?.at ?? c.since ?? Date.now()) > week)
-        .sort((a, b) => (a.lastContact?.at ?? a.since) - (b.lastContact?.at ?? b.since));
-      for (const c of stale.slice(0, 3))
-        out.push({ icon: 'debts', title: `${c.name}: חוב ${ils(c.balance)}`, sub: c.lastContact ? `לא פנו אליו מאז ${daysAgo(c.lastContact.at).replace('לפני ', '')}` : `עוד לא פנו אליו, החוב ${daysAgo(c.since)}`,
+      // Debts past their last day to pay (owner, 2026-12-17; it was a week with no follow-up): the latest
+      // first. They stay until paid or given more days.
+      const late = (s.debts?.customers ?? []).map((c) => ({ c, st: c.balance > 0 ? termState(c.term) : null })).filter((x) => x.st?.late)
+        .sort((a, b) => b.st.late - a.st.late);
+      for (const { c, st } of late.slice(0, 3))
+        out.push({ icon: 'debts', warn: true, title: `${c.name}: חוב ${ils(c.balance)}, עבר המועד`,
+          sub: `באיחור ${dayWords(st.late)} · ${c.lastContact ? `פנייה אחרונה ${daysAgo(c.lastContact.at)}` : 'עוד לא פנו אליו'}`,
           go: () => { goTab('debts'); openDebt(c.id); } });
-      if (stale.length > 3) out.push({ icon: 'debts', title: `ועוד ${stale.length - 3} חובות שלא טופלו`, go: () => goTab('debts') });
+      if (late.length > 3) out.push({ icon: 'debts', warn: true, title: `ועוד ${late.length - 3} חובות שעבר המועד שלהם`, go: () => goTab('debts') });
       if (reqsNew()) out.push({ icon: 'requests', title: 'יש חדש בבקשות ובהצעות', go: () => goTab('requests') });
       if (shiftsNew()) out.push({ icon: 'shifts', title: 'הסידור עודכן', sub: w?.changed ? `על ידי ${w.changed.name}` : null, go: () => goTab('shifts') });
       if (!me?.owner && payNew()) out.push({ icon: 'mine', title: 'סיכום שכר חדש', sub: 'המקדמות והשכר של החודש', go: () => goTab('mine') });
