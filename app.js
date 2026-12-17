@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=102';
-import { Data } from './data.js?v=102';
-import { timeChart } from './charts.js?v=102';
-import * as M from './money.js?v=102';
-import { account, matchAll, merge, parseStatement } from './card.js?v=102';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=102';
-import * as S from './orders.js?v=102';
-import * as Pay from './pay.js?v=102';
-import * as R from './rises.js?v=102';
+import { CONFIG } from './config.js?v=103';
+import { Data } from './data.js?v=103';
+import { timeChart } from './charts.js?v=103';
+import * as M from './money.js?v=103';
+import { account, matchAll, merge, parseStatement } from './card.js?v=103';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=103';
+import * as S from './orders.js?v=103';
+import * as Pay from './pay.js?v=103';
+import * as R from './rises.js?v=103';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=102';
+} from './logic.js?v=103';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -238,7 +238,7 @@ function welcomeActions() {
 
 function welcome() {
   return h('div', { class: 'center welcome' },
-    h('h1', {}, 'איסוף חשבוניות'),
+    h('h1', {}, 'ניהול P&G'),
     h('p', {}, 'צפייה במחשב בנתונים של האפליקציה: תקופות, חשבוניות, ספקים ומוצרים. הנתונים נקראים מהגיבוי של האפליקציה ב-Google Drive שלך, ונשארים רק בדפדפן הזה.'),
     welcomeActions());
 }
@@ -246,7 +246,7 @@ function welcome() {
 function topBar(active, alerts = null) {
   const fresh = state.backupTime ? `${state.source === 'dev' ? 'עותק בדיקה מקומי, ' : ''}נתונים מ-${new Date(state.backupTime).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}` : '';
   return h('header', { class: 'top' },
-    h('div', { class: 'brand' }, h('a', { href: '#/' }, 'איסוף חשבוניות'), h('span', { class: 'fresh' }, fresh)),
+    h('div', { class: 'brand' }, h('a', { href: '#/' }, 'ניהול P&G'), h('span', { class: 'fresh' }, fresh)),
     h('nav', {}, h('a', { href: '#/', class: active === 'invoices' ? 'on' : '' }, 'חשבוניות'), h('a', { href: '#/products', class: active === 'products' ? 'on' : '' }, 'ספקים ומוצרים'),
       h('a', { href: '#/card', class: active === 'card' ? 'on' : '' }, 'כרטיס אשראי'),
       h('a', { href: '#/money', class: active === 'money' ? 'on' : '' }, 'כסף'),
