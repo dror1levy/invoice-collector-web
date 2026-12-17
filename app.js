@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=100';
-import { Data } from './data.js?v=100';
-import { timeChart } from './charts.js?v=100';
-import * as M from './money.js?v=100';
-import { account, matchAll, merge, parseStatement } from './card.js?v=100';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=100';
-import * as S from './orders.js?v=100';
-import * as Pay from './pay.js?v=100';
-import * as R from './rises.js?v=100';
+import { CONFIG } from './config.js?v=101';
+import { Data } from './data.js?v=101';
+import { timeChart } from './charts.js?v=101';
+import * as M from './money.js?v=101';
+import { account, matchAll, merge, parseStatement } from './card.js?v=101';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=101';
+import * as S from './orders.js?v=101';
+import * as Pay from './pay.js?v=101';
+import * as R from './rises.js?v=101';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=100';
+} from './logic.js?v=101';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3201,7 +3201,7 @@ const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'ל�
 const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
 const REQ_TONE = { new: 'info', ordered: 'warning', arrived: 'danger', told: 'primary', collected: 'success', cancelled: 'neutral', open: 'info', taken: 'success', done: 'success', no: 'neutral' };
 const REQ_ERRORS = { 'no what': 'כתוב מה הבקשה.', 'no name': 'כתוב את שם הלקוח.', 'bad phone': 'מספר הטלפון לא תקין.', 'bad amount': 'הסכום לא תקין.',
-  'employees only': 'רק העובדים מוסיפים הצעות.', 'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).' };
+  'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).' };
 const plusWord = (r, n = r.count) => (r.type === 'improve' ? 'בעד' : n === 1 ? 'ביקש' : 'ביקשו');
 const byWho = (x) => (x.mine ? 'אתה' : x.name);
 const reqs = { list: undefined, loading: false, kind: 'orders', all: false, got: {}, busy: false };
@@ -3260,9 +3260,8 @@ function requestsTab(link, id) {
     segRow([['orders', `בקשות לקוחות (${open(d.orders).length})`], ['ideas', `הצעות למוצרים (${open(d.ideas).length})`], ['improves', `הצעות ייעול (${open(d.improves).length})`]],
       kind, (v) => { reqs.kind = v; reqs.all = false; render(); }),
     !ideas && !improve && waiting ? sectionCard({ tone: 'info' }, h('p', {}, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
-    improve ? h('p', { class: 'mn-small muted' }, 'העובדים מציעים איך לעבוד טוב יותר. אפשר לסמן +1, להגיב ולהחליט מה מיישמים.')
-      : ideas ? h('p', { class: 'mn-small muted' }, 'העובדים מוסיפים הצעות. אפשר לסמן +1, להגיב ולהחליט מה נכנס לחנות.')
-        : h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, 'order', null) }, oicon('add'), 'בקשה חדשה מלקוח'),
+    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, improve ? 'improve' : ideas ? 'idea' : 'order', null) },
+      oicon('add'), improve ? 'הצעת ייעול חדשה' : ideas ? 'הצעה חדשה למוצר' : 'בקשה חדשה מלקוח'),
     h('div', { class: 'rq-head' }, h('h3', { class: 'grow' }, kind === 'orders' ? 'בקשות פתוחות' : 'הצעות פתוחות'),
       list.length && kind !== 'orders' ? h('span', { class: 'mn-small muted' }, improve ? 'הכי הרבה בעד למעלה' : 'הכי מבוקש למעלה') : null),
     list.length ? list.map(row) : h('p', { class: 'muted' }, improve ? 'אין הצעות ייעול פתוחות.' : ideas ? 'אין הצעות פתוחות.' : 'אין בקשות פתוחות.'),
@@ -3337,10 +3336,12 @@ function reqSaveDialog(link, type, ex) {
     const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
     if (!x) return;
     dlg.close();
-    toast(ex ? 'נשמר' : 'הבקשה נרשמה');
+    toast(ex ? 'נשמר' : x.merged ? `ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})` : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
     if (!ex) location.hash = reqLink(link, x.request.id); else render();
   };
-  ordDialog(ex ? 'עריכה' : 'בקשה חדשה מלקוח', h('div', { class: 'mn-form' },
+  ordDialog(ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : improve ? 'הצעת ייעול חדשה' : 'הצעה חדשה למוצר', h('div', { class: 'mn-form' },
+    !ex && !order ? h('p', { class: 'mn-small muted' }, improve ? 'איך לעבוד טוב יותר. אם כבר יש הצעה כזו, יתווסף לה +1.'
+      : 'משהו שאין בחנות ושווה להכניס. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
     order ? field('שם הלקוח', nameIn) : null,
     order ? field('טלפון', phoneIn) : null,
     field(order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
