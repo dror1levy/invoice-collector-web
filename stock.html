@@ -141,6 +141,13 @@
     .dots i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
     .banner .acts { display: flex; flex-direction: column; gap: 6px; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
+    .banner.install { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
+    .banner.install .ic img { width: 44px; height: 44px; border-radius: 10px; display: block; }
+    .banner.install .t { font-size: 14px; color: var(--ink-2); }
+    .banner.install .t b { color: var(--ink); }
+    .banner.install button { color: var(--ink-2); font-weight: 600; text-decoration: none; }
+    .banner.install button.go { background: var(--primary); color: var(--on-primary); border-radius: 12px; padding: 8px 14px; font-weight: 700; }
+    .card input[type=url] { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; }
     .reader { position: fixed; inset: 0; z-index: 6; background: #000; display: flex; flex-direction: column; }
     .reader #cam { flex: 1; }
     .reader #cam video { object-fit: cover; }
@@ -2952,6 +2959,7 @@
       const open = todo.length + tasks.open.length;
       return [
         search,
+        installCard(),
         h('div', { class: 'quick' }, quick.map(([cls, icon, label, go]) => h('button', { class: cls || null, onclick: go }, h('span', { class: 'ic', html: icon }), label))),
         h('div', { class: 'card' },
           h('div', { class: 'home-head' }, h('h2', {}, 'משימות'), open ? h('span', { class: 'n' }, String(open)) : null,
@@ -3117,11 +3125,67 @@
       render();
     });
 
+    // The employees' app (owner, 2026-12-17: "an app they install"): the page installs on the phone's
+    // home screen and opens full-screen like an app. Android / Chrome install from the manifest; the iPhone
+    // has no install button, only Share → "Add to Home Screen", and gives the installed app storage of its
+    // own, so there the manifest is left out (the icon then opens the address shown, key and all).
+    const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const INSTALLED = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const INSTALL_HIDE = 'app-install-hidden';
+    let installPrompt = null;
+    if (!IOS) document.head.append(Object.assign(document.createElement('link'), { rel: 'manifest', href: 'stock.webmanifest' }));
+    if ('serviceWorker' in navigator && !DEV) navigator.serviceWorker.register('stock-sw.js', { scope: 'stock.html' }).catch(() => {});
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (s.tab === 'home') render(); });
+    addEventListener('appinstalled', () => { installPrompt = null; s.iosHelp = false; if (s.tab === 'home') render(); });
+
+    /** The card offering to install, on the home tab: null once installed, hidden, or where it cannot be. */
+    function installCard() {
+      try { if (INSTALLED || localStorage.getItem(INSTALL_HIDE)) return null; } catch { return null; }
+      if (!installPrompt && !IOS) return null;
+      const hide = () => { try { localStorage.setItem(INSTALL_HIDE, '1'); } catch {} render(); };
+      const install = async () => {
+        if (installPrompt) {
+          const p = installPrompt; installPrompt = null;
+          await p.prompt();
+          render();
+          return;
+        }
+        // iPhone: the address bar gets the personal link back for a moment, so the icon added opens signed in.
+        history.replaceState(null, '', location.pathname + location.search + '#k=' + encodeURIComponent(key));
+        s.iosHelp = true; render();
+      };
+      return h('div', { class: 'banner install' },
+        h('span', { class: 'ic', html: '<img src="stock-icon.png" alt="">' }),
+        h('div', { class: 't' }, s.iosHelp
+          ? [h('b', {}, 'כמעט שם:'), ' לחץ למטה על כפתור השיתוף ', h('b', {}, '(ריבוע עם חץ למעלה)'), ' ואז על ', h('b', {}, '״הוסף למסך הבית״'), '.']
+          : [h('b', {}, 'התקן את האפליקציה'), h('br'), 'נפתחת מהמסך הראשי של הטלפון, בלי לחפש את הקישור.']),
+        h('div', { class: 'acts' },
+          s.iosHelp ? null : h('button', { class: 'go', onclick: install }, 'התקנה'),
+          h('button', { onclick: hide }, s.iosHelp ? 'סגור' : 'לא עכשיו')));
+    }
+
+    /** No key here (an icon added without it, or a link that lost it): the personal link pasted in signs in. */
+    function noKey() {
+      const input = h('input', { type: 'url', placeholder: 'הדבק כאן את הקישור האישי', autocomplete: 'off', dir: 'ltr' });
+      const err = h('p', { class: 'muted', hidden: true }, 'בקישור הזה אין קוד אישי. העתק את כל הקישור ששלחו לך.');
+      const go = () => {
+        const m = /[#&?]k=([^&#\s]+)/.exec(input.value.trim());
+        if (!m) { err.hidden = false; return; }
+        try { localStorage.setItem('stock-key', decodeURIComponent(m[1])); } catch {}
+        location.reload();
+      };
+      return h('div', { class: 'card' },
+        h('h2', {}, 'כניסה'),
+        h('p', { class: 'muted' }, 'צריך להיכנס מהקישור האישי ששלחו לך. אפשר ללחוץ עליו, או להעתיק אותו ולהדביק כאן:'),
+        input, err,
+        h('button', { class: 'primary', onclick: go }, 'כניסה'));
+    }
+
     function render() {
       const focus = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
       app.replaceChildren();
       document.querySelectorAll('.scrim, .sheet, nav.tabs').forEach((e) => e.remove());
-      if (!key) { app.append(h('div', { class: 'error' }, 'צריך להיכנס מהקישור האישי ששלחו לך.')); return; }
+      if (!key) { app.append(noKey()); return; }
       const me = s.data?.me ?? s.day?.me;
       if (me?.owner && s.tab === 'mine') s.tab = 'home';
       if (!TAB_TITLES[s.tab]) s.tab = 'home';
