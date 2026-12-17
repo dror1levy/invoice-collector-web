@@ -3192,7 +3192,7 @@
       document.body.append(tabbar());
       const header = h('header', {}, topRow(me), s.tab === 'home' ? null : h('h1', {}, TAB_TITLES[s.tab]));
       if (s.tab !== 'stock') {
-        app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()));
+        app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()).filter((x) => x != null));
         if (s.ct && s.tab === 'count') document.body.append(...countSheet());
         if (s.cs && s.tab === 'today') document.body.append(...cashSheet());
         if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
