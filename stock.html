@@ -5,27 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>P&amp;G</title>
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#F3F5F8">
+  <meta name="theme-color" content="#FCD838">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="P&amp;G">
   <link rel="apple-touch-icon" href="stock-icon.png?v=2">
   <link rel="icon" href="stock-icon.png?v=2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap">
   <style>
-    /* Light and clean (owner, 2026-12-14: no dark background, not the olive and sand): white cards
-       on a light grey, one strong teal; always light, whatever the phone's setting. */
+    /* The logo's colors (owner, 2026-12-17): yellow, pink, ink and cream, white cards on cream; always
+       light, whatever the phone's setting. The snail with the basket shows up inside (see the end). */
     :root {
-      --primary: #0F766E; --on-primary: #fff; --bg: #F3F5F8; --surface: #FFFFFF; --surface-2: #F3F5F8;
-      --ink: #111827; --ink-2: #6B7280; --outline: #D1D5DB; --line: #E5E7EB;
-      --success-bg: #DCFCE7; --success: #166534; --warning-bg: #FEF3C7; --warning: #92400E;
-      --danger-bg: #FEE2E2; --danger: #B91C1C; --info-bg: #DBEAFE; --info: #1E40AF;
-      --shadow: 0 1px 2px rgba(16,24,40,.06), 0 2px 8px rgba(16,24,40,.06);
+      --y: #FCD838; --yt: #FEF0A8; --p: #EE4693; --pt: #FBD3E5; --k: #1C1824; --c: #FFF6E0;
+      --primary: #1C1824; --on-primary: #FFF6E0; --bg: #FFFBF0; --surface: #FFFFFF; --surface-2: #FFF6E0;
+      --ink: #1C1824; --ink-2: #5B5563; --outline: #DDD2BC; --line: #EFE6D2;
+      --success-bg: #DCFCE7; --success: #166534; --warning-bg: #FDE0EE; --warning: #A3195B;
+      --danger-bg: #FEE2E2; --danger: #B91C1C; --info-bg: #FEF0A8; --info: #1C1824;
+      --shadow: 0 1px 2px rgba(28,24,36,.05), 0 2px 8px rgba(28,24,36,.06);
       color-scheme: light;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     [hidden] { display: none !important; }
     html, body { margin: 0; }
-    body { background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+    body { background: var(--bg); color: var(--ink); font: 16px/1.45 Rubik, system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
     button, input, textarea { font: inherit; color: inherit; }
     .wrap { max-width: 560px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
     header { display: flex; align-items: center; gap: 12px; padding-top: env(safe-area-inset-top); }
@@ -194,10 +198,10 @@
     nav.tabs button svg { width: 22px; height: 22px; }
     nav.tabs button svg:not([fill="none"]) { fill: currentColor; }
     nav.tabs button.on { color: var(--primary); font-weight: 800; }
-    nav.tabs button.on span.ic { background: #CCFBF1; color: var(--primary); }
+    nav.tabs button.on span.ic { background: var(--yt); color: var(--primary); }
     nav.tabs button.home { position: absolute; top: -42px; left: 50%; transform: translateX(-50%); flex: none; width: auto; max-width: none; padding: 0; }
     nav.tabs button.home span.ic { width: 64px; max-width: none; height: 64px; border-radius: 50%; background: var(--primary); color: #fff;
-      border: 5px solid var(--surface); box-shadow: 0 6px 14px rgba(15,118,110,.32); }
+      border: 5px solid var(--surface); box-shadow: 0 6px 14px rgba(28,24,36,.3); }
     nav.tabs button.home svg { width: 30px; height: 30px; }
     nav.tabs button.home:active span.ic { transform: scale(.94); }
     nav.tabs button.home .new-dot { top: 2px; inset-inline-end: 2px; border: 2px solid var(--surface); width: 14px; height: 14px; }
@@ -205,13 +209,13 @@
     header { flex-direction: column; align-items: stretch; gap: 10px; }
     header h1 { flex: none; }
     .me-row { display: flex; align-items: center; gap: 10px; }
-    .me-row .av { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #CCFBF1; color: var(--primary); font-weight: 800; font-size: 17px;
+    .me-row .av { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--yt); color: var(--primary); font-weight: 800; font-size: 17px;
       display: flex; align-items: center; justify-content: center; }
     .me-row .who { display: flex; flex-direction: column; line-height: 1.2; }
     .me-row .who small { font-size: 12px; color: var(--ink-2); }
     .me-row .who b { font-size: 16px; font-weight: 800; }
     .me-row .date { margin-inline-start: auto; font-size: 13px; color: var(--ink-2); }
-    .mine-pill { position: relative; display: flex; align-items: center; gap: 5px; border: 1px solid #99F6E4; background: #F0FDFA; color: var(--primary);
+    .mine-pill { position: relative; display: flex; align-items: center; gap: 5px; border: 1px solid #F5D96B; background: #FFFBEA; color: var(--primary);
       border-radius: 99px; padding: 6px 12px; font-size: 14px; font-weight: 700; }
     .mine-pill svg { width: 17px; height: 17px; fill: currentColor; }
     .mine-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -231,7 +235,7 @@
     .todo { display: flex; flex-direction: column; }
     .todo button { display: flex; align-items: center; gap: 12px; background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; text-align: start; width: 100%; }
     .todo button:first-child { border-top: 0; }
-    .todo .ic { flex: none; width: 38px; height: 38px; border-radius: 12px; background: #CCFBF1; color: var(--primary); display: flex; align-items: center; justify-content: center; }
+    .todo .ic { flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--yt); color: var(--primary); display: flex; align-items: center; justify-content: center; }
     .todo .ic svg { width: 20px; height: 20px; }
     .todo .warn .ic { background: var(--warning-bg); color: var(--warning); }
     .home-head .chip-btn { padding: 6px 12px; font-size: 13px; }
@@ -259,7 +263,7 @@
     .today-row > span:first-child { width: 72px; flex: none; color: var(--ink-2); font-size: 14px; }
     .today-row .names { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
     .today-row .who { background: var(--surface-2); border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 700; }
-    .today-row .who.me { background: #CCFBF1; color: var(--primary); }
+    .today-row .who.me { background: var(--yt); color: var(--primary); }
     .today-row .hrs { font-size: 13px; color: var(--ink-2); unicode-bidi: plaintext; white-space: nowrap; }
     .today-row .none { color: var(--warning); font-weight: 600; font-size: 14px; }
     .more-link { align-self: center; background: none; border: 0; color: var(--primary); font-weight: 700; padding: 6px 12px; }
@@ -301,7 +305,7 @@
     .from-shift { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
     .src-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-self: stretch; }
     .src-tile { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 14px; text-align: start; line-height: 1.25; }
-    .src-tile.on { border-color: var(--primary); background: #F0FDFA; box-shadow: 0 0 0 1px var(--primary) inset; }
+    .src-tile.on { border-color: var(--primary); background: #FFFBEA; box-shadow: 0 0 0 1px var(--primary) inset; }
     .src-tile:last-child { grid-column: 1 / -1; }
     .src-ic { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; }
     .src-ic svg { width: 22px; height: 22px; }
@@ -374,13 +378,13 @@
     .note-line.pending:empty { display: none; }
     .grid .cell.closed { background: none; border: 1px dashed var(--line); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; }
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
-    .grid .who.me { background: #CCFBF1; color: var(--primary); }
+    .grid .who.me { background: var(--yt); color: var(--primary); }
     .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
     /* A start later than the opening, an end earlier than the closing, set on purpose (owner, 2026-12-16). */
     .grid .cell .tag { flex-basis: 100%; font-size: 10.5px; font-weight: 700; color: #92400E; }
     .grid .cell .tag span { background: #FEF3C7; border-radius: 99px; padding: 1px 6px; }
     /* The sheet's main button by what is chosen: green to put me in, red to take off (owner, 2026-12-16). */
-    .sheet button.ghost.put { background: #CCFBF1; color: var(--primary); border-color: transparent; }
+    .sheet button.ghost.put { background: var(--yt); color: var(--primary); border-color: transparent; }
     .sheet button.ghost.take { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
     .grid .cell .note-ic svg { width: 13px; height: 13px; fill: currentColor; display: block; transform: scaleX(-1); }
     /* A shift's hours, each optional, and the quick hour picker (owner, 2026-12-16). */
@@ -389,7 +393,7 @@
       background: var(--surface-2); font: inherit; text-align: start; }
     .hour-btn .l { font-weight: 800; font-size: 17px; color: var(--ink-2); }
     .hour-btn .v { font-size: 14px; color: var(--ink-2); }
-    .hour-btn.set { background: #CCFBF1; border-color: var(--primary); }
+    .hour-btn.set { background: var(--yt); border-color: var(--primary); }
     .hour-btn.set .v { font-size: 20px; font-weight: 800; color: var(--primary); }
     .hour-btn.open { box-shadow: 0 0 0 2px var(--primary); }
     .picker { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border-radius: 16px; padding: 12px; }
@@ -397,11 +401,11 @@
     .picker .row { display: flex; justify-content: space-between; align-items: center; }
     .picker .readout { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 36px; font-weight: 800; }
     .picker .part { border: 0; border-radius: 12px; background: var(--surface); padding: 2px 14px; font: inherit; color: var(--ink-2); }
-    .picker .part.on { background: #CCFBF1; color: var(--primary); }
+    .picker .part.on { background: var(--yt); color: var(--primary); }
     .picker .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .dial { width: 100%; max-width: 260px; align-self: center; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
     .dial .face { fill: var(--surface); }
-    .dial .q { fill: #CCFBF1; }
+    .dial .q { fill: var(--yt); }
     .dial .hand { stroke: var(--primary); stroke-width: 2; }
     .dial .dot { fill: var(--primary); }
     .dial text { pointer-events: none; fill: var(--ink); }
@@ -422,6 +426,101 @@
     .log { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
     .log div { color: var(--ink-2); }
     .log b { color: var(--ink); }
+
+    /* --- The logo inside the app (owner, 2026-12-17) ------------------------------------------
+       The header is the icon's yellow tile; on home the snail crawls on it and smokes. Pills are the
+       snail's ink body: the search, the bar below, a person on a shift, the toast. The pink round shell
+       with its feeler marks where one is. A lit ember means "burning": urgent, or the register open. */
+    header { background: var(--y); margin: -16px -16px 0; padding: calc(14px + env(safe-area-inset-top)) 16px 18px; border-radius: 0 0 26px 26px; position: relative; }
+    header h1 { font-size: 23px; }
+    header .hello-row { display: flex; align-items: flex-end; gap: 10px; min-height: 56px; }
+    header .hello-row h1 { flex: 1; font-size: 25px; }
+    header .snail { width: 104px; flex: none; margin-bottom: -6px; }
+    .snail .smoke { animation: puff 2.8s ease-in-out infinite; }
+    @keyframes puff { 0% { transform: translateY(6px); opacity: 0; } 35% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+    .me-row .av { background: var(--k); color: var(--y); }
+    .me-row .date, .me-row .who small { color: rgba(28,24,36,.7); }
+    .mine-pill { background: rgba(255,255,255,.55); border-color: transparent; color: var(--k); }
+    .mine-pill.on { background: var(--k); border-color: var(--k); color: var(--y); }
+    .mine-pill .new-dot, nav.tabs .new-dot { background: var(--p); border-color: var(--k); }
+    .search { background: var(--bg); }
+    .search input { border: 2px solid var(--k); border-radius: 99px; padding: 12px 18px; }
+    .search input:focus { border-color: var(--k); box-shadow: 0 0 0 3px var(--y); }
+    .scan { background: var(--p); color: var(--k); border: 2px solid var(--k); border-radius: 99px; }
+    .mic { background: var(--surface); border: 2px solid var(--k); border-radius: 50%; color: var(--k); width: 50px; }
+    .primary { background: var(--p); color: var(--k); border: 2.5px solid var(--k); border-radius: 99px; font-weight: 800; }
+    .banner.install button.go { background: var(--p); color: var(--k); border-radius: 99px; }
+    .chip-btn { background: var(--yt); border-color: transparent; color: var(--k); }
+    .link, .crumbs button, .more-link, .add { color: var(--k); }
+    .link, .more-link { text-decoration: underline; text-decoration-color: var(--p); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+    .add { border-color: var(--p); border-radius: 99px; }
+    .card { border-color: var(--line); border-radius: 22px; }
+    .card h3.group, .facts .ft { color: var(--warning); }
+    .toast { background: var(--k); color: var(--c); border-radius: 99px; padding: 8px 18px 8px 8px; display: flex; align-items: center; gap: 10px; text-align: start; }
+    .toast::before { content: '✓'; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--p); color: var(--k); font-weight: 800; display: grid; place-items: center; }
+    /* The bar below: the snail's body; home floats over it as the pink shell with its feeler. */
+    nav.tabs { inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto; background: var(--k); border: 0; border-radius: 34px;
+      box-shadow: 0 8px 22px rgba(28,24,36,.28); padding: 20px 6px 8px; }
+    nav.tabs button { color: rgba(255,246,224,.72); }
+    nav.tabs button.on { color: var(--y); }
+    nav.tabs button.on span.ic { background: var(--p); color: var(--k); }
+    nav.tabs button.home span.ic { background: var(--p); color: var(--k); border-color: var(--k); box-shadow: none; }
+    nav.tabs button.home.on span.ic { background: var(--y); }
+    nav.tabs button.home::before { content: ''; position: absolute; width: 4px; height: 20px; border-radius: 2px; background: var(--k); top: -12px; left: 4px; transform: rotate(-28deg); }
+    nav.tabs button.home::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--k); top: -20px; left: -4px; }
+    .wrap { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+    .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+    /* Home's shortcuts: round, like the shell, in the logo's colors. */
+    .quick .ic { width: 62px; height: 62px; border-radius: 50%; border: 2.5px solid var(--k); box-shadow: none; color: var(--k); background: var(--p); }
+    .quick button:nth-child(2) .ic { background: var(--y); }
+    .quick button:nth-child(3) .ic { background: var(--k); color: var(--c); }
+    .home-head .n { background: var(--k); color: var(--y); }
+    .todo .ic { background: var(--surface-2); color: var(--k); }
+    .todo .warn .ic { background: var(--pt); color: var(--k); }
+    .todo .warn .t span { color: var(--warning); }
+    .all-done { color: var(--k); }
+    .all-done i { background: var(--y); }
+    .task.is-done .tick { background: var(--k); border-color: var(--k); color: var(--y); }
+    .task.mine b::before { color: var(--p); }
+    /* The ember: a small cigarette, its tip lit pink and glowing; out (grey) once the register is closed. */
+    .ember { flex: none; position: relative; width: 26px; height: 9px; border-radius: 2px; background: var(--c); border: 1.5px solid var(--k); }
+    .ember::after { content: ''; position: absolute; inset-inline-end: -1.5px; top: -1.5px; width: 7px; height: 9px; border-radius: 0 2px 2px 0; background: var(--p);
+      box-shadow: 0 0 8px 2px rgba(238,70,147,.55); animation: glow 1.8s ease-in-out infinite; }
+    .ember.out::after { background: #9A94A0; box-shadow: none; animation: none; }
+    @keyframes glow { 50% { box-shadow: 0 0 13px 4px rgba(238,70,147,.85); } }
+    @media (prefers-reduced-motion: reduce) { .ember::after, .snail .smoke, .till .smoke { animation: none; } }
+    /* The register's head: ink, the ember lit while it is open, a wisp of smoke over it. */
+    .card.till { background: var(--k); color: var(--c); border: 0; position: relative; overflow: hidden; }
+    .till .d { font-size: 20px; font-weight: 800; }
+    .till .st { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    .till .st .ember { border-color: var(--c); }
+    .till .big { font-size: 34px; font-weight: 800; color: var(--y); font-variant-numeric: tabular-nums; unicode-bidi: plaintext; line-height: 1.1; }
+    .till .lbl { font-size: 13px; opacity: .75; }
+    .till .smoke { position: absolute; inset-inline-end: 22px; top: 12px; width: 22px; animation: puff 2.8s ease-in-out infinite; }
+    /* The count's head: ink, the number in yellow, the snail's basket beside it. */
+    .card.cnt-head { background: var(--k); color: var(--c); border: 0; }
+    .cnt-head .row { display: flex; align-items: center; gap: 12px; }
+    .cnt-head .row .t { flex: 1; }
+    .cnt-head .big { font-size: 34px; font-weight: 800; color: var(--y); line-height: 1.1; }
+    .cnt-head .d { font-size: 17px; font-weight: 800; }
+    .cnt-head .n, .cnt-head .note-line { color: rgba(255,246,224,.75); }
+    .cnt-head .basket { width: 58px; flex: none; }
+    /* Category tiles with a round shape from the logo in the corner. */
+    .tile.pastel { position: relative; overflow: hidden; min-height: 76px; justify-content: flex-end; }
+    .tile.pastel::before { content: ''; position: absolute; top: -20px; inset-inline-end: -20px; width: 58px; height: 58px; border-radius: 50%; background: var(--deco); opacity: .9; }
+    .tile.pastel > * { position: relative; }
+    .kinds button.on { color: var(--y); }
+    /* Shifts: a person is an ink pill, oneself pink; today in yellow; an empty shift a dashed pink line. */
+    .grid .who, .today-row .who { background: var(--k); color: var(--c); }
+    .grid .who.me, .today-row .who.me { background: var(--p); color: var(--k); }
+    .grid .day.today { color: var(--k); }
+    .grid .day.today::after { content: 'היום'; align-self: flex-start; margin-top: 2px; background: var(--p); border-radius: 99px; padding: 0 7px; font-size: 10.5px; }
+    .grid .cell.today { border-color: var(--y); background: var(--yt); }
+    .grid .cell.empty { border: 1.5px dashed var(--p); }
+    .grid .cell.empty::after { color: var(--p); font-weight: 800; }
+    .hour-btn.set .v, .days-pick .now b, .count, .plus1 { color: var(--k); }
+    .days-pick .chips button.on { background: var(--k); color: var(--y); }
+    .step.on { background: var(--k); color: var(--y); }
   </style>
 </head>
 <body>
@@ -921,14 +1020,15 @@
     ];
     const inKind = (cat) => { const words = KINDS[s.kind ?? 0][1]; return !words.length || words.some((w) => cat.includes(w)); };
     // The app's pastels, the same color for a name as there (Java's String.hashCode).
-    const PASTELS = [['#E1EFE2', '#2E5B39'], ['#DDEBF7', '#23507A'], ['#FCE6D4', '#8A4A1B'], ['#EBE3F6', '#5A4286'],
-      ['#F8DFE5', '#8A2E47'], ['#F7EECB', '#6B5A12'], ['#DAF0EC', '#1E5E58'], ['#F1E7D8', '#6B5333']];
+    // The logo's colors (owner, 2026-12-17): a tile's background, its text, and the round shape in its corner.
+    const PASTELS = [['#FCD838', '#1C1824', '#EE4693'], ['#FBD3E5', '#1C1824', '#FCD838'], ['#FFF6E0', '#1C1824', '#FCD838'],
+      ['#1C1824', '#FFF6E0', '#EE4693'], ['#FEF0A8', '#1C1824', '#EE4693'], ['#EE4693', '#1C1824', '#1C1824']];
     function pastel(name) {
       let x = 0;
       for (let i = 0; i < name.length; i++) x = (Math.imul(31, x) + name.charCodeAt(i)) | 0;
-      const list = PASTELS; // always light (owner, 2026-12-14)
-      const [bg, fg] = list[((x % list.length) + list.length) % list.length];
-      return `background:${bg};--fg:${fg}`;
+      const list = PASTELS;
+      const [bg, fg, deco] = list[((x % list.length) + list.length) % list.length];
+      return `background:${bg};--fg:${fg};--deco:${deco}`;
     }
 
     function browse() {
@@ -1230,8 +1330,13 @@
       const d = s.day;
       if (!d) return [s.dayError ? h('div', { class: 'error' }, s.dayError) : h('p', { class: 'muted' }, 'טוען…')];
       const out = [];
-      out.push(h('div', { class: 'card' }, h('div', { class: 'day-top' },
-        h('div', { class: 't' }, h('div', { class: 'd' }, `יום ${DAYS[d.weekday]} · ${ddmm(d.date)}`)))));
+      // The ember is lit while the register is open, out once it is closed (owner, 2026-12-17).
+      const c = d.close;
+      out.push(h('div', { class: 'card till' },
+        c ? null : h('span', { class: 'smoke', 'aria-hidden': 'true', html: SMOKE }),
+        h('div', { class: 'd' }, `יום ${DAYS[d.weekday]} · ${ddmm(d.date)}`),
+        h('div', {}, h('div', { class: 'lbl' }, c ? 'סה"כ קופה' : 'יצא מהקופה היום'), h('div', { class: 'big' }, ils(c ? c.register : d.taken ?? 0))),
+        h('div', { class: 'st' }, h('span', { class: 'ember' + (c ? ' out' : '') }), c ? `הקופה נסגרה ב-${hhmm(c.at)}` : 'הקופה פתוחה')));
       if (s.dayError) out.push(h('div', { class: 'error' }, s.dayError));
       const all = [...d.entries].sort((a, b) => a.at - b.at);
       const list = all.filter((e) => !e.off), off = all.filter((e) => e.off);
@@ -2670,9 +2775,10 @@
       const waiting = countQueue.length;
       const found = q ? search_(q) : null;
       return [
-        h('div', { class: 'card' },
-          h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, v.title),
-            h('div', { class: 'n' }, `נספרו ${v.items} מוצרים · ${v.lines.length} שורות שלך`))),
+        h('div', { class: 'card cnt-head' },
+          h('div', { class: 'row' }, h('div', { class: 't' }, h('div', { class: 'd' }, v.title),
+            h('div', { class: 'big' }, String(v.items)), h('div', { class: 'n' }, `מוצרים נספרו · ${v.lines.length} שורות שלך`)),
+            h('span', { class: 'basket', 'aria-hidden': 'true', html: BASKET })),
           h('div', { class: 'note-line' }, 'סורקים או מחפשים מוצר, וכותבים כמה יחידות יש על המדף. מוצר שנמצא בכמה מקומות סופרים בכל מקום, והכמויות מתחברות.')),
         waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, `${waiting === 1 ? 'שורה אחת ממתינה' : `${waiting} שורות ממתינות`} לשליחה (אין קליטה?). הן נשמרו בטלפון וישלחו לבד.`)) : null,
         s.cntLinking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.cntLinking} עוד לא מוכר. חפש את המוצר פעם אחת והוא יישמר, או רשום אותו בשם.`),
@@ -2779,6 +2885,24 @@
       mine: '<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     };
     TAB_ICONS.home = tabler('M5 12l-2 0l9 -9l9 9l-2 0', 'M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7', 'M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6');
+    // The employees' logo (stock-icon-512.png), its snail: an ink body, the pink basket for a shell, a feeler,
+    // a cigarette with its smoke. On home it crawls along the yellow header (owner, 2026-12-17).
+    const SNAIL = '<svg viewBox="50 110 430 285"><path d="M134 210a84 84 0 0 1 168 0" fill="none" stroke="#1C1824" stroke-width="18"/>'
+      + '<path d="M355 310L378 222" stroke="#1C1824" stroke-width="13" stroke-linecap="round"/><circle cx="378" cy="221" r="17" fill="#1C1824"/>'
+      + '<rect x="58" y="306" width="336" height="76" rx="38" fill="#1C1824"/><path d="M106 210h224l-18 116a14 14 0 0 1-14 12H138a14 14 0 0 1-14-12z" fill="#EE4693"/>'
+      + '<rect x="116" y="247" width="205" height="13" rx="6.5" fill="#1C1824"/><rect x="128" y="291" width="181" height="13" rx="6.5" fill="#1C1824"/>'
+      + '<rect x="384" y="342" width="62" height="14" rx="2" fill="#FFF6E0"/><rect x="441" y="342" width="13" height="14" rx="2" fill="#EE4693"/>'
+      + '<path class="smoke" d="M466 328q-10-12 0-24t0-24" fill="none" stroke="#1C1824" stroke-width="7" stroke-linecap="round"/></svg>';
+    // Its basket alone, for the count: a cream handle, to show on ink.
+    const BASKET = '<svg viewBox="0 0 60 50"><path d="M17 20a13 13 0 0 1 26 0" fill="none" stroke="#FFF6E0" stroke-width="3.5"/>'
+      + '<path d="M8 20h44l-4 24a3 3 0 0 1-3 2.5H15a3 3 0 0 1-3-2.5z" fill="#EE4693"/><rect x="11" y="27" width="38" height="3.5" rx="1.75" fill="#1C1824"/>'
+      + '<rect x="13" y="36" width="34" height="3.5" rx="1.75" fill="#1C1824"/></svg>';
+    const SMOKE = '<svg viewBox="0 0 22 40"><path d="M11 38q-8-9 0-18t0-18" fill="none" stroke="#FFF6E0" stroke-width="3" stroke-linecap="round"/></svg>';
+    /** By the hour, at the top of home. */
+    function greeting() {
+      const hr = new Date().getHours();
+      return hr >= 5 && hr < 12 ? 'בוקר טוב' : hr >= 12 && hr < 17 ? 'צהריים טובים' : hr >= 17 && hr < 22 ? 'ערב טוב' : 'לילה טוב';
+    }
     const WALLET = '<svg viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
     const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
@@ -2966,7 +3090,8 @@
             h('button', { class: 'chip-btn', onclick: () => { s.ts = { kind: 'save' }; render(); } }, '+ משימה')),
           todo.length || tasks.open.length ? h('div', { class: 'todo' },
             todo.map((x) => h('button', { class: x.warn ? 'warn' : null, onclick: x.go },
-              h('span', { class: 'ic', html: TAB_ICONS[x.icon] }), h('span', { class: 't' }, h('b', {}, x.title), x.sub ? h('span', {}, x.sub) : null), h('span', { class: 'go', 'aria-hidden': 'true' }, '‹'))),
+              h('span', { class: 'ic', html: TAB_ICONS[x.icon] }), h('span', { class: 't' }, h('b', {}, x.title), x.sub ? h('span', {}, x.sub) : null),
+              x.warn ? h('span', { class: 'ember', title: 'דחוף' }) : null, h('span', { class: 'go', 'aria-hidden': 'true' }, '‹'))),
             tasks.open.map(taskRow))
             : h('div', { class: 'all-done' }, h('i', {}, '✓'), s.tasks?.error ? `המשימות לא נטענו: ${s.tasks.error}` : 'הכל מטופל, אין משהו פתוח'),
           tasks.done.length ? h('button', { class: 'done-toggle', onclick: () => { s.tasksDoneOpen = !s.tasksDoneOpen; render(); } },
@@ -3190,7 +3315,9 @@
       if (me?.owner && s.tab === 'mine') s.tab = 'home';
       if (!TAB_TITLES[s.tab]) s.tab = 'home';
       document.body.append(tabbar());
-      const header = h('header', {}, topRow(me), s.tab === 'home' ? null : h('h1', {}, TAB_TITLES[s.tab]));
+      const header = h('header', {}, topRow(me), s.tab === 'home'
+        ? h('div', { class: 'hello-row' }, h('h1', {}, greeting()), h('span', { class: 'snail', 'aria-hidden': 'true', html: SNAIL }))
+        : h('h1', {}, TAB_TITLES[s.tab]));
       if (s.tab !== 'stock') {
         app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()).filter((x) => x != null));
         if (s.ct && s.tab === 'count') document.body.append(...countSheet());
