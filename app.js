@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=103';
-import { Data } from './data.js?v=103';
-import { timeChart } from './charts.js?v=103';
-import * as M from './money.js?v=103';
-import { account, matchAll, merge, parseStatement } from './card.js?v=103';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=103';
-import * as S from './orders.js?v=103';
-import * as Pay from './pay.js?v=103';
-import * as R from './rises.js?v=103';
+import { CONFIG } from './config.js?v=104';
+import { Data } from './data.js?v=104';
+import { timeChart } from './charts.js?v=104';
+import * as M from './money.js?v=104';
+import { account, matchAll, merge, parseStatement } from './card.js?v=104';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=104';
+import * as S from './orders.js?v=104';
+import * as Pay from './pay.js?v=104';
+import * as R from './rises.js?v=104';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=103';
+} from './logic.js?v=104';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -243,10 +243,23 @@ function welcome() {
     welcomeActions());
 }
 
+// The logo's snail on the yellow bar, in the P&G look's colors, smoking (owner, 2026-12-17; as on the phone,
+// app/src/main/res/drawable/ic_snail_app.xml).
+const SNAIL_SVG = '<svg viewBox="18 64 226 140" aria-hidden="true"><path d="M174 162L184 120" stroke="#325EC5" stroke-width="7" stroke-linecap="round"/>'
+  + '<circle cx="184" cy="118" r="9" fill="#325EC5"/><rect x="24" y="160" width="168" height="38" rx="19" fill="#325EC5"/><circle cx="102" cy="126" r="54" fill="#F8E4D3"/>'
+  + '<path d="M102 126a8 8 0 0 1 16 0a16 16 0 0 1-32 0a24 24 0 0 1 48 0a32 32 0 0 1-64 0" fill="none" stroke="#325EC5" stroke-width="9" stroke-linecap="round"/>'
+  + '<rect x="186" y="178" width="32" height="8" rx="2" fill="#fff" stroke="#1E2A44" stroke-width="2"/><rect x="216" y="178" width="6" height="8" rx="1.5" fill="#E07B39"/>'
+  + '<path class="smoke" d="M222 170q-8-9 0-18t0-18" fill="none" stroke="#1E2A44" stroke-width="3.5" stroke-linecap="round"/></svg>';
+function snail() {
+  const s = h('span', { class: 'snail' });
+  s.innerHTML = SNAIL_SVG;
+  return s;
+}
+
 function topBar(active, alerts = null) {
   const fresh = state.backupTime ? `${state.source === 'dev' ? 'עותק בדיקה מקומי, ' : ''}נתונים מ-${new Date(state.backupTime).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}` : '';
   return h('header', { class: 'top' },
-    h('div', { class: 'brand' }, h('a', { href: '#/' }, 'ניהול P&G'), h('span', { class: 'fresh' }, fresh)),
+    h('div', { class: 'brand' }, h('a', { href: '#/' }, 'ניהול P&G'), snail(), h('span', { class: 'fresh' }, fresh)),
     h('nav', {}, h('a', { href: '#/', class: active === 'invoices' ? 'on' : '' }, 'חשבוניות'), h('a', { href: '#/products', class: active === 'products' ? 'on' : '' }, 'ספקים ומוצרים'),
       h('a', { href: '#/card', class: active === 'card' ? 'on' : '' }, 'כרטיס אשראי'),
       h('a', { href: '#/money', class: active === 'money' ? 'on' : '' }, 'כסף'),
