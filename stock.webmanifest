@@ -1,7 +1,7 @@
 {
   "id": "stock.html",
-  "name": "ניהול חנות P&G",
-  "short_name": "ניהול חנות P&G",
+  "name": "P&G",
+  "short_name": "P&G",
   "description": "אפליקציית העובדים של החנות: קופה, מלאי, משמרות, חובות ובקשות",
   "lang": "he",
   "dir": "rtl",
