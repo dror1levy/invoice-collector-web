@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=104';
-import { Data } from './data.js?v=104';
-import { timeChart } from './charts.js?v=104';
-import * as M from './money.js?v=104';
-import { account, matchAll, merge, parseStatement } from './card.js?v=104';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=104';
-import * as S from './orders.js?v=104';
-import * as Pay from './pay.js?v=104';
-import * as R from './rises.js?v=104';
+import { CONFIG } from './config.js?v=105';
+import { Data } from './data.js?v=105';
+import { timeChart } from './charts.js?v=105';
+import * as M from './money.js?v=105';
+import { account, matchAll, merge, parseStatement } from './card.js?v=105';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=105';
+import * as S from './orders.js?v=105';
+import * as Pay from './pay.js?v=105';
+import * as R from './rises.js?v=105';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=104';
+} from './logic.js?v=105';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2952,6 +2952,10 @@ async function devShifts(op, body) {
   return structuredClone(await devShiftOps[op](OWNER_ME, body));
 }
 async function devReqs(op, body) {
+  // Photos stay in this browser: the address is the picture itself.
+  const P = await import('../cloud/stock/photos.js');
+  P.PHOTO_RULE.ok = (u) => typeof u === 'string' && u.startsWith('data:image/jpeg;base64,');
+  if (op === 'photo') return { url: `data:image/jpeg;base64,${body.data}` };
   if (!devReqOps) {
     const RQ = await import('../cloud/stock/requests.js');
     const saved = JSON.parse(localGet('dev-requests') ?? '{}');
@@ -3214,7 +3218,88 @@ const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'ל�
 const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
 const REQ_TONE = { new: 'info', ordered: 'warning', arrived: 'danger', told: 'primary', collected: 'success', cancelled: 'neutral', open: 'info', taken: 'success', done: 'success', no: 'neutral' };
 const REQ_ERRORS = { 'no what': 'כתוב מה הבקשה.', 'no name': 'כתוב את שם הלקוח.', 'bad phone': 'מספר הטלפון לא תקין.', 'bad amount': 'הסכום לא תקין.',
-  'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).' };
+  'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).',
+  'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.' };
+
+// Photos on a request or a suggestion (owner, 2026-12-17; the employees' page has its own copy):
+// taken or picked, made small here (at most 1600px, JPEG), sent alone ("photo", cloud/stock/photos.js);
+// the save carries the addresses.
+const MAX_PHOTOS = 6;
+const PHOTO_ICON = '<svg viewBox="0 0 24 24"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></svg>';
+const GALLERY_ICON = '<svg viewBox="0 0 24 24"><path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/></svg>';
+/** A picked picture as a small JPEG, base64. */
+async function shrinkPhoto(file) {
+  const MAX = 1600;
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('התמונה לא נפתחה')); i.src = URL.createObjectURL(file); });
+  }
+  const k = Math.min(1, MAX / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  for (const q of [0.82, 0.7, 0.55]) {
+    const url = c.toDataURL('image/jpeg', q);
+    if (url.length < 2.6e6) return url.slice(url.indexOf(',') + 1);
+  }
+  throw new Error('התמונה גדולה מדי');
+}
+/** A photo opened large, with the others of the same thing next to it. */
+function showPhotos(list, at = 0) {
+  let i = at;
+  const img = h('img', { alt: 'תמונה' });
+  const go = (d) => { i = (i + d + list.length) % list.length; img.src = list[i]; };
+  const close = () => { box.remove(); removeEventListener('keydown', key, true); };
+  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } else if (e.key === 'ArrowLeft') go(1); else if (e.key === 'ArrowRight') go(-1); };
+  const box = h('div', { class: 'ph-viewer', role: 'dialog', 'aria-label': 'תמונה', onclick: (e) => { if (e.target === box || e.target === img) close(); } },
+    img,
+    h('button', { class: 'close', type: 'button', 'aria-label': 'סגור', onclick: close }, '✕'),
+    list.length > 1 ? h('button', { class: 'prev', type: 'button', 'aria-label': 'הקודמת', onclick: () => go(-1) }, '›') : null,
+    list.length > 1 ? h('button', { class: 'next', type: 'button', 'aria-label': 'הבאה', onclick: () => go(1) }, '‹') : null);
+  go(0);
+  addEventListener('keydown', key, true);
+  // Over an open dialog too: inside it, or it would sit under the dialog's top layer.
+  (document.querySelector('dialog[open]') ?? document.body).append(box);
+}
+/** The photos of a thing, small; a click opens them large. */
+const photoStrip = (list) => (list?.length ? h('div', { class: 'ph-strip' }, list.map((u, i) =>
+  h('button', { class: 'ph', type: 'button', 'aria-label': `תמונה ${i + 1}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, i); } }, h('img', { src: u, alt: '', loading: 'lazy' })))) : null);
+/** Markup of an icon in a span. */
+const svgSpan = (cls, svg) => { const n = h('span', { class: cls }); n.innerHTML = svg; return n; };
+const picCount = (list) => (list?.length ? h('span', { class: 'ph-count', title: 'תמונות' }, svgSpan('ph-ic', PHOTO_ICON), String(list.length)) : null);
+/** The photos of a form: what it has, and buttons for the camera and for files. {els, photos(), busy()}. */
+function photoField(start = []) {
+  const photos = [...start];
+  let sending = 0;
+  const strip = h('div', { class: 'ph-strip' });
+  const add = h('div', { class: 'ph-add' });
+  const draw = () => {
+    strip.replaceChildren(...photos.map((u, i) => h('div', { class: 'ph' },
+      h('img', { src: u, alt: '', onclick: () => showPhotos(photos, i) }),
+      h('button', { class: 'x', type: 'button', 'aria-label': 'הסר תמונה', onclick: () => { photos.splice(i, 1); draw(); } }, '×'))),
+      ...Array.from({ length: sending }, () => h('div', { class: 'ph wait' }, 'שולח…')));
+    add.hidden = photos.length + sending >= MAX_PHOTOS;
+  };
+  async function take(files) {
+    const list = [...files].filter((f) => f.type.startsWith('image/') || !f.type).slice(0, Math.max(0, MAX_PHOTOS - photos.length - sending));
+    if (files.length > list.length) toast(`אפשר עד ${MAX_PHOTOS} תמונות`);
+    sending += list.length; draw();
+    await Promise.all(list.map(async (f) => {
+      try { photos.push((await reqApi('photo', { data: await shrinkPhoto(f) })).url); }
+      catch (e) { toast(`התמונה לא נשלחה: ${REQ_ERRORS[e.message] ?? e.message}`); }
+      finally { sending--; draw(); }
+    }));
+  }
+  const picker = (camera) => {
+    const input = h('input', { type: 'file', accept: 'image/*', hidden: true, capture: camera ? 'environment' : null, multiple: camera ? null : true,
+      onchange: (e) => { take(e.target.files); e.target.value = ''; } });
+    return h('button', { class: 'button outlined', type: 'button', onclick: () => input.click() }, svgSpan('ph-ic', camera ? PHOTO_ICON : GALLERY_ICON), camera ? 'צילום' : 'מהמחשב או מהגלריה', input);
+  };
+  add.append(picker(true), picker(false));
+  draw();
+  return { els: h('div', { class: 'ph-field' }, h('span', { class: 'mn-small muted' }, 'תמונות (לא חובה)'), strip, add), photos: () => [...photos], busy: () => sending > 0 };
+}
 const plusWord = (r, n = r.count) => (r.type === 'improve' ? 'בעד' : n === 1 ? 'ביקש' : 'ביקשו');
 const byWho = (x) => (x.mine ? 'אתה' : x.name);
 const reqs = { list: undefined, loading: false, kind: 'orders', all: false, got: {}, busy: false };
@@ -3260,7 +3345,7 @@ function requestsTab(link, id) {
   const row = (r) => h('div', { class: 'rq-row' },
     h('a', { class: 'rq-main', href: reqLink(link, r.id) },
       h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.type === 'order' ? r.name : r.what),
-        h('div', { class: 'mn-small muted' }, (r.type === 'order'
+        h('div', { class: 'mn-small muted' }, picCount(r.photos), r.photos?.length ? ' ' : null, (r.type === 'order'
           ? [r.what, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
           : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgoText(r.created.at) : `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
             r.last && !['new', 'plus'].includes(r.last.kind) ? `${byWho(r.last)}: ${r.last.text}` : null]).filter(Boolean).join(' · '))),
@@ -3320,6 +3405,7 @@ function requestCard(link, id) {
       : h('p', { class: 'muted' }, `${r.count} ${plusWord(r)}${improve ? ` · הציע ${byWho(r.created)}` : ''}`),
     order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
     r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
+    photoStrip(r.photos),
     h('div', { class: 'rq-steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
       h('span', { class: 'rq-step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
     h('div', { class: 'debt-actions' }, actions.filter(Boolean),
@@ -3338,7 +3424,9 @@ function reqSaveDialog(link, type, ex) {
   if (improve) whatIn.value = ex?.what ?? '';
   const depositIn = amountInput(ex?.deposit, 'לא חובה');
   const noteIn = h('input', { class: 'search', value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : 'לא חובה' });
+  const pics = photoField(ex?.photos);
   const save = async (e) => {
+    if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
     const what = whatIn.value.trim();
     if (order && !nameIn.value.trim()) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
     if (!what) { whatIn.focus(); toast(order ? 'כתוב מה הלקוח מבקש' : 'כתוב מה ההצעה'); return; }
@@ -3346,7 +3434,7 @@ function reqSaveDialog(link, type, ex) {
     if (order && (Number.isNaN(deposit) || deposit < 0)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
     if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
     const dlg = e.currentTarget.closest('dialog');
-    const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
+    const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), photos: pics.photos(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
     if (!x) return;
     dlg.close();
     toast(ex ? 'נשמר' : x.merged ? `ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})` : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
@@ -3359,7 +3447,8 @@ function reqSaveDialog(link, type, ex) {
     order ? field('טלפון', phoneIn) : null,
     field(order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
     order ? field('מקדמה', depositIn) : null,
-    field('הערה', noteIn)),
+    field('הערה', noteIn),
+    pics.els),
   [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, ex ? 'שמור' : 'הוסף')]);
   setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50);
 }

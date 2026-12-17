@@ -59,6 +59,23 @@
       max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; max-height: 92vh; overflow-y: auto; }
     .sheet h3 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
     .sheet .sub { color: var(--ink-2); font-size: 14px; margin-top: -6px; }
+    /* Photos on a request, a suggestion or a task (owner, 2026-12-17): small squares, a tap opens one large. */
+    .photos { display: flex; flex-wrap: wrap; gap: 8px; }
+    .photos .ph { position: relative; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; background: var(--surface-2, #eee); border: 1px solid var(--outline); padding: 0; flex: none; }
+    .photos .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photos .ph.wait { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink-2); }
+    .photos .ph .x { position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 24px; }
+    .photo-add { display: flex; gap: 8px; }
+    .photo-add button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .photo-add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .pic-count { display: inline-flex; align-items: center; gap: 3px; }
+    .pic-count svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: -2px; }
+    .viewer { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; }
+    .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .viewer button { position: absolute; top: calc(10px + env(safe-area-inset-top)); color: #fff; background: rgba(255,255,255,.15); border: 0; border-radius: 50%; width: 44px; height: 44px; font-size: 22px; }
+    .viewer .close { inset-inline-end: 12px; }
+    .viewer .prev, .viewer .next { top: 50%; transform: translateY(-50%); }
+    .viewer .prev { inset-inline-start: 8px; } .viewer .next { inset-inline-end: 8px; }
     .levels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .level { border: 2px solid transparent; border-radius: 16px; padding: 16px 8px; font-weight: 700; font-size: 17px; }
     .level.low { background: var(--warning-bg); color: var(--warning); }
@@ -598,6 +615,10 @@
       const q = new URLSearchParams(location.search);
       const people = { dana: { owner: false, name: 'דנה', key: 'dev-dana-000000000000' }, avi: { owner: false, name: 'אבי', key: 'dev-avi-0000000000000' }, dror: { owner: false, name: 'דרור', key: 'dev-dror-000000000000', role: 'owner' }, owner: { owner: true, name: 'בעלים', key: null } };
       const me = people[q.get('as')] ?? people.dana;
+      // Photos stay in this browser: the address is the picture itself.
+      const P = await import('../cloud/stock/photos.js');
+      P.PHOTO_RULE.ok = (u) => typeof u === 'string' && u.startsWith('data:image/jpeg;base64,');
+      if (op === 'photo') return { url: `data:image/jpeg;base64,${body.data}` };
       if (op === 'shifts' || op.startsWith('shift')) {
         const S = await import('../cloud/stock/shifts.js');
         const saved = JSON.parse(localStorage.getItem('dev-shifts') ?? '{}');
@@ -680,6 +701,7 @@
     const ERRORS = {
       'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
+      'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.',
       'unknown task': 'המשימה כבר לא קיימת. רענן את הדף.', 'unknown person': 'העובד הזה כבר לא ברשימה.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'daily no advance': 'עובד יומי לא לוקח מקדמה: רק שכר יומי או "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'dup off': 'כבר נרשם לך היום כסף מהסוג הזה שלא מהקופה.',
@@ -2423,6 +2445,92 @@
         h('button', { class: 'primary', onclick: save }, 'שמור'));
     }
 
+    // --- photos (owner, 2026-12-17) ------------------------------------------------------------------
+    // One or more photos on a customer's request, a suggestion of either kind and a task: taken with the
+    // camera or picked from the gallery. Each is made small here (at most 1600px, JPEG) and sent alone
+    // ("photo", cloud/stock/photos.js) as soon as it is picked; the record's save carries the addresses.
+    const MAX_PHOTOS = 6;
+    const PHOTO_ICON = '<svg viewBox="0 0 24 24"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></svg>';
+    const GALLERY_ICON = '<svg viewBox="0 0 24 24"><path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/></svg>';
+    /** A picked picture as a small JPEG, base64. */
+    async function shrinkPhoto(file) {
+      const MAX = 1600;
+      let img;
+      try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+      catch {
+        img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('התמונה לא נפתחה')); i.src = URL.createObjectURL(file); });
+      }
+      const w0 = img.width, h0 = img.height, k = Math.min(1, MAX / Math.max(w0, h0));
+      const c = document.createElement('canvas');
+      c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.7, 0.55]) {
+        const url = c.toDataURL('image/jpeg', q);
+        if (url.length < 2.6e6) return url.slice(url.indexOf(',') + 1);
+      }
+      throw new Error('התמונה גדולה מדי');
+    }
+    /** A photo opened large, with the others of the same thing next to it. */
+    function showPhotos(list, at = 0) {
+      let i = at;
+      const img = h('img', { alt: 'תמונה' });
+      const go = (d) => { i = (i + d + list.length) % list.length; img.src = list[i]; };
+      const close = () => { box.remove(); removeEventListener('keydown', key); };
+      const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(1); else if (e.key === 'ArrowRight') go(-1); };
+      const box = h('div', { class: 'viewer', role: 'dialog', 'aria-label': 'תמונה', onclick: (e) => { if (e.target === box || e.target === img) close(); } },
+        img,
+        h('button', { class: 'close', 'aria-label': 'סגור', onclick: close }, '✕'),
+        list.length > 1 ? h('button', { class: 'prev', 'aria-label': 'הקודמת', onclick: () => go(-1) }, '›') : null,
+        list.length > 1 ? h('button', { class: 'next', 'aria-label': 'הבאה', onclick: () => go(1) }, '‹') : null);
+      go(0);
+      addEventListener('keydown', key);
+      document.body.append(box);
+    }
+    /** The photos of a thing, small; a tap opens them large. */
+    const photoStrip = (list) => (list?.length ? h('div', { class: 'photos' }, list.map((u, i) =>
+      h('button', { class: 'ph', 'aria-label': `תמונה ${i + 1}`, onclick: (e) => { e.stopPropagation(); showPhotos(list, i); } }, h('img', { src: u, alt: '', loading: 'lazy' })))) : null);
+    /** "📷 2" next to a thing in a list. */
+    const picCount = (list) => (list?.length ? h('span', { class: 'pic-count', html: PHOTO_ICON + `<span>${list.length}</span>`, title: 'תמונות' }) : null);
+    /**
+     * The photos of a form: what it has, a button for the camera and one for the gallery. Kept in
+     * [keep] (the sheet's state), so a redraw of the page leaves them. {els, photos() → addresses,
+     * busy() → still sending}.
+     */
+    function photoField(keep, start = []) {
+      keep.photos ??= [...start];
+      keep.sending ??= 0;
+      const strip = h('div', { class: 'photos' });
+      const add = h('div', { class: 'photo-add' });
+      const draw = () => {
+        strip.replaceChildren(...keep.photos.map((u, i) => h('div', { class: 'ph' },
+          h('img', { src: u, alt: '', onclick: () => showPhotos(keep.photos, i) }),
+          h('button', { class: 'x', 'aria-label': 'הסר תמונה', onclick: () => { keep.photos.splice(i, 1); draw(); } }, '×'))),
+          ...Array.from({ length: keep.sending }, () => h('div', { class: 'ph wait' }, 'שולח…')));
+        add.hidden = keep.photos.length + keep.sending >= MAX_PHOTOS;
+      };
+      // A photo still on its way lands in the form as last drawn.
+      keep.redraw = draw;
+      async function take(files) {
+        const room = MAX_PHOTOS - keep.photos.length - keep.sending;
+        const list = [...files].filter((f) => f.type.startsWith('image/') || !f.type).slice(0, Math.max(0, room));
+        if (files.length > list.length) toast(`אפשר עד ${MAX_PHOTOS} תמונות`);
+        keep.sending += list.length; keep.redraw();
+        await Promise.all(list.map(async (f) => {
+          try { keep.photos.push((await call('photo', { data: await shrinkPhoto(f) })).url); }
+          catch (e) { toast(e instanceof TypeError ? 'אין קליטה, התמונה לא נשלחה' : `התמונה לא נשלחה: ${e.message}`); }
+          finally { keep.sending--; keep.redraw(); }
+        }));
+      }
+      const picker = (camera) => {
+        const input = h('input', { type: 'file', accept: 'image/*', hidden: true, capture: camera ? 'environment' : null, multiple: camera ? null : true,
+          onchange: (e) => { take(e.target.files); e.target.value = ''; } });
+        return h('button', { class: 'ghost', type: 'button', onclick: () => input.click() }, h('span', { html: camera ? PHOTO_ICON : GALLERY_ICON }), camera ? 'צילום' : 'מהגלריה', input);
+      };
+      add.append(picker(true), picker(false));
+      draw();
+      return { els: h('div', { class: 'field' }, 'תמונות (לא חובה)', strip, add), photos: () => [...keep.photos], busy: () => keep.sending > 0 };
+    }
+
     // --- customers' special requests and suggestions for products (owner, 2026-12-15) ---------------
     // One inbox of three (with the suggestions for working better, "הצעות ייעול", owner 2026-12-15: the
     // employees' ideas for running the store better, with "+1, גם אני בעד"). A request: what a customer asked for, ordered for them, and when it arrives
@@ -2480,7 +2588,7 @@
       return h('div', { class: 'item', style: 'padding:0;overflow:hidden' },
         h('button', { class: 'item', style: 'border:0;flex:1', onclick: () => openReq(r.id) },
           h('div', { class: 't' }, h('div', { class: 'name' }, r.type === 'order' ? r.name : r.what),
-            h('div', { class: 'meta' }, meta.filter(Boolean).join(' · '))),
+            h('div', { class: 'meta' }, picCount(r.photos), r.photos?.length ? ' ' : null, meta.filter(Boolean).join(' · '))),
           r.type !== 'order' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
         r.type !== 'order' && !r.done ? h('button', { class: 'plus1', 'aria-label': r.type === 'improve' ? 'גם אני בעד' : 'עוד לקוח ביקש', onclick: async () => {
           if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
@@ -2573,6 +2681,7 @@
             h('div', { class: 'kv' }, h('span', {}, 'מה ביקש'), h('b', {}, r.what)),
             r.deposit ? kv('מקדמה ששולמה', ils(r.deposit)) : null) : null,
           r.note ? h('div', { class: 'note-line' }, r.note) : null,
+          photoStrip(r.photos),
           h('div', { class: 'steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
             h('span', { class: 'step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
           ...actions.filter(Boolean),
@@ -2600,14 +2709,16 @@
         if (improve) whatIn.value = ex?.what ?? '';
         const depositIn = moneyInput(ex?.deposit, 'לא חובה');
         const noteIn = h('input', { value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : improve ? 'לא חובה, למשל: למה זה יעזור' : 'לא חובה, למשל: לקוחות שואלים כל שבוע' });
+        const pics = photoField(rs, ex?.photos);
         async function save() {
+          if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
           const what = whatIn.value.trim();
           if (order && !nameIn.value.trim()) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
           if (!what) { whatIn.focus(); toast(order ? 'כתוב מה הלקוח מבקש' : 'כתוב מה ההצעה'); return; }
           const deposit = amountOf(depositIn.value);
           if (order && Number.isNaN(deposit)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
           if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
-          const x = await reqCall('requestSave', { id: ex?.id, type: rs.type, what, note: noteIn.value.trim(),
+          const x = await reqCall('requestSave', { id: ex?.id, type: rs.type, what, note: noteIn.value.trim(), photos: pics.photos(),
             ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
           if (!x) return;
           s.rs = null;
@@ -2625,6 +2736,7 @@
           h('label', { class: 'field' }, order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
           order ? h('label', { class: 'field' }, 'מקדמה', depositIn) : null,
           h('label', { class: 'field' }, 'הערה', noteIn),
+          pics.els,
           h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף')];
       } else if (rs.kind === 'note') {
         const noteIn = h('textarea', { rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : r.type === 'improve' ? 'למשל: ננסה את זה בשבוע הבא' : 'למשל: אפשר להזמין מהספק של הוויפים' });
@@ -2993,7 +3105,7 @@
       return h('div', { class: 'task' + (t.late || t.today ? ' warn' : '') + (t.mine ? ' mine' : '') + (t.done ? ' is-done' : ''), role: 'button', tabindex: '0',
         onclick: () => { s.ts = { kind: 'view', id: t.id }; render(); } },
         h('button', { class: 'tick', 'aria-label': t.done ? 'לא בוצע' : 'סמן שבוצע', html: t.done ? TASK_CHECK : '', onclick: toggle }),
-        h('span', { class: 't' }, h('b', {}, t.what), sub ? h('span', {}, sub) : null));
+        h('span', { class: 't' }, h('b', {}, t.what), sub || t.photos?.length ? h('span', {}, picCount(t.photos), sub && t.photos?.length ? ' ' : null, sub) : null));
     }
     function taskSheet() {
       const ts = s.ts;
@@ -3005,6 +3117,7 @@
       if (ts.kind === 'view') {
         body = [h('h3', {}, t.what),
           t.note ? h('div', { class: 'sub', style: 'white-space:pre-wrap' }, t.note) : null,
+          photoStrip(t.photos),
           h('div', { class: 'log' },
             h('div', {}, h('b', {}, 'בשביל: '), t.forText),
             t.due ? h('div', {}, h('b', {}, 'עד: '), `${ddmm(t.due)}${t.late ? ' (באיחור)' : t.today ? ' (היום)' : ''}`) : null,
@@ -3029,13 +3142,15 @@
           (s.tasks?.people ?? []).map((p) => h('option', { value: `p:${p.key}` }, p.me ? `${p.name} (אני)` : p.name)));
         forIn.value = forKey(t?.for);
         const dueIn = h('input', { type: 'date', value: t?.due ?? '' });
+        const pics = photoField(ts, t?.photos);
         const iso = (days) => { const d = new Date(Date.now() + days * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
         async function save() {
           const what = whatIn.value.trim();
           if (!what) { whatIn.focus(); toast('כתוב מה צריך לעשות'); return; }
+          if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
           const v = forIn.value;
           const f = v.startsWith('p:') ? { kind: 'person', key: v.slice(2) } : v.startsWith('s:') ? { kind: 'shift', slot: v.slice(2) } : { kind: 'all' };
-          if (await taskCall('taskSave', { id: t?.id, what, note: noteIn.value.trim(), for: f, due: dueIn.value || null })) {
+          if (await taskCall('taskSave', { id: t?.id, what, note: noteIn.value.trim(), photos: pics.photos(), for: f, due: dueIn.value || null })) {
             s.ts = null; toast(t ? 'נשמר' : 'המשימה נוספה'); render();
           }
         }
@@ -3050,6 +3165,7 @@
             h('button', { class: 'chip-btn', onclick: () => { dueIn.value = iso(1); } }, 'מחר'),
             h('button', { class: 'chip-btn', onclick: () => { dueIn.value = ''; } }, 'בלי תאריך')),
           h('label', { class: 'field' }, 'הערה', noteIn),
+          pics.els,
           h('button', { class: 'primary', onclick: save }, t ? 'שמור' : 'הוסף')];
       }
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean),

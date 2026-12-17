@@ -889,6 +889,27 @@ img.dpick-pic { background: #fff; }
 .rq-step.on { background: var(--primary); color: var(--on-primary); font-weight: 700; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 18px; border-radius: 12px; z-index: 1000; font-size: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
 
+/* Photos on a request or a suggestion (owner, 2026-12-17): small squares, a click opens one large. */
+.ph-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph-strip:empty { display: none; }
+.ph-strip .ph { position: relative; width: 84px; height: 84px; border-radius: 12px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--grid); padding: 0; flex: none; cursor: zoom-in; }
+.ph-strip .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph-strip .ph.wait { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink-2); cursor: default; }
+.ph-strip .ph .x { position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 24px; cursor: pointer; }
+.ph-field { display: flex; flex-direction: column; gap: 8px; }
+.ph-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.ph-add[hidden] { display: none; }
+.ph-ic { display: inline-flex; }
+.ph-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ph-count { display: inline-flex; align-items: center; gap: 3px; vertical-align: -3px; }
+.ph-count .ph-ic svg { width: 14px; height: 14px; }
+.ph-viewer { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; }
+.ph-viewer img { max-width: 96vw; max-height: 94vh; object-fit: contain; }
+.ph-viewer button { position: absolute; color: #fff; background: rgba(255,255,255,.15); border: 0; border-radius: 50%; width: 44px; height: 44px; font-size: 22px; cursor: pointer; }
+.ph-viewer .close { top: 12px; inset-inline-end: 12px; }
+.ph-viewer .prev, .ph-viewer .next { top: 50%; transform: translateY(-50%); }
+.ph-viewer .prev { inset-inline-start: 12px; }
+.ph-viewer .next { inset-inline-end: 12px; }
 /* --- The P&G look in the top bar (owner, 2026-12-17) ---------------------------------------------
    The logo's yellow bar; the tabs on the app's blue, like the snail's body, the chosen one on the page's
    color; the bell in the apricot shell; on the bar the logo's snail crawls and smokes. */
