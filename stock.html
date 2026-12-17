@@ -1615,7 +1615,7 @@
           h('div', {}, h('span', {}, 'סה"כ חובות'), h('b', {}, ils(d.owed))),
           h('div', {}, h('span', {}, 'לקוחות שחייבים'), h('b', {}, String(d.customers.filter((c) => c.balance > 0).length)))),
         h('div', { class: 'search' }, search),
-        h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'new', name: s.debtQuery.trim() }) }, '+ איסוף חוב לקוח'),
+        h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'new', name: s.debtQuery.trim() }) }, '+ הוסף חוב לקוח'),
         h('div', { class: 'card' },
           h('div', { class: 'shift-head' }, h('h2', {}, 'חייבים'), owing.length ? h('span', { class: 'hrs' }, 'הכי קרוב למועד התשלום למעלה') : null),
           owing.length ? owing.map((c, i) => debtRow(c, i + 1)) : h('p', { class: 'muted' }, q ? 'לא נמצא לקוח שחייב בשם הזה.' : 'אף לקוח לא חייב כרגע.')),

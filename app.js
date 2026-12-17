@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=99';
-import { Data } from './data.js?v=99';
-import { timeChart } from './charts.js?v=99';
-import * as M from './money.js?v=99';
-import { account, matchAll, merge, parseStatement } from './card.js?v=99';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=99';
-import * as S from './orders.js?v=99';
-import * as Pay from './pay.js?v=99';
-import * as R from './rises.js?v=99';
+import { CONFIG } from './config.js?v=100';
+import { Data } from './data.js?v=100';
+import { timeChart } from './charts.js?v=100';
+import * as M from './money.js?v=100';
+import { account, matchAll, merge, parseStatement } from './card.js?v=100';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=100';
+import * as S from './orders.js?v=100';
+import * as Pay from './pay.js?v=100';
+import * as R from './rises.js?v=100';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=99';
+} from './logic.js?v=100';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2858,7 +2858,7 @@ function debtsTab(link, id) {
     !d ? h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })) : d.error ? h('p', { class: 'error' }, d.error) : [
       h('p', {}, 'סה"כ חובות: ', h('b', {}, money(d.owed)), ` · ${owing.length} לקוחות חייבים`),
       search,
-      h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => debtCustomerDialog(link, null) }, oicon('add'), 'איסוף חוב לקוח'),
+      h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => debtCustomerDialog(link, null) }, oicon('add'), 'הוסף חוב לקוח'),
       h('h3', {}, 'חייבים'),
       owing.length ? owing.map((c, i) => row(c, i + 1)) : h('p', { class: 'muted' }, 'אף לקוח לא חייב כרגע.'),
       clear.length ? [h('h3', {}, 'בלי חוב'), clear.map((c) => { const r = row(c); if (c.archived) r.style.display = 'none'; return r; })] : null,
