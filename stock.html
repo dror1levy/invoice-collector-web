@@ -61,7 +61,7 @@
     .level.out { background: var(--danger-bg); color: var(--danger); }
     .level.on { border-color: currentColor; }
     label.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-2); }
-    label.field input, label.field textarea { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; color: var(--ink); }
+    label.field input, label.field textarea, label.field select { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; color: var(--ink); }
     .primary { background: var(--primary); color: var(--on-primary); border: 0; border-radius: 14px; padding: 14px; font-weight: 700; font-size: 17px; }
     .primary:disabled { opacity: .5; }
     .ghost { background: none; border: 1px solid var(--outline); border-radius: 14px; padding: 12px; font-weight: 600; }
@@ -227,6 +227,19 @@
     .todo .ic { flex: none; width: 38px; height: 38px; border-radius: 12px; background: #CCFBF1; color: var(--primary); display: flex; align-items: center; justify-content: center; }
     .todo .ic svg { width: 20px; height: 20px; }
     .todo .warn .ic { background: var(--warning-bg); color: var(--warning); }
+    .home-head .chip-btn { padding: 6px 12px; font-size: 13px; }
+    .todo .task { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 11px 2px; cursor: pointer; }
+    .todo > :first-child { border-top: 0; }
+    .task .tick { flex: none; width: 30px; height: 30px; margin: 4px; border-radius: 50%; border: 2px solid var(--outline); background: var(--surface); padding: 0; display: flex; align-items: center; justify-content: center; color: #fff; }
+    .task .tick svg { width: 18px; height: 18px; fill: currentColor; }
+    .task.is-done .tick { background: var(--primary); border-color: var(--primary); }
+    .task.is-done b { text-decoration: line-through; color: var(--ink-2); }
+    .task.warn .tick { border-color: var(--warning); }
+    .task.warn .t > span { color: var(--warning); }
+    .task.mine b::before { content: '★ '; color: var(--primary); }
+    .done-toggle { background: none; border: 0; border-top: 1px solid var(--line); width: 100%; text-align: start; padding: 10px 2px 2px; font-weight: 700; font-size: 14px; color: var(--ink-2); }
+    .due-quick { display: flex; gap: 8px; margin-top: -4px; }
+    .ghost.danger { color: #d93025; }
     .todo .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .todo .t b { font-size: 15px; font-weight: 700; }
     .todo .t span { font-size: 13px; color: var(--ink-2); }
@@ -492,6 +505,13 @@
         const ops = R.requestOps(R.memoryRequests(saved, () => localStorage.setItem('dev-requests', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b));
         return structuredClone(await ops[op](me, body));
       }
+      if (op === 'tasks' || op.startsWith('task')) {
+        const T = await import('../cloud/stock/tasks.js');
+        const saved = JSON.parse(localStorage.getItem('dev-tasks') ?? '{}');
+        const staff = Object.values(people).map((p) => ({ key: p.key ?? 'owner', name: p.name }));
+        const ops = T.taskOps(T.memoryTasks(saved, staff, () => localStorage.setItem('dev-tasks', JSON.stringify(saved))));
+        return structuredClone(await ops[op](me, body));
+      }
       if (op.startsWith('debt')) {
         const D = await import('../cloud/stock/debts.js');
         const saved = JSON.parse(localStorage.getItem('dev-debts') ?? '{}');
@@ -554,6 +574,7 @@
     const ERRORS = {
       'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
+      'unknown task': 'המשימה כבר לא קיימת. רענן את הדף.', 'unknown person': 'העובד הזה כבר לא ברשימה.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'daily no advance': 'עובד יומי לא לוקח מקדמה: רק שכר יומי או "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'dup off': 'כבר נרשם לך היום כסף מהסוג הזה שלא מהקופה.',
       'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
@@ -2756,8 +2777,8 @@
     const WALLET = '<svg viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
     const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
-      s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null;
-      if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); }
+      s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null;
+      if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); }
       if (t === 'count') { s.cntQuery = ''; s.cntLinking = null; loadCount(); }
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
@@ -2803,6 +2824,109 @@
         h('span', { class: 'date' }, `יום ${DAYS[now.getDay()]} · ${ddmm(iso)}`));
     }
 
+    // --- tasks (owner, 2026-12-17) -------------------------------------------------------------
+    // On home, under "משימות": anyone writes a task, for everyone, one person or a shift, maybe by a
+    // day; anyone marks it done (who and when are kept; a tap again undoes it). Who wrote it, or the
+    // owner, edits or removes it. Those done today fold into "בוצעו היום".
+    async function loadTasks() {
+      try { s.tasks = await call('tasks'); } catch (e) { if (!s.tasks) s.tasks = { error: e.message }; }
+      if (s.tab === 'home' && !s.ts) render();
+    }
+    /** Sends a change of a task; the answer is the list again. */
+    async function taskCall(op, body) {
+      if (s.busy) return false;
+      s.busy = true;
+      try { s.tasks = { ...s.tasks, ...(await call(op, body)) }; return true; }
+      catch (e) { alert(e.message); return false; }
+      finally { s.busy = false; }
+    }
+    /** Mine: for me, or for a shift I am on today. */
+    function taskMine(t) {
+      if (t.forMe) return true;
+      if (t.for?.kind !== 'shift') return false;
+      const w = s.shifts, today = w && !w.error && w.week === w.now ? w.days.find((x) => x.today) : null;
+      return !!today?.slots?.[t.for.slot]?.people?.some((p) => p.mine);
+    }
+    /** {open (mine first, then as the server sorted them), done}. */
+    function taskList() {
+      const open = (s.tasks?.open ?? []).map((t) => ({ ...t, mine: taskMine(t) }));
+      return { open: [...open.filter((t) => t.mine), ...open.filter((t) => !t.mine)], done: s.tasks?.done ?? [] };
+    }
+    const TASK_CHECK = '<svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>';
+    function taskRow(t) {
+      const due = t.due ? (t.late ? `באיחור, היה עד ${ddmm(t.due)}` : t.today ? 'עד היום' : `עד ${ddmm(t.due)}`) : null;
+      const sub = t.done ? `בוצע ע"י ${who(t.done)}, ${clock(t.done.at)}`
+        : [t.mine ? (t.forMe ? 'בשבילך' : `${t.forText}, אתה במשמרת`) : t.forText, due].filter(Boolean).join(' · ');
+      const toggle = async (e) => {
+        e.stopPropagation();
+        if (await taskCall('taskDone', { id: t.id, done: !t.done })) { toast(t.done ? 'הוחזר לרשימה' : 'בוצע'); render(); }
+      };
+      return h('div', { class: 'task' + (t.late || t.today ? ' warn' : '') + (t.mine ? ' mine' : '') + (t.done ? ' is-done' : ''), role: 'button', tabindex: '0',
+        onclick: () => { s.ts = { kind: 'view', id: t.id }; render(); } },
+        h('button', { class: 'tick', 'aria-label': t.done ? 'לא בוצע' : 'סמן שבוצע', html: t.done ? TASK_CHECK : '', onclick: toggle }),
+        h('span', { class: 't' }, h('b', {}, t.what), sub ? h('span', {}, sub) : null));
+    }
+    function taskSheet() {
+      const ts = s.ts;
+      const close = () => { s.ts = null; render(); };
+      const all = [...(s.tasks?.open ?? []), ...(s.tasks?.done ?? [])];
+      const t = ts.id ? all.find((x) => x.id === ts.id) : null;
+      if (ts.id && !t) { s.ts = null; return []; }
+      let body;
+      if (ts.kind === 'view') {
+        body = [h('h3', {}, t.what),
+          t.note ? h('div', { class: 'sub', style: 'white-space:pre-wrap' }, t.note) : null,
+          h('div', { class: 'log' },
+            h('div', {}, h('b', {}, 'בשביל: '), t.forText),
+            t.due ? h('div', {}, h('b', {}, 'עד: '), `${ddmm(t.due)}${t.late ? ' (באיחור)' : t.today ? ' (היום)' : ''}`) : null,
+            h('div', {}, h('b', {}, 'נכתב: '), `${who(t.created)}, ${whenText(t.created.at)}`),
+            t.done ? h('div', {}, h('b', {}, 'בוצע: '), `${who(t.done)}, ${whenText(t.done.at)}`) : null),
+          h('button', { class: 'primary', onclick: async () => {
+            if (await taskCall('taskDone', { id: t.id, done: !t.done })) { s.ts = null; toast(t.done ? 'הוחזר לרשימה' : 'בוצע'); render(); }
+          } }, t.done ? 'לא בוצע, להחזיר לרשימה' : '✓ בוצע'),
+          t.canEdit && !t.done ? h('button', { class: 'ghost', onclick: () => { s.ts = { kind: 'save', id: t.id }; render(); } }, 'עריכה') : null,
+          t.canEdit ? h('button', { class: 'ghost danger', onclick: async () => {
+            if (!confirm('למחוק את המשימה?')) return;
+            if (await taskCall('taskRemove', { id: t.id })) { s.ts = null; toast('נמחקה'); render(); }
+          } }, 'מחיקה') : null];
+      } else {
+        const whatIn = h('input', { value: t?.what ?? '', placeholder: 'למשל: לסדר את מדף המשקאות', maxlength: '160' });
+        const noteIn = h('textarea', { rows: 2, placeholder: 'לא חובה, פרטים נוספים' });
+        noteIn.value = t?.note ?? '';
+        const forKey = (f) => (f?.kind === 'person' ? `p:${f.key}` : f?.kind === 'shift' ? `s:${f.slot}` : 'all');
+        const forIn = h('select', {},
+          h('option', { value: 'all' }, 'לכולם'),
+          SLOTS.map(([slot, name]) => h('option', { value: `s:${slot}` }, `משמרת ${name}`)),
+          (s.tasks?.people ?? []).map((p) => h('option', { value: `p:${p.key}` }, p.me ? `${p.name} (אני)` : p.name)));
+        forIn.value = forKey(t?.for);
+        const dueIn = h('input', { type: 'date', value: t?.due ?? '' });
+        const iso = (days) => { const d = new Date(Date.now() + days * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+        async function save() {
+          const what = whatIn.value.trim();
+          if (!what) { whatIn.focus(); toast('כתוב מה צריך לעשות'); return; }
+          const v = forIn.value;
+          const f = v.startsWith('p:') ? { kind: 'person', key: v.slice(2) } : v.startsWith('s:') ? { kind: 'shift', slot: v.slice(2) } : { kind: 'all' };
+          if (await taskCall('taskSave', { id: t?.id, what, note: noteIn.value.trim(), for: f, due: dueIn.value || null })) {
+            s.ts = null; toast(t ? 'נשמר' : 'המשימה נוספה'); render();
+          }
+        }
+        if (!t) setTimeout(() => whatIn.focus(), 50);
+        body = [h('h3', {}, t ? 'עריכת משימה' : 'משימה חדשה'),
+          t ? null : h('div', { class: 'sub' }, 'כולם יראו אותה בבית ויוכלו לסמן שבוצעה.'),
+          h('label', { class: 'field' }, 'מה צריך לעשות', whatIn),
+          h('label', { class: 'field' }, 'בשביל מי', forIn),
+          h('label', { class: 'field' }, 'עד מתי', dueIn),
+          h('div', { class: 'due-quick' },
+            h('button', { class: 'chip-btn', onclick: () => { dueIn.value = iso(0); } }, 'היום'),
+            h('button', { class: 'chip-btn', onclick: () => { dueIn.value = iso(1); } }, 'מחר'),
+            h('button', { class: 'chip-btn', onclick: () => { dueIn.value = ''; } }, 'בלי תאריך')),
+          h('label', { class: 'field' }, 'הערה', noteIn),
+          h('button', { class: 'primary', onclick: save }, t ? 'שמור' : 'הוסף')];
+      }
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean),
+        h('button', { class: 'ghost', onclick: ts.kind === 'save' && t ? () => { s.ts = { kind: 'view', id: t.id }; render(); } : close }, ts.kind === 'save' && t ? 'חזרה' : 'סגור'))];
+    }
+
     /** Home (owner, 2026-12-17): quick actions, what needs handling now, and today in the store. */
     function renderHome(me) {
       const cv = countView();
@@ -2825,14 +2949,23 @@
         ['', TAB_ICONS.requests, 'הזמנת לקוח', () => { goTab('requests'); s.reqKind = 'orders'; s.rs = { kind: 'save', type: 'order' }; render(); }],
       ];
       const todo = homeTodo(me, cv);
+      // Tasks (owner, 2026-12-17): what the page finds to handle, then the tasks people wrote, one's own first.
+      const tasks = taskList();
+      const open = todo.length + tasks.open.length;
       return [
         search,
         h('div', { class: 'quick' }, quick.map(([cls, icon, label, go]) => h('button', { class: cls || null, onclick: go }, h('span', { class: 'ic', html: icon }), label))),
         h('div', { class: 'card' },
-          h('div', { class: 'home-head' }, h('h2', {}, 'לטיפול עכשיו'), todo.length ? h('span', { class: 'n' }, String(todo.length)) : null),
-          todo.length ? h('div', { class: 'todo' }, todo.map((x) => h('button', { class: x.warn ? 'warn' : null, onclick: x.go },
-            h('span', { class: 'ic', html: TAB_ICONS[x.icon] }), h('span', { class: 't' }, h('b', {}, x.title), x.sub ? h('span', {}, x.sub) : null), h('span', { class: 'go', 'aria-hidden': 'true' }, '‹'))))
-            : h('div', { class: 'all-done' }, h('i', {}, '✓'), 'הכל מטופל, אין משהו פתוח')),
+          h('div', { class: 'home-head' }, h('h2', {}, 'משימות'), open ? h('span', { class: 'n' }, String(open)) : null,
+            h('button', { class: 'chip-btn', onclick: () => { s.ts = { kind: 'save' }; render(); } }, '+ משימה')),
+          todo.length || tasks.open.length ? h('div', { class: 'todo' },
+            todo.map((x) => h('button', { class: x.warn ? 'warn' : null, onclick: x.go },
+              h('span', { class: 'ic', html: TAB_ICONS[x.icon] }), h('span', { class: 't' }, h('b', {}, x.title), x.sub ? h('span', {}, x.sub) : null), h('span', { class: 'go', 'aria-hidden': 'true' }, '‹'))),
+            tasks.open.map(taskRow))
+            : h('div', { class: 'all-done' }, h('i', {}, '✓'), s.tasks?.error ? `המשימות לא נטענו: ${s.tasks.error}` : 'הכל מטופל, אין משהו פתוח'),
+          tasks.done.length ? h('button', { class: 'done-toggle', onclick: () => { s.tasksDoneOpen = !s.tasksDoneOpen; render(); } },
+            `${s.tasksDoneOpen ? '▾' : '◂'} בוצעו היום (${tasks.done.length})`) : null,
+          tasks.done.length && s.tasksDoneOpen ? h('div', { class: 'todo done' }, tasks.done.map(taskRow)) : null),
         todayCard(me),
         h('button', { class: 'more-link', onclick: () => goTab('requests') }, 'כל הבקשות וההצעות ‹'),
       ];
@@ -2978,6 +3111,7 @@
         if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
         if (s.ss && s.tab === 'shifts') document.body.append(...shiftSheet());
         if (s.rs && s.tab === 'requests') document.body.append(...reqSheet());
+        if (s.ts && s.tab === 'home') document.body.append(...taskSheet());
         syncHistory();
         return;
       }
@@ -3025,10 +3159,11 @@
     loadShifts();
     loadReqs();
     loadCount();
+    loadTasks();
     load();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine';
-    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); };
+    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine';
+    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
   </script>
