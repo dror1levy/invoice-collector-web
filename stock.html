@@ -584,7 +584,7 @@
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
       'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.', 'bad time': 'השעה לא תקינה: בין 06:30 ל-21:00.',
       'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
-      'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.', 'employees only': 'רק העובדים מוסיפים הצעות למוצרים.',
+      'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.',
       'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
       'no count': 'הספירה כבר נסגרה.', 'count closed': 'הספירה כבר נסגרה.', 'bad qty': 'הכמות לא תקינה.', 'no product': 'צריך לבחור מוצר או לכתוב שם.',
       'unknown product': 'המוצר לא נמצא ברשימה. רענן את הדף.', 'unknown line': 'השורה כבר לא קיימת.', 'unknown contact': 'הפנייה כבר לא קיימת (אולי נמחקה).', 'bad line': 'שגיאה בשורה. רענן את הדף.',
@@ -2389,8 +2389,7 @@
       const list = open(all);
       if (kind === 'improves') return [
         seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
-        d.me.owner ? h('p', { class: 'note-line' }, 'העובדים מציעים איך לעבוד טוב יותר. אפשר לסמן +1, להגיב ולהחליט מה מיישמים.')
-          : h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'improve' }; render(); } }, '+ הצעת ייעול חדשה'),
+        h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'improve' }; render(); } }, '+ הצעת ייעול חדשה'),
         h('div', { class: 'card' },
           h('div', { class: 'shift-head' }, h('h2', {}, 'הצעות פתוחות'), list.length ? h('span', { class: 'hrs' }, 'הכי הרבה בעד למעלה') : null),
           list.length ? list.map(reqRow) : h('p', { class: 'muted' }, 'אין הצעות ייעול פתוחות. יש לך רעיון איך לעבוד טוב יותר? הוסיפו הצעה.')),
@@ -2401,8 +2400,7 @@
       return [
         seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
         !ideas && waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
-        ideas ? (d.me.owner ? h('p', { class: 'note-line' }, 'העובדים מוסיפים הצעות. אפשר לסמן +1, להגיב ולהחליט מה נכנס לחנות.')
-          : h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'idea' }; render(); } }, '+ הצעה חדשה למוצר'))
+        ideas ? h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'idea' }; render(); } }, '+ הצעה חדשה למוצר')
           : h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'order' }; render(); } }, '+ בקשה חדשה מלקוח'),
         h('div', { class: 'card' },
           ideas ? h('div', { class: 'shift-head' }, h('h2', {}, 'הצעות פתוחות'), list.length ? h('span', { class: 'hrs' }, 'הכי מבוקש למעלה') : null) : h('h2', {}, 'בקשות פתוחות'),
