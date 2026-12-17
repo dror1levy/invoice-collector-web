@@ -3056,41 +3056,66 @@
     const CAMERA = '<svg viewBox="0 0 24 24"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/></svg>';
 
     // --- the back button ------------------------------------------------------------------------
-    // Inside a product, a category, a search or a scan, the phone's back button returns towards the
-    // main page (one history entry while away from it) instead of leaving the page.
-    const away = () => s.tab !== 'home' || !!s.cs || !!s.ds || !!s.ss || !!s.rs || !!s.ct || (s.tab === 'count' && !!(s.cntQuery.trim() || s.cntLinking)) ||(s.tab === 'debts' && !!s.debtId) || (s.tab === 'requests' && !!s.reqId) || (s.tab === 'stock' && !!(s.open || s.cat || s.query.trim() || s.linking));
+    // Each level the user goes into (a tab, a category, a sub-category, a series, a product, a sheet)
+    // is its own history entry, pushed on the tap itself, so the phone's back button walks back one
+    // level at a time. One entry for it all, pushed again after each back with no tap, made Chrome on
+    // Android skip the page and leave it on the second back (owner, 2026-12-17).
+    /** How many backs from here to home with nothing open: as many as backStep() takes. */
+    function depth() {
+      let d = [s.cs, s.ds, s.ss, s.rs, s.ct].filter(Boolean).length;
+      if (s.tab === 'home') return d;
+      d++;
+      if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) d++;
+      if (s.tab === 'requests' && s.reqId) d++;
+      if (s.tab === 'debts' && s.debtId) d++;
+      if (s.tab === 'stock') {
+        if (s.open) d++;
+        if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) d += (s.model.family ? 1 : 0) + (s.model.key ? 1 : 0);
+        if (s.cat && s.sub != null) d++;
+        if (s.cat) d++;
+        if (s.query.trim() || s.linking) d++;
+      }
+      return d;
+    }
+    /** One level back: a sheet, then what is open in the tab, then home. */
+    function backStep() {
+      if (s.cs) { s.cs = null; return; }
+      if (s.ds) { s.ds = null; return; }
+      if (s.ss) { s.ss = null; return; }
+      if (s.rs) { s.rs = null; return; }
+      if (s.ct) { s.ct = null; return; }
+      if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) { s.cntQuery = ''; s.cntLinking = null; return; }
+      if (s.tab === 'requests' && s.reqId) { s.reqId = null; s.req = null; return; }
+      if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; return; }
+      if (s.tab === 'stock') {
+        // The product, the model, the sub-category, the category, then the search.
+        if (s.open) { s.open = null; return; }
+        if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) { s.model = s.model.key && s.model.family ? { cat: s.cat, sub: s.sub, family: s.model.family } : null; return; }
+        if (s.cat && s.sub != null) { s.sub = null; return; }
+        if (s.cat) { s.cat = null; s.model = null; return; }
+        if (s.query.trim() || s.linking) { s.query = ''; s.linking = null; return; }
+      }
+      if (s.tab !== 'home') goTab('home');
+    }
     let leaving = false;
+    /** The history as deep as the page: entries pushed on the way in, gone back over when a button on the page went up. */
     function syncHistory() {
-      const inner = history.state?.inner;
-      if (away() && !inner) history.pushState({ inner: true }, '');
-      else if (!away() && inner && !leaving) { leaving = true; history.back(); }
+      if (leaving) return;
+      const now = history.state?.d ?? 0, want = depth();
+      for (let i = now + 1; i <= want; i++) history.pushState({ d: i }, '');
+      if (want < now) { leaving = true; history.go(want - now); }
     }
     addEventListener('popstate', () => {
-      if (leaving) { leaving = false; return; }
+      if (leaving) { leaving = false; syncHistory(); return; }
       // Typing in the search (keyboard open): back only closes the keyboard, the text stays
       // (Android sent it to the page, which went back and cleared the search, 2026-12-03).
       if (['q', 'cq'].includes(document.activeElement?.id)) {
         document.activeElement.blur();
-        history.pushState({ inner: true }, '');
+        syncHistory();
         return;
       }
-      // A sheet of the day closes; on the other tabs nothing else is open.
-      if (s.cs) { s.cs = null; render(); return; }
-      if (s.ds) { s.ds = null; render(); return; }
-      if (s.ss) { s.ss = null; render(); return; }
-      if (s.rs) { s.rs = null; render(); return; }
-      if (s.ct) { s.ct = null; render(); return; }
-      if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) { s.cntQuery = ''; s.cntLinking = null; render(); return; }
-      if (s.tab === 'requests' && s.reqId) { s.reqId = null; s.req = null; render(); return; }
-      if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; render(); return; }
-      if (s.tab !== 'stock') { goTab('home'); return; }
-      // One level back: the product, the model, the sub-category, the category, then the search.
-      if (s.open) s.open = null;
-      else if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) s.model = s.model.key && s.model.family ? { cat: s.cat, sub: s.sub, family: s.model.family } : null;
-      else if (s.cat && s.sub != null) s.sub = null;
-      else if (s.cat) s.cat = null;
-      else if (s.query.trim() || s.linking) { s.query = ''; s.linking = null; }
-      else { goTab('home'); return; }
+      const to = history.state?.d ?? 0;
+      for (let n = 0; depth() > to && n < 12; n++) backStep();
       render();
     });
 
