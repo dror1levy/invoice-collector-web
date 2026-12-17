@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=105';
-import { Data } from './data.js?v=105';
-import { timeChart } from './charts.js?v=105';
-import * as M from './money.js?v=105';
-import { account, matchAll, merge, parseStatement } from './card.js?v=105';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=105';
-import * as S from './orders.js?v=105';
-import * as Pay from './pay.js?v=105';
-import * as R from './rises.js?v=105';
+import { CONFIG } from './config.js?v=106';
+import { Data } from './data.js?v=106';
+import { timeChart } from './charts.js?v=106';
+import * as M from './money.js?v=106';
+import { account, matchAll, merge, parseStatement } from './card.js?v=106';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=106';
+import * as S from './orders.js?v=106';
+import * as Pay from './pay.js?v=106';
+import * as R from './rises.js?v=106';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=105';
+} from './logic.js?v=106';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3267,7 +3267,9 @@ const photoStrip = (list) => (list?.length ? h('div', { class: 'ph-strip' }, lis
   h('button', { class: 'ph', type: 'button', 'aria-label': `תמונה ${i + 1}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, i); } }, h('img', { src: u, alt: '', loading: 'lazy' })))) : null);
 /** Markup of an icon in a span. */
 const svgSpan = (cls, svg) => { const n = h('span', { class: cls }); n.innerHTML = svg; return n; };
-const picCount = (list) => (list?.length ? h('span', { class: 'ph-count', title: 'תמונות' }, svgSpan('ph-ic', PHOTO_ICON), String(list.length)) : null);
+/** The first photo of a thing, small, next to it in a list (owner, 2026-12-17), with how many if more; a click opens them large. */
+const picThumb = (list) => (list?.length ? h('span', { class: 'ph-thumb', role: 'img', 'aria-label': list.length > 1 ? `${list.length} תמונות` : 'תמונה',
+  onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, 0); } }, h('img', { src: list[0], alt: '', loading: 'lazy' }), list.length > 1 ? h('i', {}, String(list.length)) : null) : null);
 /** The photos of a form: what it has, and buttons for the camera and for files. {els, photos(), busy()}. */
 function photoField(start = []) {
   const photos = [...start];
@@ -3344,8 +3346,9 @@ function requestsTab(link, id) {
   const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
   const row = (r) => h('div', { class: 'rq-row' },
     h('a', { class: 'rq-main', href: reqLink(link, r.id) },
+      picThumb(r.photos),
       h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.type === 'order' ? r.name : r.what),
-        h('div', { class: 'mn-small muted' }, picCount(r.photos), r.photos?.length ? ' ' : null, (r.type === 'order'
+        h('div', { class: 'mn-small muted' }, (r.type === 'order'
           ? [r.what, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
           : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgoText(r.created.at) : `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
             r.last && !['new', 'plus'].includes(r.last.kind) ? `${byWho(r.last)}: ${r.last.text}` : null]).filter(Boolean).join(' · '))),

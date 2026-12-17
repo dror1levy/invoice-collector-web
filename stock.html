@@ -68,8 +68,10 @@
     .photo-add { display: flex; gap: 8px; }
     .photo-add button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
     .photo-add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .pic-count { display: inline-flex; align-items: center; gap: 3px; }
-    .pic-count svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: -2px; }
+    /* A thing's first photo next to it in a list; the number is how many it has. */
+    .ph-thumb { position: relative; flex: none; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: var(--line); cursor: zoom-in; }
+    .ph-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ph-thumb i { position: absolute; bottom: 2px; inset-inline-end: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: rgba(0,0,0,.65); color: #fff; font: 700 11px/16px system-ui, sans-serif; font-style: normal; text-align: center; }
     .viewer { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; }
     .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
     .viewer button { position: absolute; top: calc(10px + env(safe-area-inset-top)); color: #fff; background: rgba(255,255,255,.15); border: 0; border-radius: 50%; width: 44px; height: 44px; font-size: 22px; }
@@ -2489,8 +2491,9 @@
     /** The photos of a thing, small; a tap opens them large. */
     const photoStrip = (list) => (list?.length ? h('div', { class: 'photos' }, list.map((u, i) =>
       h('button', { class: 'ph', 'aria-label': `תמונה ${i + 1}`, onclick: (e) => { e.stopPropagation(); showPhotos(list, i); } }, h('img', { src: u, alt: '', loading: 'lazy' })))) : null);
-    /** "📷 2" next to a thing in a list. */
-    const picCount = (list) => (list?.length ? h('span', { class: 'pic-count', html: PHOTO_ICON + `<span>${list.length}</span>`, title: 'תמונות' }) : null);
+    /** The first photo of a thing, small, next to it in a list (owner, 2026-12-17), with how many if more; a tap opens them large. */
+    const picThumb = (list) => (list?.length ? h('span', { class: 'ph-thumb', role: 'img', 'aria-label': list.length > 1 ? `${list.length} תמונות` : 'תמונה',
+      onclick: (e) => { e.stopPropagation(); showPhotos(list, 0); } }, h('img', { src: list[0], alt: '', loading: 'lazy' }), list.length > 1 ? h('i', {}, String(list.length)) : null) : null);
     /**
      * The photos of a form: what it has, a button for the camera and one for the gallery. Kept in
      * [keep] (the sheet's state), so a redraw of the page leaves them. {els, photos() → addresses,
@@ -2587,8 +2590,9 @@
         : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgo(r.created.at) : `ביקשו לאחרונה ${daysAgo(r.lastAsk)}`, r.last && !['new', 'plus'].includes(r.last.kind) ? `${who(r.last)}: ${r.last.text}` : null];
       return h('div', { class: 'item', style: 'padding:0;overflow:hidden' },
         h('button', { class: 'item', style: 'border:0;flex:1', onclick: () => openReq(r.id) },
+          picThumb(r.photos),
           h('div', { class: 't' }, h('div', { class: 'name' }, r.type === 'order' ? r.name : r.what),
-            h('div', { class: 'meta' }, picCount(r.photos), r.photos?.length ? ' ' : null, meta.filter(Boolean).join(' · '))),
+            h('div', { class: 'meta' }, meta.filter(Boolean).join(' · '))),
           r.type !== 'order' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
         r.type !== 'order' && !r.done ? h('button', { class: 'plus1', 'aria-label': r.type === 'improve' ? 'גם אני בעד' : 'עוד לקוח ביקש', onclick: async () => {
           if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
@@ -3105,7 +3109,7 @@
       return h('div', { class: 'task' + (t.late || t.today ? ' warn' : '') + (t.mine ? ' mine' : '') + (t.done ? ' is-done' : ''), role: 'button', tabindex: '0',
         onclick: () => { s.ts = { kind: 'view', id: t.id }; render(); } },
         h('button', { class: 'tick', 'aria-label': t.done ? 'לא בוצע' : 'סמן שבוצע', html: t.done ? TASK_CHECK : '', onclick: toggle }),
-        h('span', { class: 't' }, h('b', {}, t.what), sub || t.photos?.length ? h('span', {}, picCount(t.photos), sub && t.photos?.length ? ' ' : null, sub) : null));
+        h('span', { class: 't' }, h('b', {}, t.what), sub ? h('span', {}, sub) : null), picThumb(t.photos));
     }
     function taskSheet() {
       const ts = s.ts;
