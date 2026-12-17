@@ -477,16 +477,17 @@
     .card h3.group, .facts .ft { color: var(--warning); }
     .toast { background: var(--k); color: var(--c); border-radius: 99px; padding: 8px 18px 8px 8px; display: flex; align-items: center; gap: 10px; text-align: start; }
     .toast::before { content: '✓'; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--p); color: var(--k); font-weight: 800; display: grid; place-items: center; }
-    /* The bar below: the snail's body; home floats over it as the pink shell with its feeler. */
-    nav.tabs { inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto; background: var(--k); border: 0; border-radius: 34px;
+    /* The bar below in the logo's pink (owner, 2026-12-18); home floats over it as the snail itself: an
+       ink body under its round yellow shell, the house on the shell, a soft shadow to lift it. */
+    nav.tabs { inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto; background: var(--p); border: 0; border-radius: 34px;
       box-shadow: 0 8px 22px rgba(28,24,36,.28); padding: 20px 6px 8px; }
-    nav.tabs button { color: rgba(255,246,224,.72); }
-    nav.tabs button.on { color: var(--y); }
-    nav.tabs button.on span.ic { background: var(--p); color: var(--k); }
-    nav.tabs button.home span.ic { background: var(--p); color: var(--k); border-color: var(--k); box-shadow: none; }
-    nav.tabs button.home.on span.ic { background: var(--y); }
-    nav.tabs button.home::before { content: ''; position: absolute; width: 4px; height: 20px; border-radius: 2px; background: var(--k); top: -12px; left: 4px; transform: rotate(-28deg); }
-    nav.tabs button.home::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--k); top: -20px; left: -4px; }
+    nav.tabs button, nav.tabs button.on { color: var(--k); }
+    nav.tabs button.on span.ic { background: var(--y); color: var(--k); }
+    nav.tabs .new-dot { background: var(--y); border: 2px solid var(--k); }
+    nav.tabs button.home { top: -47px; }
+    nav.tabs button.home span.ic { width: 100px; height: 74px; border: 0; border-radius: 0; background: none; box-shadow: none;
+      filter: drop-shadow(0 7px 8px rgba(28,24,36,.35)) drop-shadow(0 0 12px rgba(28,24,36,.15)); }
+    nav.tabs button.home svg { width: 100px; height: 74px; }
     .wrap { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
     .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
     /* Home's shortcuts: round, like the shell, in the logo's colors. */
@@ -3009,6 +3010,12 @@
       + '<rect x="116" y="247" width="205" height="13" rx="6.5" fill="#1C1824"/><rect x="128" y="291" width="181" height="13" rx="6.5" fill="#1C1824"/>'
       + '<rect x="384" y="342" width="62" height="14" rx="2" fill="#FFF6E0"/><rect x="441" y="342" width="13" height="14" rx="2" fill="#EE4693"/>'
       + '<path class="smoke" d="M466 328q-10-12 0-24t0-24" fill="none" stroke="#1C1824" stroke-width="7" stroke-linecap="round"/></svg>';
+    // Home's button (owner, 2026-12-18): the snail, its ink body under a round yellow shell with the house on it.
+    const HOME_SNAIL = '<svg viewBox="0 0 124 92" fill="none"><path d="M94 66L103 36" stroke="#1C1824" stroke-width="4.5" stroke-linecap="round"/>'
+      + '<circle cx="103.5" cy="35" r="5.5" fill="#1C1824"/><rect x="5" y="62" width="104" height="25" rx="12.5" fill="#1C1824"/>'
+      + '<rect x="104" y="72" width="13" height="4.5" rx="1" fill="#FFF6E0"/><rect x="115" y="72" width="4" height="4.5" rx="1" fill="#EE4693"/>'
+      + '<circle cx="52" cy="40" r="33" fill="#FCD838"/><g transform="translate(34 21) scale(1.5)" stroke="#1C1824" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
+      + '<path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></g></svg>';
     // Its basket alone, for the count: a cream handle, to show on ink.
     const BASKET = '<svg viewBox="0 0 60 50"><path d="M17 20a13 13 0 0 1 26 0" fill="none" stroke="#FFF6E0" stroke-width="3.5"/>'
       + '<path d="M8 20h44l-4 24a3 3 0 0 1-3 2.5H15a3 3 0 0 1-3-2.5z" fill="#EE4693"/><rect x="11" y="27" width="38" height="3.5" rx="1.75" fill="#1C1824"/>'
@@ -3048,7 +3055,7 @@
         tabs.map(([t, label]) =>
           h('button', { class: s.tab === t ? 'on' : null, 'aria-label': label, onclick: () => goTab(t) },
             h('span', { class: 'ic', html: TAB_ICONS[t] }, dot(t)), label)),
-        h('button', { class: 'home' + (atHome ? ' on' : ''), 'aria-label': 'בית', onclick: () => goTab('home') }, h('span', { class: 'ic', html: TAB_ICONS.home })));
+        h('button', { class: 'home' + (atHome ? ' on' : ''), 'aria-label': 'בית', onclick: () => goTab('home') }, h('span', { class: 'ic', html: HOME_SNAIL })));
     }
     /** After data came in: home shows it all, elsewhere only the bar's dots change. */
     function redrawAround() {
