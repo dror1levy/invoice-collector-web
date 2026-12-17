@@ -3253,6 +3253,26 @@
     const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
+
+    // A new version of the page (owner, 2026-12-17): the installed app left open in the background
+    // keeps the code it opened with, so on coming back, and once a minute while open, it asks the site
+    // for the page's ETag (headers only) and, when that changed, reloads itself, only while nothing is
+    // being filled in (no sheet open, no text typed, no scanner): nothing anyone wrote is lost.
+    let pageTag = null;
+    const askTag = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
+      .then((r) => (r.ok ? r.headers.get('etag') ?? r.headers.get('last-modified') : null)).catch(() => null);
+    const calm = () => idle() && ![...document.querySelectorAll('input, textarea')].some((e) => e.value?.trim() && ['text', 'search', 'url', 'tel', 'number', 'textarea'].includes(e.type))
+      && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+    async function checkVersion() {
+      if (DEV || document.visibilityState !== 'visible') return;
+      const tag = await askTag();
+      if (!tag) return;
+      if (!pageTag) { pageTag = tag; return; }
+      if (tag !== pageTag && calm()) location.reload();
+    }
+    askTag().then((t) => { pageTag ??= t; });
+    setInterval(checkVersion, 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
   </script>
 </body>
 </html>
