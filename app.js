@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=115';
-import { Data } from './data.js?v=115';
-import { timeChart } from './charts.js?v=115';
-import * as M from './money.js?v=115';
-import { account, matchAll, merge, parseStatement } from './card.js?v=115';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=115';
-import * as S from './orders.js?v=115';
-import * as Pay from './pay.js?v=115';
-import * as R from './rises.js?v=115';
+import { CONFIG } from './config.js?v=116';
+import { Data } from './data.js?v=116';
+import { timeChart } from './charts.js?v=116';
+import * as M from './money.js?v=116';
+import { account, matchAll, merge, parseStatement } from './card.js?v=116';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=116';
+import * as S from './orders.js?v=116';
+import * as Pay from './pay.js?v=116';
+import * as R from './rises.js?v=116';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=115';
+} from './logic.js?v=116';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1775,7 +1775,7 @@ function pricingView() {
     card(null, modes(['הכול', 'בלי מחיר'], pricing.filter, (i) => { pricing.filter = i; render(); }), search, h('p', { class: 'muted small' }, count)),
     // The columns' names stay at the top while the list scrolls (owner, 2026-12-18), under the page's own head.
     card(null, h('div', { class: 'pricing-head' }, h('span', { class: 'grow' }), h('span', { class: 'pricing-mark' }),
-      h('span', { class: 'pricing-cost-h' }, 'קנייה כולל מע״מ'), h('span', { class: 'pricing-price-h' }, 'מחיר לצרכן')), rows),
+      h('span', { class: 'pricing-cost-h' }, 'קנייה כולל מע״מ'), h('span', { class: 'pricing-price-h' }, 'מחיר לצרכן'), h('span', { class: 'pricing-markup-h' }, 'רווח (פי)')), rows),
     stickUnderHead());
 }
 
@@ -1815,6 +1815,15 @@ function pricingRow(p, invoice, onSaved) {
     if (next) { next.focus(); next.select(); } else input.blur();
   });
   input.addEventListener('focus', () => input.select());
+  const markup = h('span', { class: 'pricing-markup' });
+  const showMarkup = () => {
+    const v = priceTyped(input.value);
+    const x = cost > 0 && v > 0 ? v / cost : null;
+    markup.textContent = x == null ? '—' : `×${x.toFixed(2)}`;
+    markup.classList.toggle('loss', x != null && x < 1);
+  };
+  input.addEventListener('input', showMarkup);
+  showMarkup();
   return h('div', { class: 'row pricing-row' },
     p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
     h('div', { class: 'row-main grow' }, h('div', {}, stockShown(p)),
@@ -1822,7 +1831,9 @@ function pricingRow(p, invoice, onSaved) {
     mark,
     // What it was bought at last, per unit with VAT (owner, 2026-12-18): beside the price, not editable.
     h('span', { class: 'pricing-cost', title: 'מחיר הקנייה האחרון ליחידה, כולל מע״מ' }, cost != null ? money(cost) : '—'),
-    input);
+    input,
+    // The markup: the price to the customer is how many times what it was bought at (owner, 2026-12-18), as it is typed.
+    markup);
 }
 
 /** One version: its picture and spec (the phone's version screen, read only). */

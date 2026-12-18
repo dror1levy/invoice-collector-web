@@ -553,6 +553,10 @@ form > .card + .card { margin-top: 14px; }
 .pricing-cost-h, .pricing-cost { width: 110px; flex: none; text-align: center; }
 .pricing-price-h { width: 110px; flex: none; text-align: center; font-weight: 700; color: var(--ink); }
 .pricing-cost-h { color: var(--ink-2, #666); }
+.pricing-markup-h, .pricing-markup { width: 64px; flex: none; text-align: center; }
+.pricing-markup-h { color: var(--ink-2, #666); }
+.pricing-markup { font-weight: 700; color: #2e7d32; direction: ltr; unicode-bidi: isolate; }
+.pricing-markup.loss { color: var(--error, #b3261e); }
 .pricing-cost { color: var(--ink-2, #666); background: var(--surface-2); border-radius: 12px; padding: 8px 0; direction: ltr; unicode-bidi: isolate; }
 .muted.small, p.small { font-size: 12px; margin: 0; }
 .facts { background: var(--surface-3); border-radius: 24px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
