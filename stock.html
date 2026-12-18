@@ -556,6 +556,89 @@
     html.dark .search input, html.dark .mic, html.dark .quick .ic { border-color: var(--outline); }
     html.dark .mic, html.dark .chip-btn, html.dark .link, html.dark .crumbs button, html.dark .more-link, html.dark .add, html.dark .todo .ic, html.dark .todo .warn .ic,
     html.dark .all-done, html.dark .grid .day.today, html.dark .hour-btn.set .v, html.dark .days-pick .now b, html.dark .count, html.dark .plus1 { color: var(--ink); }
+
+    /* --- The stock tab (owner, 2026-12-18) ------------------------------------------------------
+       Missing first, with a switch to all the products; low / out right on a product's row; a short
+       report; the scan round, its basket under the camera. */
+    /* The categories' tiles: two columns (the shifts' .grid, below the first rule, had made them three). */
+    .grid.tiles { grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+    .seg { display: flex; background: var(--surface); border: 2px solid var(--k); border-radius: 99px; padding: 3px; }
+    .seg button { flex: 1; border: 0; background: none; border-radius: 99px; padding: 9px 6px; font-weight: 700; font-size: 15px; color: var(--ink);
+      display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .seg button.on { background: var(--k); color: var(--y); font-weight: 800; }
+    .seg button b { background: var(--p); color: var(--k); border-radius: 99px; padding: 0 7px; font-size: 12px; line-height: 20px; }
+    .lvchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+    .lvchips::-webkit-scrollbar { display: none; }
+    .lvchips button { flex: none; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 99px; padding: 6px 12px;
+      font-weight: 700; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+    .lvchips button b { font-size: 12px; opacity: .7; }
+    .lvchips button.out { background: var(--pt); border-color: var(--p); }
+    .lvchips button.low { background: var(--yt); border-color: var(--y); }
+    .lvchips button.on { background: var(--k); color: var(--c); border-color: var(--k); }
+    .card.miss h3.group { color: var(--ink-2); font-size: 12px; font-weight: 800; margin: 4px 4px -2px; }
+    .card.miss .empty { text-align: center; display: flex; flex-direction: column; gap: 4px; padding: 18px 8px; }
+    .card.miss .empty span { font-size: 14px; color: var(--ink-2); }
+    #main .pill.out, .round .pill.out { background: var(--p); color: var(--k); }
+    #main .pill.low { background: var(--y); color: var(--k); }
+    #main .pill.ord { background: var(--k); color: var(--c); }
+    .item[role=button] { cursor: pointer; }
+    .item[role=button]:active { transform: scale(.99); }
+    .qlv { display: flex; gap: 4px; flex: none; }
+    .qlv button { border: 1.5px solid var(--k); border-radius: 10px; padding: 7px 9px; font-weight: 800; font-size: 13px; color: var(--k); background: var(--yt); }
+    .qlv button.out { background: var(--pt); }
+    .round .qlv button { background: var(--surface); color: var(--ink); opacity: .6; }
+    .round .qlv button.on { opacity: 1; color: var(--k); }
+    .round .qlv button.on.low { background: var(--y); }
+    .round .qlv button.on.out { background: var(--p); }
+    .round-fab { position: fixed; z-index: 2; inset-inline-start: max(16px, calc(50% - 264px)); bottom: calc(146px + env(safe-area-inset-bottom));
+      display: flex; align-items: center; gap: 8px; background: var(--k); color: var(--y); border: 0; border-radius: 99px; padding: 13px 18px;
+      font-weight: 800; font-size: 15px; box-shadow: 0 6px 16px rgba(28,24,36,.3); }
+    .round-fab svg { width: 20px; height: 20px; fill: currentColor; }
+    .round-fab[hidden] { display: none; }
+    .sheet [hidden] { display: none !important; }
+    .sh-head { display: flex; gap: 12px; align-items: center; }
+    .sh-head .thumb { width: 60px; height: 60px; border-radius: 14px; }
+    .sh-head .sub { margin-top: 2px; }
+    .vars { display: flex; flex-wrap: wrap; gap: 7px; }
+    .var { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 9px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--surface);
+      color: var(--ink); font-weight: 700; font-size: 14px; }
+    .var i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--outline); }
+    .var i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
+    .var.on { border: 2.5px solid var(--k); background: var(--yt); color: var(--k); }
+    .var .r { width: 9px; height: 9px; border-radius: 50%; background: var(--p); border: 1px solid var(--k); }
+    .sheet .was { font-size: 13px; color: var(--ink-2); background: var(--surface-2); border-radius: 12px; padding: 8px 12px; }
+    .sheet.report .level { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--surface); color: var(--ink);
+      border: 2.5px solid var(--line); border-radius: 18px; padding: 14px 8px; font-weight: 900; }
+    .sheet.report .level small { font-weight: 600; font-size: 12px; opacity: .7; }
+    .sheet.report .level.on { border-color: var(--k); color: var(--k); }
+    .sheet.report .level.low.on { background: var(--y); }
+    .sheet.report .level.out.on { background: var(--p); }
+    .stepper { display: flex; align-items: center; justify-content: space-between; background: var(--surface-2); border-radius: 16px; padding: 8px 14px 8px 10px; font-size: 14px; }
+    .stepper .ctl { display: flex; align-items: center; gap: 12px; }
+    .stepper .ctl button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--k); background: var(--surface); color: var(--ink); font-size: 20px; font-weight: 900; padding: 0; line-height: 1; }
+    .stepper .ctl b { min-width: 26px; text-align: center; font-size: 20px; }
+    .add-note { align-self: flex-start; padding: 2px; }
+    details.more { border-top: 1px solid var(--line); padding-top: 4px; }
+    details.more summary { font-weight: 700; font-size: 14px; cursor: pointer; padding: 8px 2px; }
+    details.more > :not(summary) { margin-top: 10px; }
+    .reader.round #cam { min-height: 30vh; }
+    .reader.round .basket { background: var(--c); color: var(--k); border-radius: 22px 22px 0 0; padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; gap: 8px; max-height: 55vh; }
+    .round .basket h5 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .round .basket h5 span { background: var(--k); color: var(--y); border-radius: 99px; padding: 1px 10px; font-size: 12px; }
+    .round .rlist { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1 1 auto; }
+    .round .rlist .item { padding: 8px 10px; }
+    .round .hint { font-size: 14px; color: var(--ink-2); text-align: center; padding: 10px; margin: 0; }
+    .round .thumb.ph { display: block; background: var(--surface-2); }
+    .round .x { flex: none; background: none; border: 0; font-size: 22px; color: var(--ink-2); padding: 0 2px; }
+    .round .row { display: flex; gap: 8px; }
+    .round .row .primary { flex: 1; }
+    .round .primary:disabled { opacity: .5; }
+    .round .flash { position: absolute; top: calc(14px + env(safe-area-inset-top)); inset-inline: 14px; z-index: 1; background: var(--y); color: var(--k);
+      border: 2px solid var(--k); border-radius: 14px; padding: 10px 14px; font-weight: 800; }
+    .round .flash[hidden] { display: none; }
+    html.dark .seg, html.dark .qlv button, html.dark .stepper .ctl button, html.dark .var.on { border-color: var(--outline); }
+    html.dark .qlv button, html.dark .var.on { color: var(--ink); }
   </style>
   <script>
     // The looks (owner, 2026-12-18): the admin app's looks, each in the logo look's places: y the
@@ -706,7 +789,21 @@
         { id: 'd1', sid: 's1', name: 'Oxva Xlim V5 3ml Pods 3pcs (0.6ohm)', codes: ['7290012345678'], cat: 'אידוי', sub: '' },
         { id: 'd2', sid: 's1', name: 'חולצת ציצית דרייפיט - XL', codes: [], cat: 'ביגוד', sub: '' },
         { id: 'd3', sid: 's2', name: 'XL פחית 250 מ"ל', codes: ['7290000000123'], cat: 'שתייה', sub: '' },
+        { id: 'd4', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Blue)', series: 'Oxva Xlim Pro 2', codes: ['7290011111111'], cat: 'אידוי', sub: '' },
+        { id: 'd5', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Black)', series: 'Oxva Xlim Pro 2', codes: ['7290011111112'], cat: 'אידוי', sub: '' },
+        { id: 'd6', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Red)', series: 'Oxva Xlim Pro 2', codes: [], cat: 'אידוי', sub: '' },
+        { id: 'd7', sid: 's2', name: 'סנוס מנטה חזק', codes: ['7290022222222'], cat: 'סנוס', sub: '' },
       ];
+      // The stock reports, kept in this browser (?dev only).
+      if (['report', 'cancel'].includes(op)) {
+        const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
+        if (op === 'cancel') { localStorage.setItem('dev-reports', JSON.stringify(list.filter((r) => r.id !== body.id))); return {}; }
+        const same = list.find((r) => (body.pid ? r.pid === body.pid : body.code && r.code === body.code));
+        const r = { ...(same ?? { id: 'r' + Date.now() + Math.random().toString(36).slice(2, 6) }), pid: body.pid ?? null, text: body.text ?? '', code: body.pid ? '' : body.code ?? '',
+          level: body.level === 'out' ? 'out' : 'low', left: body.left ?? null, note: body.note ?? '', by: me.name, byKey: me.key ?? 'owner', at: Date.now(), closed: false, orderedAt: null };
+        localStorage.setItem('dev-reports', JSON.stringify([...list.filter((x) => x.id !== r.id), r]));
+        return { id: r.id };
+      }
       if (op === 'count' || op.startsWith('count')) {
         const K = await import('../cloud/stock/counts.js');
         const saved = JSON.parse(localStorage.getItem('dev-counts') ?? '{}');
@@ -714,7 +811,8 @@
         return structuredClone(await ops[op](me, body));
       }
       if (op === 'link') return {};
-      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: [], reports: [] };
+      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })),
+        reports: JSON.parse(localStorage.getItem('dev-reports') ?? '[]').map((r) => ({ ...r, mine: r.byKey === (me.key ?? 'owner') })) };
       if (!devOps) {
         const C = await import('../cloud/stock/cash.js');
         const saved = JSON.parse(localStorage.getItem('dev-cash') ?? '{"days":{},"schedule":null}');
@@ -951,9 +1049,9 @@
     // --- opening a product -------------------------------------------------------------------
     /** Opens a product; a pending scanned barcode is tied to it, and a missed search teaches it. */
     async function openProduct(p, how) {
-      s.open = { pid: p.id };
+      s.open = { pid: p.id, level: s.linking ? s.linkLevel : undefined };
       if (s.linking) {
-        const code = s.linking;
+        const code = s.linking; s.linkLevel = null;
         s.linking = null;
         call('link', { pid: p.id, code }).then(() => { p.codes = [...(p.codes ?? []), code]; hayCache.delete(p); toast('הברקוד נשמר — בפעם הבאה הסריקה תמצא אותו'); }).catch(() => {});
       }
@@ -1031,6 +1129,97 @@
       render();
     }
 
+    // --- the scan round (owner, 2026-12-18) -----------------------------------------------------
+    // Along the shelves: the camera stays open, each barcode read goes into a basket below it (low by
+    // default, out in a tap), and one send reports them all. A barcode not known yet goes in too; after
+    // the send each is found once, as a single scan's would be.
+    async function startRound() {
+      const items = []; // { code, p: product | null, r: a report by name with this barcode | null, level }
+      let cam = null, done = false, last = { code: null, at: 0 }, flashT = null;
+      const head = h('h5', {});
+      const list = h('div', { class: 'rlist' });
+      const sendBtn = h('button', { class: 'primary', onclick: () => finish(true) });
+      const flash = h('div', { class: 'flash', hidden: true });
+      const overlay = h('div', { class: 'reader round' }, h('div', { id: 'cam' }), flash,
+        h('div', { class: 'basket' }, head, list,
+          h('div', { class: 'row' }, sendBtn, h('button', { class: 'ghost', onclick: () => finish(false) }, 'סגור'))));
+      const keyOf = (it) => (it.p ? 'p' + it.p.id : 'c' + noZeros(it.code));
+      function row(it) {
+        const r = it.p ? openReport(it.p.id) : it.r;
+        return h('div', { class: 'item' },
+          it.p?.image ? h('img', { class: 'thumb', src: it.p.image, alt: '' }) : h('span', { class: 'thumb ph' }),
+          h('div', { class: 't' },
+            h('div', { class: 'name' }, it.p ? shown(it.p) : it.r ? it.r.text : 'ברקוד לא מזוהה'),
+            h('div', { class: 'meta' }, r ? `כבר דווח: ${levelText(r.level)}` : it.p ? supplier(it.p.sid) : `${it.code} · נזהה אותו אחרי השליחה`)),
+          h('span', { class: 'qlv' }, ['low', 'out'].map((l) =>
+            h('button', { class: l + (it.level === l ? ' on' : ''), onclick: () => { it.level = l; draw(); } }, l === 'out' ? 'נגמר' : 'מעט'))),
+          h('button', { class: 'x', 'aria-label': 'הוצא מהסל', onclick: () => { items.splice(items.indexOf(it), 1); draw(); } }, '×'));
+      }
+      function draw() {
+        head.replaceChildren('בסבב הזה', h('span', {}, items.length ? `${items.length} מוצרים` : 'עוד ריק'));
+        list.replaceChildren(...(items.length ? items.map(row)
+          : [h('p', { class: 'hint' }, 'סרוק מוצרים שנגמרו או לקראת סיום, אחד אחרי השני. בסוף שולחים הכל ביחד.')]));
+        sendBtn.disabled = !items.length;
+        sendBtn.textContent = items.length > 1 ? `שלח ${items.length} דיווחים` : 'שלח דיווח';
+      }
+      function show(text) {
+        flash.textContent = text; flash.hidden = false;
+        clearTimeout(flashT); flashT = setTimeout(() => { flash.hidden = true; }, 1800);
+      }
+      function onCode(text) {
+        const c = digits(text) || text, now = Date.now();
+        // The camera reads the same barcode many times a second: once per 2.5 seconds.
+        if (c === last.code && now - last.at < 2500) return;
+        last = { code: c, at: now };
+        const p = byCode(c);
+        const r = p ? null : s.data.reports.find((x) => !x.closed && x.code && noZeros(x.code) === noZeros(c)) ?? null;
+        const it = { code: c, p, r, level: 'low' };
+        if (items.some((x) => keyOf(x) === keyOf(it))) { show(`כבר בסל: ${p ? shown(p) : c}`); return; }
+        navigator.vibrate?.(60);
+        items.unshift(it);
+        show(p ? `נוסף: ${shown(p)}` : r ? `נוסף: ${r.text}` : 'נוסף ברקוד שעוד לא מוכר');
+        draw();
+      }
+      async function finish(send) {
+        if (done || s.busy) return;
+        if (!send && items.length && !confirm('לצאת מהסבב בלי לשלוח את מה שבסל?')) return;
+        done = true;
+        try { await cam?.stop(); } catch {}
+        overlay.remove();
+        if (!send || !items.length) return;
+        s.busy = true;
+        const known = items.filter((it) => it.p || it.r);
+        const got = await Promise.allSettled(known.map((it) => call('report', it.p ? { pid: it.p.id, level: it.level } : { text: it.r.text, code: it.code, level: it.level })));
+        const failed = known.filter((_, i) => got[i].status === 'rejected');
+        s.busy = false;
+        s.unknown = [...(s.unknown ?? []), ...items.filter((it) => !it.p && !it.r).map((it) => ({ code: it.code, level: it.level }))];
+        s.stockView = 'missing'; s.query = ''; s.cat = null; s.open = null;
+        const sent = known.length - failed.length;
+        if (sent) toast(sent > 1 ? `נשלחו ${sent} דיווחים, תודה!` : 'הדיווח נשלח, תודה!');
+        if (failed.length) alert(`לא הצלחתי לשלוח: ${failed.map((it) => (it.p ? shown(it.p) : it.r.text)).join(', ')}. בדוק את החיבור ודווח עליהם שוב.`);
+        await load();
+        scrollTo(0, 0);
+      }
+      draw();
+      document.body.append(overlay);
+      // ?dev: a barcode typed in the console stands for the camera (devScan("7290011111111")).
+      if (DEV) window.devScan = onCode;
+      try {
+        await loadScanner();
+        const F = window.Html5QrcodeSupportedFormats;
+        cam = new window.Html5Qrcode('cam', {
+          formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF],
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false,
+        });
+        await cam.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, hh) => ({ width: Math.min(300, w * 0.85), height: Math.min(140, hh * 0.45) }) },
+          (text) => onCode(text), () => {});
+      } catch (e) {
+        if (DEV) return;
+        done = true; overlay.remove();
+        alert(e?.message?.includes('Permission') || e?.name === 'NotAllowedError' ? 'צריך לאשר גישה למצלמה בדפדפן.' : `הסריקה לא עובדת כאן: ${e?.message ?? e}`);
+      }
+    }
+
     // --- the page ----------------------------------------------------------------------------
     /** A folder's picture: the one its products share, else none (owner, 2026-12-05). */
     function folderImage(items) {
@@ -1042,35 +1231,70 @@
       // Full names and pictures inside folders too: a bare "כחול" read as a bug (owner, 2026-12-05).
       const img = p.image || '';
       const r = openReport(p.id);
-      return h('button', { class: 'item', onclick: () => openProduct(p, how) },
+      const go = () => openProduct(p, how);
+      // Low / out right on the row (owner, 2026-12-18): one tap reports, no form. Not while a scanned
+      // barcode waits for its product: then a tap on the row ties it.
+      return h('div', { class: 'item', role: 'button', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
-        r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : null);
+        r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : s.linking ? null : quickLevels(p));
     }
 
+    /** The row's two buttons: low and out. */
+    const quickLevels = (p) => h('span', { class: 'qlv' }, ['low', 'out'].map((l) =>
+      h('button', { class: l, 'aria-label': `דווח ש${shown(p)} ${levelText(l)}`, onclick: (e) => { e.stopPropagation(); quickReport(p, l); } }, l === 'out' ? 'נגמר' : 'מעט')));
+
+    /** A report in one tap: the level only; how many are left and a note can be added by opening it. */
+    async function quickReport(p, level) {
+      if (s.busy) return;
+      s.busy = true;
+      try {
+        await call('report', { pid: p.id, level });
+        toast(`דווח: ${shown(p)} · ${levelText(level)}`);
+        await load();
+      } catch (e) { alert(e.message); }
+      finally { s.busy = false; }
+    }
+
+    const isOrdered = (r) => r.closed && r.orderedAt;
     function reportRow(r) {
       const p = product(r.pid);
-      return h('button', { class: 'item', onclick: () => { s.open = r.pid ? { pid: r.pid } : { report: r.id }; render(); } },
+      const ordered = isOrdered(r);
+      return h('button', { class: 'item', onclick: () => { s.open = ordered ? null : r.pid ? { pid: r.pid } : { report: r.id }; if (s.open) render(); } },
         p?.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' },
           h('div', { class: 'name' }, p ? shown(p) : r.text, p ? productDots(p) : dots(r.text)),
-          h('div', { class: 'meta' }, [r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)].filter(Boolean).join(' · '))),
-        h('span', { class: `pill ${r.level}` }, levelText(r.level)));
+          h('div', { class: 'meta' }, (ordered ? [`הוזמן ${when(r.orderedAt)}`]
+            : [r.level === 'out' ? null : r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)]).filter(Boolean).join(' · '))),
+        h('span', { class: `pill ${ordered ? 'ord' : r.level}` }, ordered ? 'הוזמן' : levelText(r.level)));
     }
 
-    /** The open reports by category (in the categories' order), named-by-hand ones last. */
-    function reportedGroups(open) {
-      const order = (s.data.categories ?? []).map((c) => c.name);
-      const groups = new Map();
-      for (const r of open) {
-        const p = product(r.pid);
-        const g = p ? catOf(p) : 'בשם חופשי';
-        if (!groups.has(g)) groups.set(g, []);
-        groups.get(g).push(r);
-      }
-      const rank = (g) => (order.includes(g) ? order.indexOf(g) : g === 'בשם חופשי' ? 1e4 : 1e3);
-      const names = [...groups.keys()].sort((a, b) => rank(a) - rank(b));
-      return names.flatMap((g) => [names.length > 1 ? h('h3', { class: 'group' }, `${g} (${groups.get(g).length})`) : null, ...groups.get(g).map(reportRow)]).filter(Boolean);
+    /**
+     * What is missing, first on the tab (owner, 2026-12-18): out, then running low, newest first; a
+     * filter by level; the owner also sees what was ordered lately.
+     */
+    function missingView() {
+      const all = s.data.reports;
+      const by = {
+        out: all.filter((r) => !r.closed && r.level === 'out'),
+        low: all.filter((r) => !r.closed && r.level !== 'out'),
+        ordered: all.filter(isOrdered),
+      };
+      const open = by.out.length + by.low.length;
+      const f = s.missFilter && (s.missFilter === 'all' || by[s.missFilter].length) ? s.missFilter : 'all';
+      const chips = [['all', 'הכל', open], ['out', 'נגמר', by.out.length], ['low', 'לקראת סיום', by.low.length], ['ordered', 'הוזמן', by.ordered.length]]
+        .filter(([k, , n]) => k === 'all' || n);
+      const sections = [['out', 'נגמר'], ['low', 'לקראת סיום'], ['ordered', 'הוזמן לאחרונה']]
+        .filter(([k]) => (f === 'all' ? k !== 'ordered' : k === f) && by[k].length);
+      const newest = (a, b) => ((isOrdered(b) ? b.orderedAt : b.at) ?? 0) - ((isOrdered(a) ? a.orderedAt : a.at) ?? 0);
+      return h('div', { class: 'card miss' },
+        chips.length > 2 ? h('div', { class: 'lvchips' }, chips.map(([k, label, n]) =>
+          h('button', { class: `${k}${f === k ? ' on' : ''}`, onclick: () => { s.missFilter = k; render(); } }, label, h('b', {}, n)))) : null,
+        open || f === 'ordered' ? sections.map(([k, label]) => [
+          h('h3', { class: 'group' }, `${label} (${by[k].length})`),
+          ...by[k].sort(newest).map(reportRow)])
+          : h('div', { class: 'empty' }, h('b', {}, 'אין חוסרים כרגע'),
+            h('span', {}, 'מוצר נגמר או לקראת סיום? חפש או סרוק אותו למעלה, או צא לסבב סריקה על המדפים.')));
     }
 
     // The owner too sees what the employees see: no hidden, linked or versions-only products (owner, 2026-12-05).
@@ -1120,7 +1344,7 @@
           h('button', { class: (s.kind ?? 0) === i ? 'on' : null, onclick: () => { s.kind = i; render(); } }, label)));
         const shown = cats.filter((c) => counts.get(c) && inKind(c));
         return h('div', { class: 'card' }, kinds,
-          shown.length ? h('div', { class: 'grid' }, shown.map((c) =>
+          shown.length ? h('div', { class: 'grid tiles' }, shown.map((c) =>
             h('button', { class: 'tile pastel', style: pastel(c), onclick: () => { s.cat = c; s.sub = null; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, c), h('span', {}, `${counts.get(c)} מוצרים`), reportedTag(reportedOf(visible().filter((p) => catOf(p) === c))))))
             : h('p', { class: 'muted' }, 'אין קטגוריות מהסוג הזה.'));
       }
@@ -1132,7 +1356,7 @@
       if (subs.length && s.sub == null) {
         const noSub = inCat.filter((p) => !p.sub).length;
         return h('div', { class: 'card' }, crumbs,
-          h('div', { class: 'grid' },
+          h('div', { class: 'grid tiles' },
             subs.map((x) => h('button', { class: 'tile pastel', style: pastel(x), onclick: () => { s.sub = x; s.model = null; render(); scrollTo(0, 0); } }, h('b', {}, x), h('span', {}, `${inCat.filter((p) => p.sub === x).length} מוצרים`), reportedTag(reportedOf(inCat.filter((p) => p.sub === x))))),
           ),
           // Products with no sub-category show right here, beside the sub-categories.
@@ -1171,18 +1395,18 @@
         // Products whose series is the family's own name ("רצועות לנשק") sit loose under its folders (owner, 2026-12-05).
         const own = fam.series.filter((g) => g.label === fam.label), folders = fam.series.filter((g) => g.label !== fam.label);
         return h('div', { class: 'card' }, trail(toSub, '›', h('b', {}, fam.label)),
-          h('div', { class: 'grid' }, folders.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))),
+          h('div', { class: 'grid tiles' }, folders.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))),
           oneEach(own.flatMap((g) => g.items)).sort(bySize).map((p) => productRow(p, 'browse', fam.label)));
       }
       const head = s.sub === '*' ? trail(h('b', {}, 'הכל')) : subs.length ? crumbs : trail();
       if (fams.length >= 2 && fams.some((f) => f.series.length > 1)) {
         // A family of one series opens its products at once; products of no series right under.
-        return h('div', { class: 'card' }, head, h('div', { class: 'grid' }, fams.map((f) =>
+        return h('div', { class: 'card' }, head, h('div', { class: 'grid tiles' }, fams.map((f) =>
           tile(f.label, f.series.flatMap((g) => g.items), () => pick(f.series.length > 1 ? { family: f.key } : { key: f.series[0].key })))), loose);
       }
       if (groups.length && (groups.length > 1 || loose.length)) {
         return h('div', { class: 'card' }, head,
-          h('div', { class: 'grid' }, groups.map((g) => tile(g.label, g.items, () => pick({ key: g.key })))), loose);
+          h('div', { class: 'grid tiles' }, groups.map((g) => tile(g.label, g.items, () => pick({ key: g.key })))), loose);
       }
       return h('div', { class: 'card' }, head, oneEach(list).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
     }
@@ -1263,35 +1487,57 @@
         code && !list.some((x) => x.p === code) ? productRow(code, 'scan') : null,
         ...list.map((x) => productRow(x.p, x.fuzzy ? 'fuzzy' : 'search')),
         !list.length && !code ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת, סרוק את הברקוד או חפש בקטגוריות.') : null,
-        h('button', { class: 'link', onclick: () => { s.miss = { q, at: Date.now() }; s.query = ''; s.cat = null; render(); } }, 'חפש בקטגוריות'),
+        h('button', { class: 'link', onclick: () => { s.miss = { q, at: Date.now() }; s.query = ''; s.cat = null; s.stockView = 'all'; render(); } }, 'חפש בקטגוריות'),
         h('button', { class: 'link', onclick: () => { s.open = { text: q }; render(); } }, `דווח על "${q}" בשם חופשי`),
       ];
     }
 
+    /** A product's variant as its series' sibling reads it: the color / flavor / size in parentheses, else its name. */
+    const variantOf = (p) => p.name.match(/\(([^()]*)\)\s*$/)?.[1]?.trim() || shown(p);
+    /** The other colors, flavors or sizes of [p]'s series, itself included; [] when it has none. */
+    function siblingsOf(p) {
+      if (!p?.series) return [];
+      const list = oneEach(visible().filter((x) => x.series === p.series && catOf(x) === catOf(p))).sort(bySize);
+      return list.length > 1 ? list : [];
+    }
+
+    /**
+     * The report (owner, 2026-12-18): short. The product, its colors as round chips, low or out, how
+     * many are left by plus and minus, send. The photo, spec and barcodes folded below.
+     */
     function sheet() {
       const o = s.open;
       const p = o.pid ? product(o.pid) : null;
       const existing = o.pid ? openReport(o.pid) : o.report ? s.data.reports.find((r) => r.id === o.report) : null;
       const free = !p;
-      let level = existing?.level ?? 'low';
+      let level = existing?.level ?? o.level ?? 'low';
+      let left = existing?.left ?? null;
       const nameIn = free && !existing ? h('input', { placeholder: 'שם המוצר', value: o.text ?? '' }) : null;
-      const leftIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', placeholder: 'לא חובה', value: existing?.left ?? '' });
-      const noteIn = h('input', { placeholder: 'לא חובה (למשל טעם, צבע, מידה)', value: existing?.note ?? '' });
+      const noteIn = h('input', { placeholder: 'למשל טעם, צבע או מידה', value: existing?.note ?? '' });
+      const noteBox = h('label', { class: 'field', hidden: !existing?.note }, 'הערה', noteIn);
+      const noteBtn = existing?.note ? null : h('button', { class: 'link add-note', onclick: (e) => { noteBox.hidden = false; e.currentTarget.remove(); noteIn.focus(); } }, '+ הוסף הערה');
+      const count = h('b', {}, left ?? '—');
+      const setLeft = (v) => { left = v; count.textContent = left ?? '—'; };
+      const stepper = h('div', { class: 'stepper', hidden: level === 'out' },
+        h('span', {}, 'כמה נשארו על המדף?'),
+        h('span', { class: 'ctl' },
+          h('button', { 'aria-label': 'עוד אחד', onclick: () => setLeft((left ?? 0) + 1) }, '+'), count,
+          h('button', { 'aria-label': 'אחד פחות', onclick: () => left != null && setLeft(left > 0 ? left - 1 : null) }, '−')));
       const btn = (l) => h('button', { class: `level ${l}${level === l ? ' on' : ''}`, onclick: (e) => {
-        level = l; for (const b of e.target.parentNode.children) b.classList.toggle('on', b === e.target);
-      } }, levelText(l));
-      const close = () => { s.open = null; s.unlinking = null; render(); };
+        level = l; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget);
+        stepper.hidden = l === 'out';
+      } }, levelText(l), h('small', {}, l === 'out' ? 'אין על המדף' : 'יש עוד קצת'));
+      const close = () => { s.open = null; s.unlinking = null; s.moreOpen = false; render(); };
       async function send() {
         if (s.busy) return;
         const text = nameIn ? nameIn.value.trim() : existing?.text ?? '';
         if (free && !text) { nameIn.focus(); return; }
         s.busy = true;
         try {
-          const left = leftIn.value === '' ? null : Math.max(0, +leftIn.value);
           if (existing && free) await call('cancel', { id: existing.id }).catch(() => {});
           const barcode = free ? existing?.code || s.linking || undefined : undefined;
-          await call('report', { pid: existing?.pid ?? p?.id, text: free ? text : undefined, code: barcode, level, left, note: noteIn.value.trim() });
-          s.open = null; s.query = ''; s.linking = null;
+          await call('report', { pid: existing?.pid ?? p?.id, text: free ? text : undefined, code: barcode, level, left: level === 'out' ? 0 : left, note: noteIn.value.trim() });
+          s.open = null; s.query = ''; s.linking = null; s.linkLevel = null; s.moreOpen = false;
           toast('הדיווח נשלח, תודה!');
           await load();
         } catch (e) { alert(e.message); }
@@ -1312,38 +1558,55 @@
         try { await call('cancel', { id: existing.id }); s.open = null; toast('הדיווח בוטל'); await load(); }
         catch (e) { alert(e.message); }
       }
+      const sibs = siblingsOf(p);
+      const swatch = (x) => x.swatches?.[0] ?? colorsOf(`${x.name} ${x.nick ?? ''}`)[0]?.[0];
+      const details = p ? [
+        p.nick ? h('div', { class: 'sub' }, p.name) : null,
+        p.image ? h('img', { class: 'photo', src: p.image, alt: shown(p) }) : null,
+        p.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
+          h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
+        // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).
+        ...(p.spec ? specView(p.spec) : []),
+        // The invoice's catalog number is only a guess (often the supplier's own code): shown only while
+        // nothing was scanned, so the list's mark is explained; a scan wins over it (owner, 2026-12-10).
+        hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
+          !(p.codes ?? []).length
+            ? invoiceCodes(p).map((x) => h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'מהחשבונית של הספק · לא אומת, סרקו את המוצר'))) : null,
+          (p.codes ?? []).map((x) => s.unlinking === x
+            ? h('div', { class: 'confirm' },
+                h('div', {}, `להסיר את הברקוד ${x}? אחרי ההסרה סריקה שלו לא תמצא את "${shown(p)}" עד שיחברו אותו שוב.`),
+                h('div', { class: 'row' },
+                  h('button', { class: 'danger', onclick: () => unlink(x) }, 'כן, הסר'),
+                  h('button', { class: 'ghost', onclick: () => { s.unlinking = null; render(); } }, 'ביטול')))
+            : h('div', { class: 'code' }, h('b', {}, x),
+                h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר')))) : null,
+      ].filter(Boolean) : [];
       return [
         h('div', { class: 'scrim', onclick: close }),
-        h('div', { class: 'sheet', role: 'dialog' },
-          h('h3', {}, p ? shown(p) : existing ? existing.text : 'מוצר שלא ברשימה'),
-          p ? h('div', { class: 'sub' }, [p.sub || p.cat, supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
-          p?.image ? h('img', { class: 'photo', src: p.image, alt: shown(p) }) : null,
-          p?.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
-            h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
-          // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).
-          ...(p?.spec ? specView(p.spec) : []),
-          // The invoice's catalog number is only a guess (often the supplier's own code): shown only while
-          // nothing was scanned, so the list's mark is explained; a scan wins over it (owner, 2026-12-10).
-          p && hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
-            !(p.codes ?? []).length
-              ? invoiceCodes(p).map((x) => h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'מהחשבונית של הספק · לא אומת, סרקו את המוצר'))) : null,
-            (p.codes ?? []).map((x) => s.unlinking === x
-              ? h('div', { class: 'confirm' },
-                  h('div', {}, `להסיר את הברקוד ${x}? אחרי ההסרה סריקה שלו לא תמצא את "${shown(p)}" עד שיחברו אותו שוב.`),
-                  h('div', { class: 'row' },
-                    h('button', { class: 'danger', onclick: () => unlink(x) }, 'כן, הסר'),
-                    h('button', { class: 'ghost', onclick: () => { s.unlinking = null; render(); } }, 'ביטול')))
-              : h('div', { class: 'code' }, h('b', {}, x),
-                  h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר')))) : null,
+        h('div', { class: 'sheet report', role: 'dialog' },
+          h('div', { class: 'sh-head' },
+            p?.image ? h('img', { class: 'thumb', src: p.image, alt: '' }) : null,
+            h('div', {},
+              h('h3', {}, p ? (sibs.length ? p.series : shown(p)) : existing ? existing.text : 'מוצר שלא ברשימה'),
+              p ? h('div', { class: 'sub' }, sibs.length ? `איזה? ${sibs.length} אפשרויות` : [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · ')) : null)),
+          // The series' colors / flavors / sizes as chips: the report is for the one picked; a pink dot, already reported.
+          sibs.length ? h('div', { class: 'vars' }, sibs.map((x) => {
+            const c = swatch(x);
+            return h('button', { class: 'var' + (x.id === p.id ? ' on' : ''), onclick: () => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level }; render(); } } },
+              c ? h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}` }) : null, variantOf(x),
+              openReport(x.id) ? h('span', { class: 'r', title: 'כבר דווח' }) : null);
+          })) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
-          existing ? h('div', { class: 'sub' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
+          existing ? h('div', { class: 'was' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
           h('div', { class: 'levels' }, btn('low'), btn('out')),
-          h('label', { class: 'field' }, 'כמה נשארו על המדף?', leftIn),
-          h('label', { class: 'field' }, 'הערה', noteIn),
+          stepper,
+          noteBtn, noteBox,
           h('button', { class: 'primary', onclick: send }, existing ? 'עדכן דיווח' : 'שלח דיווח'),
           // Anyone can take back a report not ordered yet: it turned out not to be running out.
           existing && (existing.mine || s.data.me.owner || !existing.orderedAt) ? h('button', { class: 'ghost danger-text', onclick: cancel }, 'לא נגמר – בטל את הדיווח') : null,
+          details.length ? h('details', { class: 'more', open: s.moreOpen || s.unlinking ? true : null, ontoggle: (e) => { s.moreOpen = e.currentTarget.open; } },
+            h('summary', {}, 'פרטי מוצר, מפרט וברקודים'), ...details) : null,
           h('button', { class: 'ghost', onclick: close }, 'סגור')),
       ];
     }
@@ -3100,7 +3363,7 @@
       return hr >= 5 && hr < 12 ? 'בוקר טוב' : hr >= 12 && hr < 17 ? 'צהריים טובים' : hr >= 17 && hr < 22 ? 'ערב טוב' : 'לילה טוב';
     }
     const WALLET = '<svg viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
-    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'דיווח מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', mine: 'המקדמות והשכר שלי' };
+    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
       s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null;
       if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); }
@@ -3422,6 +3685,7 @@
         if (s.cat && s.sub != null) d++;
         if (s.cat) d++;
         if (s.query.trim() || s.linking) d++;
+        if (s.stockView === 'all') d++;
       }
       return d;
     }
@@ -3442,6 +3706,7 @@
         if (s.cat && s.sub != null) { s.sub = null; return; }
         if (s.cat) { s.cat = null; s.model = null; return; }
         if (s.query.trim() || s.linking) { s.query = ''; s.linking = null; return; }
+        if (s.stockView === 'all') { s.stockView = 'missing'; return; }
       }
       if (s.tab !== 'home') goTab('home');
     }
@@ -3548,7 +3813,9 @@
         return;
       }
       if (!s.data) { app.append(header, s.error ? h('div', { class: 'error' }, s.error) : h('p', { class: 'muted' }, 'טוען…')); return; }
-      const open = s.data.reports.filter((r) => !r.closed).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+      // A scan round's unknown barcodes, one at a time: each is found once and reported at its level.
+      if (!s.linking && !s.open && s.unknown?.length) { const u = s.unknown.shift(); s.linking = u.code; s.linkLevel = u.level; }
+      const open = s.data.reports.filter((r) => !r.closed);
       const q = h('input', { id: 'q', type: 'search', placeholder: 'חפש מוצר…', value: s.query, autocomplete: 'off', enterkeyhint: 'search',
         oninput: (e) => {
           const before = s.query;
@@ -3558,28 +3825,34 @@
         } });
       const searching = () => !!s.query.trim();
       const main = h('div', { id: 'main', style: 'display:flex;flex-direction:column;gap:14px' });
+      const fab = h('button', { class: 'round-fab', onclick: startRound, html: CAMERA + '<span>סבב סריקה</span>' });
       function renderMain() {
         hayCache.clear();
-        main.replaceChildren(...[
-          searching() ? h('div', { class: 'card' }, results()) : browse(),
-          !searching() && !s.cat ? h('div', { class: 'card' },
-            h('h2', {}, open.length ? `כבר דווחו (${open.length})` : 'עוד לא דווחו מוצרים'),
-            open.length ? reportedGroups(open) : h('p', { class: 'muted' }, 'מוצר שנגמר או לקראת סיום? סרוק אותו, חפש או בחר קטגוריה.')) : null,
-        ].filter(Boolean));
+        // Missing first (owner, 2026-12-18); all the products, by category, one tap away.
+        const all = s.stockView === 'all' || !!s.cat;
+        const seg = h('div', { class: 'seg' },
+          h('button', { class: all ? null : 'on', onclick: () => { s.stockView = 'missing'; s.cat = null; s.sub = null; s.model = null; render(); } }, 'חסרים', open.length ? h('b', {}, open.length) : null),
+          h('button', { class: all ? 'on' : null, onclick: () => { s.stockView = 'all'; render(); } }, 'כל המוצרים'));
+        fab.hidden = searching();
+        main.replaceChildren(...(searching() ? [h('div', { class: 'card' }, results())] : [seg, all ? browse() : missingView()]));
         syncHistory();
       }
       window.renderMain = renderMain;
+      const more = s.unknown?.length ? ` (ועוד ${s.unknown.length} מהסבב)` : '';
       app.append(...[
         header,
         s.error ? h('div', { class: 'error' }, s.error) : null,
-        s.linking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר. מצא את המוצר פעם אחת (בחיפוש או בקטגוריות) והוא יישמר.`),
+        s.linking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר${more}. מצא את המוצר פעם אחת (בחיפוש או בקטגוריות) והוא יישמר.`),
           h('div', { class: 'acts' },
-            h('button', { onclick: () => { s.open = { text: '' }; render(); } }, 'לא ברשימה'),
-            h('button', { onclick: () => { s.linking = null; render(); } }, 'ביטול'))) : null,
+            h('button', { onclick: () => { s.open = { text: '', level: s.linkLevel }; render(); } }, 'לא ברשימה'),
+            h('button', { onclick: () => { s.linking = null; s.linkLevel = null; render(); } }, more ? 'דלג' : 'ביטול'),
+            more ? h('button', { onclick: () => { s.linking = null; s.linkLevel = null; s.unknown = []; render(); } }, 'דלג על כולם') : null)) : null,
         h('div', { class: 'search' }, h('div', { class: 'searchrow' }, q,
           Speech ? h('button', { class: 'mic', 'aria-label': 'חיפוש קולי', html: MIC, onclick: (e) => listen(e.currentTarget) }) : null,
           h('button', { class: 'scan', onclick: () => scan(), 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
         main,
+        // The scan round (owner, 2026-12-18): along the shelves, many scans, one send.
+        s.linking ? null : fab,
       ].filter(Boolean));
       renderMain();
       if (focus != null) { q.focus(); q.setSelectionRange(focus, focus); }
