@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=108';
-import { Data } from './data.js?v=108';
-import { timeChart } from './charts.js?v=108';
-import * as M from './money.js?v=108';
-import { account, matchAll, merge, parseStatement } from './card.js?v=108';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=108';
-import * as S from './orders.js?v=108';
-import * as Pay from './pay.js?v=108';
-import * as R from './rises.js?v=108';
+import { CONFIG } from './config.js?v=109';
+import { Data } from './data.js?v=109';
+import { timeChart } from './charts.js?v=109';
+import * as M from './money.js?v=109';
+import { account, matchAll, merge, parseStatement } from './card.js?v=109';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=109';
+import * as S from './orders.js?v=109';
+import * as Pay from './pay.js?v=109';
+import * as R from './rises.js?v=109';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=108';
+} from './logic.js?v=109';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1591,7 +1591,9 @@ function specTab(s, whole) {
       // Its price per unit, the latest.
       whole.lastPrice != null ? h('div', { class: 'unit-price' },
         h('div', { class: 'hero-label' }, state.vat ? 'מחיר אחרון ליחידה (כולל מע״מ)' : 'מחיר אחרון ליחידה (לפני מע״מ)'),
-        h('div', { class: 'big' }, money(shown(whole.lastPrice, whole.lastDate)), ' ', changePill(whole.lastChangePercent))) : null,
+        h('div', { class: 'big' }, money(shown(whole.lastPrice, whole.lastDate)), ' ', changePill(whole.lastChangePercent)),
+        // Sold as the pack it comes in (owner, 2026-12-18), as on the phone.
+        whole.packAsked && whole.packNow === 1 ? h('span', { class: 'pill neutral' }, whole.packNamed ? `נמכר כאריזה (${whole.packNamed} יח׳)` : 'נמכר כאריזה') : null) : null,
       h('p', { class: 'muted small' }, [`בחשבונית: ${sp.name}`, supplierTitle(sp.sid)].filter(Boolean).join(' · ')),
       sp.facts?.items?.length ? factsPanel(`מפרט · ${sp.facts.title}`, sp.facts.items.map((f) => [f.k, f.v])) : null,
       sp.spec ? ownSpec(sp.spec) : null,
