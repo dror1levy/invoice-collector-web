@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=112';
-import { Data } from './data.js?v=112';
-import { timeChart } from './charts.js?v=112';
-import * as M from './money.js?v=112';
-import { account, matchAll, merge, parseStatement } from './card.js?v=112';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=112';
-import * as S from './orders.js?v=112';
-import * as Pay from './pay.js?v=112';
-import * as R from './rises.js?v=112';
+import { CONFIG } from './config.js?v=113';
+import { Data } from './data.js?v=113';
+import { timeChart } from './charts.js?v=113';
+import * as M from './money.js?v=113';
+import { account, matchAll, merge, parseStatement } from './card.js?v=113';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=113';
+import * as S from './orders.js?v=113';
+import * as Pay from './pay.js?v=113';
+import * as R from './rises.js?v=113';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=112';
+} from './logic.js?v=113';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1260,13 +1260,26 @@ function productsView(query = '') {
       ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
       ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
     newProductsCard(null),
+    pricingCard(),
     results,
     supplierCategoriesCard(),
     h('div', { class: 'toolbar' },
-      // Prices to the customer, many at once (owner, 2026-12-18).
-      stock.list?.owner ? h('a', { class: 'button tonal', href: '#/pricing' }, '₪ תמחור מהיר') : null,
       h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
     vatSwitch());
+}
+
+/**
+ * Quick pricing, at the top of the suppliers page (owner, 2026-12-18: at the page's bottom it was
+ * not seen); how many products have no price to the customer yet, once the shared list is here.
+ */
+function pricingCard() {
+  const all = stock.list?.raw.products.filter((p) => !p.hidden && !p.sameAs && !p.byVariants) ?? [];
+  const missing = all.filter((p) => !(p.price > 0)).length;
+  return h('a', { class: 'card new-products-link', href: '#/pricing' },
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, '₪ תמחור מהיר'),
+      h('div', { class: 'muted' }, !all.length ? 'מחיר לצרכן לכל המוצרים, מוצר אחרי מוצר.'
+        : missing ? `${missing} מתוך ${all.length} מוצרים עוד בלי מחיר לצרכן.` : 'לכל המוצרים יש מחיר לצרכן.')),
+    h('span', { class: 'chev' }, '‹'));
 }
 
 /** Every supplier, not only those of goods, by category as in the app's settings (owner, 2026-12-18); each folded. */
