@@ -1,7 +1,7 @@
 // An invoice's price rises (owner, 2026-12-16), as on the phone's exception report
 // (AnomalyReport + PriceRiseMessage + PriceRiseImage): the products whose price went up, a
 // colorful table picture of them, and the words sent to the supplier with it.
-import { normalizeProduct, vatRateFor } from './logic.js?v=106';
+import { normalizeProduct, vatRateFor } from './logic.js?v=107';
 
 const RLM = '‏';
 const round2 = (v) => Math.round(v * 100) / 100;

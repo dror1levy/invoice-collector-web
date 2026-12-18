@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=106';
-import { Data } from './data.js?v=106';
-import { timeChart } from './charts.js?v=106';
-import * as M from './money.js?v=106';
-import { account, matchAll, merge, parseStatement } from './card.js?v=106';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=106';
-import * as S from './orders.js?v=106';
-import * as Pay from './pay.js?v=106';
-import * as R from './rises.js?v=106';
+import { CONFIG } from './config.js?v=107';
+import { Data } from './data.js?v=107';
+import { timeChart } from './charts.js?v=107';
+import * as M from './money.js?v=107';
+import { account, matchAll, merge, parseStatement } from './card.js?v=107';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=107';
+import * as S from './orders.js?v=107';
+import * as Pay from './pay.js?v=107';
+import * as R from './rises.js?v=107';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
-  groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, withVat,
-} from './logic.js?v=106';
+  groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
+} from './logic.js?v=107';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -307,16 +307,19 @@ function alertsBell(periods) {
     : null;
   const review = periods.filter((p) => p.review > 0 && p !== due);
   const toCheck = periods.reduce((n, p) => n + p.review, 0);
+  // New products waiting for approval (as on the phone's bell; owner, 2026-12-18).
+  const newCount = waitingSuppliers().reduce((n, s) => n + s.pending.length, 0);
   const row = (folder, title, sub) => h('a', { class: 'row', href: `#/period/${folder}`, onclick: () => dlg.close() },
     h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, title), sub ? h('div', { class: 'muted' }, sub) : null));
   const dlg = h('dialog', { class: 'alerts' }, h('h2', {}, 'התראות'),
     due ? row(due.folder_name, `תקופה ${due.period.label}: לשלוח עד ה-7`, `נשארו ${due.review + due.pending} מסמכים לבדיקה או בקריאה`) : null,
     review.map((p) => row(p.folder_name, `${p.review} לבדיקה בתקופה ${p.period?.label ?? p.folder_name}`)),
-    !due && !review.length ? h('p', { class: 'muted' }, 'אין התראות.') : null,
+    newCount ? h('a', { class: 'row', href: '#/new-products', onclick: () => dlg.close() }, h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, newCount === 1 ? 'מוצר חדש אחד ממתין לאישור' : `${newCount} מוצרים חדשים ממתינים לאישור`))) : null,
+    !due && !review.length && !newCount ? h('p', { class: 'muted' }, 'אין התראות.') : null,
     h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
   return h('span', { class: 'bell-wrap' },
     h('button', { class: 'bell', 'aria-label': 'התראות', title: 'התראות', onclick: () => dlg.showModal() }, '🔔',
-      toCheck ? h('span', { class: 'badge' }, String(toCheck)) : due ? h('span', { class: 'badge dot' }) : null),
+      toCheck ? h('span', { class: 'badge' }, String(toCheck)) : due || newCount ? h('span', { class: 'badge dot' }) : null),
     dlg);
 }
 
@@ -603,24 +606,26 @@ function storedExtraction(d) {
 
 // --- approving from the web page: requests left in Drive, applied by the phone ---------------
 state.commands = new Map(); // drive file id -> {id, action}
-const ACTION_LABEL = { confirm: 'אושרה', not_invoice: 'סומנה כלא חשבונית מס', duplicate: 'סומנה ככפולה' };
+const ACTION_LABEL = { confirm: 'אושרה', not_invoice: 'סומנה כלא חשבונית מס', duplicate: 'סומנה ככפולה',
+  product_approve: 'אושר כמוצר חדש', product_ignore: 'סומן להתעלמות', product_merge: 'צורף למוצר קיים' };
 
 function commandPill(fileId) {
   const c = state.commands.get(fileId);
   return c ? pill(`${ACTION_LABEL[c.action] ?? c.action}, ממתין לטלפון`, 'info') : null;
 }
 
-async function sendCommand(fileId, action, fields, group) {
+/** [extra]: more of the request (a new product's key, short name or the product it joins). */
+async function sendCommand(fileId, action, fields, group, extra = {}) {
   const old = state.commands.get(fileId);
   if (old) await fetch(`${DRIVE}/${old.id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
   const target = await folder('פקודות', await folder('גיבוי', await folder('חשבוניות', 'root')));
-  const command = { file: fileId, action, createdAt: new Date().toISOString(), ...(fields ? { fields } : {}), ...(group !== undefined ? { group } : {}) };
+  const command = { file: fileId, action, createdAt: new Date().toISOString(), ...(fields ? { fields } : {}), ...(group !== undefined ? { group } : {}), ...extra };
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify({ name: `${fileId}.json`, parents: [target], appProperties: { role: 'command', file: fileId } })], { type: 'application/json' }));
   form.append('file', new Blob([JSON.stringify(command)], { type: 'application/json' }));
   const r = await fetch(`${UPLOAD_API}?uploadType=multipart&fields=id`, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
   if (!r.ok) throw new Error(`Drive ${r.status}`);
-  state.commands.set(fileId, { id: (await r.json()).id, action });
+  state.commands.set(fileId, { id: (await r.json()).id, action, ...extra });
   render();
 }
 
@@ -1234,6 +1239,7 @@ function productsView(query = '') {
       ['ספקים', String(suppliers.length)], ['מוצרים', String(suppliers.reduce((s, x) => s + x.products.length, 0))],
       ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
       ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
+    newProductsCard(null),
     recentIncreases(suppliers),
     results,
     h('div', { class: 'toolbar' }, h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
@@ -1318,7 +1324,113 @@ function supplierView(groupId) {
   // search, all staying at the top while the list scrolls.
   const sticky = h('div', { class: 'stack' }, supplierMenu(s), tabs,
     supplierTab.tab === 0 && s.products.length ? withVoice(search, (t) => found(t).length) : null);
-  return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [list] : purchasesTab(whole)), vatSwitch());
+  return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [newProductsCard(groupId), list] : purchasesTab(whole)), vatSwitch());
+}
+
+// --- new products waiting for approval (NewProductsScreen; owner, 2026-12-18) ----------------
+// Each is approved as a new product (its name edited first if wanted), joined to a product the
+// supplier already has, or ignored. The decision is left in Drive; the phone applies it.
+const newProducts = { group: null, drafts: new Map(), picked: new Map(), search: new Map() };
+const waitingSuppliers = () => state.data.catalog().filter((s) => s.pending?.length);
+/** The request's id for a waiting product (the key may be long and in Hebrew: a short hash). */
+function productCommandId(groupId, key) {
+  let x = 0;
+  for (let i = 0; i < key.length; i++) x = (Math.imul(31, x) + key.charCodeAt(i)) | 0;
+  return `product-${groupId}-${(x >>> 0).toString(36)}-${key.length}`;
+}
+
+/** The card at the top of the suppliers page (and a supplier's) when new products wait. */
+function newProductsCard(groupId) {
+  const waiting = waitingSuppliers().filter((s) => groupId == null || s.groupId === groupId);
+  const n = waiting.reduce((t, s) => t + s.pending.length, 0);
+  if (!n) return null;
+  return h('a', { class: 'card new-products-link', href: groupId == null ? '#/new-products' : `#/new-products?g=${groupId}` },
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, n === 1 ? 'מוצר חדש אחד ממתין לאישור' : `${n} מוצרים חדשים ממתינים לאישור`),
+      h('div', { class: 'muted' }, 'מוצרים שהופיעו לראשונה בחשבונית. עד שתאשר אותם הם לא בהזמנות ולא ברשימת המוצרים.')),
+    h('span', { class: 'chev' }, '‹'));
+}
+
+function newProductsView(groupId) {
+  loadStock();
+  const waiting = waitingSuppliers();
+  if (groupId) newProducts.group = groupId;
+  const current = waiting.find((s) => s.groupId === newProducts.group) ?? waiting[0];
+  const chips = waiting.length > 1 ? h('nav', { class: 'text-tabs', role: 'tablist' }, waiting.map((s) => h('button', {
+    class: 'text-tab' + (s === current ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': s === current ? 'true' : 'false',
+    onclick: () => { newProducts.group = s.groupId; render(); },
+  }, s.title, ' ', h('span', { class: 'count-badge' }, String(s.pending.length))))) : null;
+  if (!current) return page('products', 'מוצרים חדשים לאישור', null, null, card(null, h('p', { class: 'muted' }, 'אין מוצרים חדשים שממתינים לאישור.')));
+  const signedIn = !!state.token;
+  return page('products', 'מוצרים חדשים לאישור', waiting.length === 1 ? current.title : null, chips,
+    signedIn ? null : card(null, h('p', { class: 'muted' }, signInExpired() ? EXPIRED : 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).')),
+    h('p', { class: 'note' }, 'ההחלטות כאן מבוצעות כשהאפליקציה בטלפון תיפתח. אחרי זה המוצר עובר לרשימת המוצרים של הספק ולהזמנות.'),
+    current.pending.map((p) => pendingProductCard(current, p, signedIn)));
+}
+
+function pendingProductCard(s, p, signedIn) {
+  const id = productCommandId(s.groupId, p.key);
+  const sent = state.commands.get(id);
+  const name = newProducts.drafts.get(id) ?? sent?.nick ?? p.name;
+  const facts = [p.lastDate ? displayDate(p.lastDate) : null, `סה״כ ${qty(p.totalQuantity)} יח׳`, p.lastPrice != null ? `${money(shown(p.lastPrice, p.lastDate))} ליחידה` : null].filter(Boolean).join(' · ');
+  const send = (action, extra) => sendCommand(id, action, undefined, s.groupId, { key: p.key, ...extra })
+    .catch((e) => alert(`לא הצלחתי לשמור את ההחלטה: ${e.message}`));
+  const box = h('section', { class: 'card new-product' });
+  const add = (...xs) => box.append(...xs.flat(Infinity).filter((x) => x != null && x !== false));
+  // Decided already: what was decided, until the phone does it; it can be taken back.
+  if (sent) {
+    const target = sent.target ? s.products.find((x) => x.key === sent.target) : null;
+    add(h('div', { class: 'row-title' }, sent.action === 'product_approve' && sent.nick ? sent.nick : p.name),
+      sent.action === 'product_approve' && sent.nick ? h('div', { class: 'muted small' }, `בחשבונית: ${p.name}`) : null,
+      target ? h('div', { class: 'muted small' }, `צורף אל: ${nameOf(s.groupId, target)}`) : null,
+      h('div', { class: 'toolbar' }, commandPill(id), signedIn ? h('button', { class: 'text', type: 'button', onclick: () => cancelCommand(id) }, 'בטל') : null));
+    return box;
+  }
+  // Its name, edited before it is approved: kept as the short name the orders and this page show.
+  const nameInput = h('input', { class: 'search', type: 'text', value: name, 'aria-label': 'שם המוצר',
+    oninput: (e) => { newProducts.drafts.set(id, e.target.value); invoiceName.hidden = e.target.value.trim() === p.name.trim() || !e.target.value.trim(); } });
+  const invoiceName = h('div', { class: 'muted small' }, `בחשבונית: ${p.name}`);
+  invoiceName.hidden = name.trim() === p.name.trim() || !name.trim();
+  add(h('label', { class: 'field-label' }, 'שם המוצר (אפשר לשנות לפני האישור)'), nameInput, invoiceName, h('div', { class: 'muted small' }, facts));
+  const picked = newProducts.picked.get(id);
+  const thumb = (o) => { const img = stockOf(s.groupId, o)?.image; return img ? h('img', { class: 'np-thumb', src: img, alt: '', loading: 'lazy' }) : h('span', { class: 'np-thumb' }); };
+  const line = (o) => [o.lastDate ? displayDate(o.lastDate) : null, o.lastPrice != null ? money(shown(o.lastPrice, o.lastDate)) : null].filter(Boolean).join(' · ');
+  const candidate = (o) => h('button', { class: 'np-candidate', type: 'button', onclick: () => { newProducts.picked.set(id, o.key); render(); } },
+    thumb(o), h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, nameOf(s.groupId, o)), h('span', { class: 'muted small' }, line(o))));
+  const target = picked ? s.products.find((x) => x.key === picked) : null;
+  if (target) {
+    add(h('div', { class: 'np-picked' }, thumb(target),
+      h('a', { class: 'row-main', href: `#/product/${s.groupId}/${encodeURIComponent(target.key)}` }, h('span', { class: 'row-title' }, nameOf(s.groupId, target)), h('span', { class: 'muted small' }, line(target))),
+      h('button', { class: 'text', type: 'button', 'aria-label': 'בטל את הבחירה', onclick: () => { newProducts.picked.delete(id); render(); } }, '✕')),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => send('product_merge', { target: target.key }) }, 'צרף למוצר הזה')));
+    return box;
+  }
+  const similar = similarProducts(p, s.products, (o) => nameOf(s.groupId, o));
+  if (similar.length) add(h('div', { class: 'field-label' }, 'אולי זה אחד מהמוצרים הקיימים:'), similar.map(candidate));
+  if (s.products.length) {
+    const results = h('div', {});
+    const q0 = newProducts.search.get(id);
+    const find = (q) => {
+      newProducts.search.set(id, q);
+      q = q.trim();
+      const found = q ? s.products.filter((o) => matches(o, q, nameOf(s.groupId, o))).sort((a, b) => (b.lastDate ?? '').localeCompare(a.lastDate ?? '')).slice(0, 6) : [];
+      results.replaceChildren(...(q && !found.length ? [h('div', { class: 'muted small' }, 'לא נמצא מוצר כזה אצל הספק.')] : found.map(candidate)));
+    };
+    if (q0 == null) add(h('button', { class: 'text', type: 'button', onclick: () => { newProducts.search.set(id, ''); render(); } }, '🔍 חפש מוצר אחר של הספק'));
+    else {
+      const input = h('input', { type: 'search', class: 'search', placeholder: 'שם המוצר הקיים', value: q0, oninput: (e) => find(e.target.value) });
+      add(input, results);
+      find(q0);
+    }
+  }
+  add(h('div', { class: 'actions np-actions' },
+    h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => {
+      const n = (newProducts.drafts.get(id) ?? p.name).trim();
+      send('product_approve', { nick: n && n !== p.name.trim() ? n : '' });
+    } }, 'אשר כמוצר חדש'),
+    h('button', { class: 'button tonal', type: 'button', disabled: !signedIn || null, onclick: () => {
+      if (confirm(`להתעלם מ"${p.name}"? הוא לא יופיע במוצרים של הספק, בהזמנות ובאתר. הרכישות שלו עדיין נספרות.`)) send('product_ignore', {});
+    } }, 'התעלם')));
+  return box;
 }
 
 /** The purchases tab: the time choice, the three numbers, the spending, the price changes and the invoices of the time. */
@@ -1422,7 +1534,7 @@ const productTab = { tab: null };
 function productView(groupId, key) {
   loadStock();
   const s = state.data.catalog().find((x) => x.groupId === groupId);
-  const whole = s?.products.find((x) => x.key === key || x.formerKeys?.includes(key));
+  const whole = [...(s?.products ?? []), ...(s?.pending ?? [])].find((x) => x.key === key || x.formerKeys?.includes(key));
   if (!whole) return page('products', 'המוצר לא נמצא', null, null, vatSwitch());
   const tab = productTab.tab ?? (stock.list ? 0 : 1);
   // Its name as the orders show it, its supplier under it, then the two tabs, staying at the top.
@@ -2121,7 +2233,7 @@ async function loadPending() {
     const commands = await driveList("appProperties has { key='role' and value='command' } and trashed=false", 'id,appProperties');
     state.commands = new Map();
     await Promise.all(commands.map(async (c) => {
-      try { const o = await (await drive(`${DRIVE}/${c.id}?alt=media`)).json(); state.commands.set(o.file, { id: c.id, action: o.action }); } catch { /* skip */ }
+      try { const o = await (await drive(`${DRIVE}/${c.id}?alt=media`)).json(); state.commands.set(o.file, { id: c.id, action: o.action, nick: o.nick, target: o.target }); } catch { /* skip */ }
     }));
     render();
   } catch (e) {
@@ -5381,6 +5493,7 @@ function render() {
     else if (parts[0] === 'upload') view = uploadView(new URLSearchParams(query ?? '').get('period'));
     else if (parts[0] === 'products') view = productsView(new URLSearchParams(query ?? '').get('q') ?? '');
     else if (parts[0] === 'supplier') view = supplierView(+parts[1]);
+    else if (parts[0] === 'new-products') view = newProductsView(+(new URLSearchParams(query ?? '').get('g') ?? 0));
     else if (parts[0] === 'money') view = moneyView(new URLSearchParams(query ?? ''));
     else if (parts[0] === 'balances') view = balancesView();
     else if (parts[0] === 'orders') view = ordersView();

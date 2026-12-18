@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, vatRateFor } from './logic.js?v=75';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=107';
 
 const SEPARATOR = '\n';
 
@@ -209,13 +209,26 @@ export class Data {
       }
     }
     this._productLines = lines;
-    const catalog = buildCatalog(lines, invoices);
+    // New products wait for the owner's approval (owner, 2026-12-03), as on the phone: left out of
+    // the products, kept aside as [pending].
+    const catalog = splitApproved(buildCatalog(lines, invoices), this.keysByGroup('approved_products', 'product_key'), this.keysByGroup('product_merges', 'alias_key'));
     const notesOf = this.notesByDocument();
     for (const s of catalog) {
       s.notes = this.noteStats(s.groupId);
       for (const inv of s.invoices) inv.notes = notesOf.get(inv.documentId) ?? [];
     }
     return (this._catalog = catalog);
+  }
+
+  /** A table's keys by group id (group id -> Set), when the backup has it. */
+  keysByGroup(table, column) {
+    const out = new Map();
+    if (!rows(this.db, `SELECT name FROM sqlite_master WHERE type='table' AND name='${table}'`).length) return out;
+    for (const r of rows(this.db, `SELECT group_id, ${column} AS k FROM ${table}`)) {
+      if (!out.has(r.group_id)) out.set(r.group_id, new Set());
+      out.get(r.group_id).add(r.k);
+    }
+    return out;
   }
 
   /** Each invoice's delivery notes (by its document), to show beside it as on the phone; the files stay on the phone. */

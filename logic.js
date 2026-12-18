@@ -293,3 +293,43 @@ export function cumulative(values) {
   let sum = 0;
   return values.map((v) => (sum = round2(sum + v)));
 }
+
+/**
+ * Splits each supplier's products into approved ones and those waiting (ProductCatalog.build with
+ * approvals): a product is approved when its key or a former key is in [approved] (group id ->
+ * Set of keys), or merged into another ([aliases], the same shape). No approvals at all: all are
+ * (as the phone does before its first approval).
+ */
+export function splitApproved(catalog, approved, aliases = new Map()) {
+  if (!approved?.size) return catalog.map((s) => ({ ...s, pending: [] }));
+  return catalog.map((s) => {
+    const ok = approved.get(s.groupId) ?? new Set();
+    const merged = aliases.get(s.groupId) ?? new Set();
+    const isOk = (p) => [p.key, ...(p.formerKeys ?? [])].some((k) => ok.has(k) || merged.has(k));
+    return { ...s, products: s.products.filter(isOk), pending: s.products.filter((p) => !isOk(p)) };
+  });
+}
+
+// The supplier's products a new one may be (ProductMatcher on the phone): the same catalog
+// number, or most of the shorter name's words in the other's.
+const matcherWords = (name) => [...new Set(String(name).toLowerCase().split(/[^\p{L}\p{N}]+/u)
+  .filter((w) => w.length >= 2 || (w.length > 0 && /^\d+$/.test(w))))];
+const hasLetter = (w) => /\p{L}/u.test(w);
+const sameWord = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && hasLetter(a) && (a.startsWith(b) || b.startsWith(a)));
+export function matcherScore(a, b) {
+  if (!a.length || !b.length) return 0;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  const shared = short.filter((w) => long.some((x) => sameWord(w, x)));
+  if (!shared.some(hasLetter)) return 0;
+  return shared.length / short.length;
+}
+export function similarProducts(product, candidates, shownName = (p) => p.name, limit = 3) {
+  const words = matcherWords(product.name);
+  const sku = product.sku?.trim() || null;
+  return candidates.filter((c) => c.key !== product.key)
+    .map((c) => [c, sku && c.sku?.trim() === sku ? 10 : Math.max(matcherScore(words, matcherWords(c.name)), matcherScore(words, matcherWords(shownName(c))))])
+    .filter(([, s]) => s >= 0.5)
+    .sort((a, b) => b[1] - a[1] || (b[0].lastDate ?? '').localeCompare(a[0].lastDate ?? ''))
+    .slice(0, limit)
+    .map(([c]) => c);
+}
