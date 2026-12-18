@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=110';
-import { Data } from './data.js?v=110';
-import { timeChart } from './charts.js?v=110';
-import * as M from './money.js?v=110';
-import { account, matchAll, merge, parseStatement } from './card.js?v=110';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=110';
-import * as S from './orders.js?v=110';
-import * as Pay from './pay.js?v=110';
-import * as R from './rises.js?v=110';
+import { CONFIG } from './config.js?v=111';
+import { Data } from './data.js?v=111';
+import { timeChart } from './charts.js?v=111';
+import * as M from './money.js?v=111';
+import { account, matchAll, merge, parseStatement } from './card.js?v=111';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=111';
+import * as S from './orders.js?v=111';
+import * as Pay from './pay.js?v=111';
+import * as R from './rises.js?v=111';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=110';
+} from './logic.js?v=111';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1240,10 +1240,12 @@ function productsView(query = '') {
       ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
       ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
     newProductsCard(null),
-    recentIncreases(suppliers),
     results,
     supplierCategoriesCard(),
-    h('div', { class: 'toolbar' }, h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
+    h('div', { class: 'toolbar' },
+      // Prices to the customer, many at once (owner, 2026-12-18).
+      stock.list?.owner ? h('a', { class: 'button tonal', href: '#/pricing' }, '₪ תמחור מהיר') : null,
+      h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
     vatSwitch());
 }
 
@@ -1275,17 +1277,21 @@ function supplierTiles(suppliers) {
   }));
 }
 
-/** Products whose last price rose at all (before VAT), bought in the last 90 days, newest first (as on the phone). */
-function recentIncreases(suppliers) {
+/**
+ * A supplier's latest price rises, folded until opened (owner, 2026-12-18: one list mixing all the
+ * suppliers was of little use, so it left the suppliers page for each supplier's own). Its products
+ * whose last price rose at all (before VAT), bought in the last 90 days, newest first.
+ */
+function recentIncreases(s) {
   const since = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
-  const ups = suppliers.flatMap((s) => s.products.map((p) => [s, p]))
+  const ups = s.products.map((p) => [s, p])
     .filter(([, p]) => (p.lastChangePercent ?? 0) >= 0.01 && p.lastChangeIsPrice && (p.lastDate ?? '') >= since)
     .sort((a, b) => (b[1].lastDate ?? '').localeCompare(a[1].lastDate ?? '') || b[1].lastChangePercent - a[1].lastChangePercent);
   if (!ups.length) return null;
-  return h('details', { class: 'card section', open: true },
+  return h('details', { class: 'card section' },
     h('summary', {}, h('span', {}, 'התייקרויות אחרונות'), pill(String(ups.length), 'danger')),
     h('p', { class: 'note' }, 'מוצרים שהמחיר האחרון שלהם עלה לעומת הקנייה הקודמת (כל עלייה), ונקנו ב-90 הימים האחרונים.'),
-    ups.map(([s, p]) => [h('div', { class: 'supplier-tag' }, s.title), productRow(s, p)]));
+    ups.map(([, p]) => productRow(s, p)));
 }
 
 // The supplier screen's tab: 0 the products (the default), 1 the purchases (as on the phone; kept while the app is open).
@@ -1336,7 +1342,7 @@ function supplierView(groupId) {
   // search, all staying at the top while the list scrolls.
   const sticky = h('div', { class: 'stack' }, supplierMenu(s), tabs,
     supplierTab.tab === 0 && s.products.length ? withVoice(search, (t) => found(t).length) : null);
-  return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [newProductsCard(groupId), list] : purchasesTab(whole)), vatSwitch());
+  return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [newProductsCard(groupId), recentIncreases(s), list] : purchasesTab(whole)), vatSwitch());
 }
 
 // --- new products waiting for approval (NewProductsScreen; owner, 2026-12-18) ----------------
@@ -1599,6 +1605,8 @@ function specTab(s, whole) {
   const auto = [sp, ...linked].filter((x) => x.last).sort((a, b) => b.last.localeCompare(a.last))[0]?.sid ?? sp.sid;
   return [
     card(null, h('div', { class: 'stack tight' },
+      // The product's edit mode (owner, 2026-12-18): its price to the customer is changed there.
+      list.owner ? h('div', { class: 'spec-edit-row' }, h('button', { class: 'button outlined', type: 'button', onclick: () => productEditDialog(sp) }, oicon('edit'), 'עריכה')) : null,
       sp.image ? h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' }) : null,
       // Its price per unit, the latest.
       whole.lastPrice != null ? h('div', { class: 'unit-price' },
@@ -1606,6 +1614,8 @@ function specTab(s, whole) {
         h('div', { class: 'big' }, money(shown(whole.lastPrice, whole.lastDate)), ' ', changePill(whole.lastChangePercent)),
         // Sold as the pack it comes in (owner, 2026-12-18), as on the phone.
         whole.packAsked && whole.packNow === 1 ? h('span', { class: 'pill neutral' }, whole.packNamed ? `נמכר כאריזה (${whole.packNamed} יח׳)` : 'נמכר כאריזה') : null) : null,
+      // Its price to the customer (owner, 2026-12-18): the one price the employees see; the owner sets it here.
+      consumerPrice(sp),
       h('p', { class: 'muted small' }, [`בחשבונית: ${sp.name}`, supplierTitle(sp.sid)].filter(Boolean).join(' · ')),
       sp.facts?.items?.length ? factsPanel(`מפרט · ${sp.facts.title}`, sp.facts.items.map((f) => [f.k, f.v])) : null,
       sp.spec ? ownSpec(sp.spec) : null,
@@ -1638,6 +1648,129 @@ function ownSpec(spec) {
   return [fields.length ? factsPanel('מפרט', fields) : null, notes ? h('p', { class: 'spec-notes' }, notes) : null];
 }
 
+/** A product's price to the customer, with VAT (owner, 2026-12-18): the one price the employees see. Shown when set. */
+function consumerPrice(p) {
+  if (!(p.price > 0)) return null;
+  return h('div', { class: 'consumer-price' }, h('span', { class: 'cp-label' }, 'מחיר לצרכן'), h('span', { class: 'cp-value' }, money(p.price)));
+}
+
+/** A price as typed: a number ("49.9", "₪1,200"), null for blank; NaN when it is not one. */
+function priceTyped(t) {
+  t = String(t ?? '').trim().replace(/[₪,\s]/g, '');
+  if (!t) return null;
+  const v = Number(t);
+  return Number.isFinite(v) && v >= 0 && v < 1e6 ? (v > 0 ? Math.round(v * 100) / 100 : null) : NaN;
+}
+
+/** Saves a product's price to the customer ([v]: null for none) on the shared list, and keeps it in this browser's copy. */
+async function savePrice(p, v) {
+  await ordCall('edit', { pid: p.id, price: v });
+  p.price = v;
+  if (stock.list) localSet(STOCK_CACHE, JSON.stringify({ ...stock.list.raw, reports: [] }));
+  // The orders' own copy of the list is read again in the background.
+  if (ord.started) ordLoad(true);
+}
+
+/**
+ * The product's edit mode on the site (owner, 2026-12-18: the price to the customer is changed only
+ * while editing the product, not by a pencil always there). The quick pricing screen sets many at once.
+ */
+function productEditDialog(p) {
+  const input = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', placeholder: '₪', value: p.price > 0 ? String(p.price) : '' });
+  const error = h('p', { class: 'error small' });
+  const save = async () => {
+    const v = priceTyped(input.value);
+    if (Number.isNaN(v)) { error.textContent = 'מחיר לא תקין'; return; }
+    try { if (v !== (p.price > 0 ? p.price : null)) await savePrice(p, v); dlg.close(); render(); }
+    catch (e) { error.textContent = `לא נשמר: ${e.message || e}`; }
+  };
+  const dlg = ordDialog(`עריכת מוצר · ${stockShown(p)}`, h('div', { class: 'stack tight' },
+    h('label', { class: 'field-label' }, 'מחיר לצרכן (כולל מע״מ)'), input,
+    h('p', { class: 'muted small' }, 'העובדים רואים רק את המחיר הזה. ריק: בלי מחיר.'), error),
+  [dlgButton('ביטול'), h('button', { class: 'text', type: 'button', onclick: save }, 'שמור')]);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  input.focus();
+  input.select();
+}
+
+/**
+ * Quick pricing (owner, 2026-12-18): every product of the shared list with a box for its price to
+ * the customer; each is saved as it is left, and Tab or Enter goes on to the next product's box.
+ */
+const pricing = { filter: 0, query: '' };
+function pricingView() {
+  loadStock();
+  const list = stock.list;
+  if (!list || !list.owner) {
+    const why = !list ? (stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : 'רשימת המוצרים נטענת. אם היא לא מופיעה, התחבר עם Google.')
+      : 'רק הבעלים קובע מחירים.';
+    return page('products', 'תמחור מהיר', null, null, card(null, h('p', { class: 'muted' }, why)));
+  }
+  // What each was bought at last (per unit, with VAT), from the invoices: a guide for the price.
+  const bought = new Map();
+  for (const s of state.data.catalog()) for (const p of s.products) bought.set(stockId(s.groupId, p.key), p);
+  const title = (sid) => list.suppliers.find((x) => x.id === sid)?.title ?? '';
+  // As the employees get them: not hidden, not linked into another, not offered only by their versions.
+  const all = list.raw.products.filter((p) => !p.hidden && !p.sameAs && !p.byVariants)
+    .sort((a, b) => title(a.sid).localeCompare(title(b.sid), 'he') || stockShown(a).localeCompare(stockShown(b), 'he'));
+  const priced = all.filter((p) => p.price > 0).length;
+  const count = h('span', {}, `${priced} מתוך ${all.length} מתומחרים`);
+  const rows = h('div', { class: 'pricing-list' });
+  const draw = () => {
+    const q = pricing.query.trim().toLowerCase();
+    // Picked once, as the screen is drawn: a product priced now stays in place while typing on.
+    const shownList = all.filter((p) => (pricing.filter === 0 || !(p.price > 0))
+      && (!q || `${stockShown(p)} ${p.name} ${title(p.sid)} ${(p.codes ?? []).join(' ')}`.toLowerCase().includes(q)));
+    let sid = null;
+    rows.replaceChildren(...shownList.flatMap((p) => {
+      const head = p.sid !== sid ? h('div', { class: 'supplier-tag' }, title(p.sid)) : null;
+      sid = p.sid;
+      return [head, pricingRow(p, bought.get(p.id), () => { count.textContent = `${all.filter((x) => x.price > 0).length} מתוך ${all.length} מתומחרים`; })];
+    }).filter(Boolean), shownList.length ? '' : h('p', { class: 'muted' }, 'אין מוצרים להצגה.'));
+  };
+  draw();
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ספק', value: pricing.query, oninput: (e) => { pricing.query = e.target.value; draw(); } });
+  return page('products', 'תמחור מהיר', 'מחיר לצרכן, כולל מע״מ. נשמר כשעוברים הלאה; Tab או Enter עוברים למוצר הבא.', null,
+    h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/products' }, '→ ספקים ומוצרים')),
+    card(null, modes(['הכול', 'בלי מחיר'], pricing.filter, (i) => { pricing.filter = i; render(); }), search, h('p', { class: 'muted small' }, count)),
+    card(null, rows));
+}
+
+/** One product's row on the quick pricing screen: its picture, name, last cost and the price box. */
+function pricingRow(p, invoice, onSaved) {
+  const cost = invoice?.lastPrice != null ? withVat(invoice.lastPrice, invoice.lastDate) : null;
+  const mark = h('span', { class: 'pricing-mark' });
+  const input = h('input', { class: 'search pricing-input', inputmode: 'decimal', dir: 'ltr', placeholder: '₪', 'aria-label': `מחיר לצרכן של ${stockShown(p)}`,
+    value: p.price > 0 ? String(p.price) : '' });
+  let saving = Promise.resolve();
+  const save = () => {
+    const v = priceTyped(input.value);
+    if (Number.isNaN(v)) { mark.textContent = 'לא תקין'; mark.className = 'pricing-mark bad'; return; }
+    if (v === (p.price > 0 ? p.price : null)) return;
+    mark.textContent = '…'; mark.className = 'pricing-mark';
+    saving = saving.then(() => savePrice(p, v)).then(() => {
+      mark.textContent = '✓'; mark.className = 'pricing-mark ok';
+      if (v != null) input.value = String(v);
+      onSaved();
+    }).catch((e) => { mark.textContent = 'לא נשמר'; mark.className = 'pricing-mark bad'; mark.title = e.message || String(e); });
+  };
+  input.addEventListener('change', save);
+  // Enter goes on to the next product's box, as Tab does.
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const boxes = [...document.querySelectorAll('.pricing-input')];
+    const next = boxes[boxes.indexOf(input) + (e.shiftKey ? -1 : 1)];
+    if (next) { next.focus(); next.select(); } else input.blur();
+  });
+  input.addEventListener('focus', () => input.select());
+  return h('div', { class: 'row pricing-row' },
+    p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
+    h('div', { class: 'row-main grow' }, h('div', {}, stockShown(p)),
+      h('div', { class: 'muted small' }, cost != null ? `עלות אחרונה ${money(cost)} ליח׳ כולל מע״מ` : 'אין עלות מהחשבוניות')),
+    mark, input);
+}
+
 /** One version: its picture and spec (the phone's version screen, read only). */
 function versionDialog(v, supplierTitle) {
   const dlg = h('dialog', { class: 'alerts version-dialog' },
@@ -1645,8 +1778,12 @@ function versionDialog(v, supplierTitle) {
     v.image ? h('img', { class: 'spec-picture', src: v.image, alt: '' }) : null,
     h('p', { class: 'muted small' }, [`בחשבונית: ${v.name}`, supplierTitle].join(' · ')),
     v.facts?.items?.length ? factsPanel(`מפרט · ${v.facts.title}`, v.facts.items.map((f) => [f.k, f.v])) : null,
+    consumerPrice(v),
     v.spec ? ownSpec(v.spec) : null,
-    h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
+    h('div', { class: 'actions' },
+      stock.list?.owner ? h('button', { class: 'text', onclick: () => { dlg.close(); productEditDialog(v); } }, 'עריכה') : null,
+      h('span', { class: 'grow' }),
+      h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
@@ -5426,6 +5563,7 @@ function productDialog(p, s) {
   const code = ord.pendingCode;
   ordDialog(S.shown(p), h('div', { class: 'stack tight' },
     p.image ? h('img', { class: 'spec-picture', src: p.image, alt: S.shown(p) }) : null,
+    consumerPrice(p),
     // Right under the picture, standing out: add it to the order.
     inOrder ? h('div', { class: 'ord-in-order' }, 'כבר בהזמנה הפתוחה')
       : dlgButton([oicon('cart', 22), 'הוסף להזמנה'], () => ordChange('report', { pid: p.id, level: 'low', qty: p.lastQty }), 'button primary ord-add'),
@@ -5520,6 +5658,7 @@ function render() {
     else if (parts[0] === 'card') view = cardView(parts[1]);
     else if (parts[0] === 'gmail') view = gmailView(new URLSearchParams(query ?? '').get('period'));
     else if (parts[0] === 'upload') view = uploadView(new URLSearchParams(query ?? '').get('period'));
+    else if (parts[0] === 'pricing') view = pricingView();
     else if (parts[0] === 'products') view = productsView(new URLSearchParams(query ?? '').get('q') ?? '');
     else if (parts[0] === 'supplier') view = supplierView(+parts[1]);
     else if (parts[0] === 'new-products') view = newProductsView(+(new URLSearchParams(query ?? '').get('g') ?? 0));

@@ -87,7 +87,7 @@ export function stateOf(raw) {
     aliases: [...strings(x.aliases), ...strings(x.learned)], codes: strings(x.codes), spec: x.spec ?? '', image: x.image ?? '', series: x.series ?? '',
     facts: x.facts?.items?.length ? { title: x.facts.title ?? '', items: x.facts.items.map((f) => [f.k ?? '', f.v ?? '']) } : null,
     swatches: strings(x.swatches).map((s) => parseInt(s.replace(/^#/, ''), 16)).filter(Number.isFinite),
-    sameAs: x.sameAs ?? '', alsoFrom: strings(x.alsoFrom),
+    sameAs: x.sameAs ?? '', alsoFrom: strings(x.alsoFrom), price: numOrNull(x.price) > 0 ? +x.price : null,
   }));
   const s = {
     me: raw.me?.name ?? '', owner: !!raw.me?.owner,

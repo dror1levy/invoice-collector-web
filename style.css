@@ -537,6 +537,17 @@ form > .card + .card { margin-top: 14px; }
 .unit-price { background: var(--primary-container); color: var(--primary-ink); border-radius: 24px; padding: 12px 16px; }
 .unit-price .hero-label { font-size: 12px; font-weight: 600; }
 .unit-price .big { font-size: 30px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+/* A product's price to the customer (owner, 2026-12-18): the one price the employees see. */
+.consumer-price { display: flex; align-items: center; gap: 8px; background: var(--surface-2); border-radius: 16px; padding: 8px 8px 8px 16px; }
+.consumer-price .cp-label { font-weight: 600; font-size: 14px; flex: 1; }
+.consumer-price .cp-value { font-size: 22px; font-weight: 700; direction: ltr; unicode-bidi: isolate; }
+.spec-edit-row { display: flex; justify-content: flex-end; }
+/* Quick pricing (owner, 2026-12-18): a box per product; Tab or Enter goes on to the next. */
+.pricing-row { align-items: center; gap: 10px; }
+.pricing-input { width: 110px; flex: none; text-align: center; font-size: 16px; font-weight: 600; }
+.pricing-mark { min-width: 52px; font-size: 12px; text-align: center; color: var(--ink-2, #666); }
+.pricing-mark.ok { color: #2e7d32; font-size: 18px; }
+.pricing-mark.bad { color: var(--error, #b3261e); }
 .muted.small, p.small { font-size: 12px; margin: 0; }
 .facts { background: var(--surface-3); border-radius: 24px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .facts-title { color: var(--primary); font-size: 14px; font-weight: 700; }

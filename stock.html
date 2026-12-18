@@ -156,6 +156,11 @@
     .line-items .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .line-items .ph { width: 34px; height: 34px; border-radius: 8px; background: var(--line); flex: none; }
     .photo { width: 100%; max-height: 240px; object-fit: contain; background: #fff; border-radius: 14px; }
+    /* The price to the customer (owner, 2026-12-18): the only price the employees see. */
+    .cprice { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-2, #f4f1ea); border-radius: 14px; padding: 10px 14px; }
+    .cprice span { font-weight: 600; font-size: 14px; }
+    .cprice b { font-size: 24px; direction: ltr; unicode-bidi: isolate; }
+    .item .t .meta .cp { font-weight: 700; color: var(--ink); direction: ltr; unicode-bidi: isolate; }
     .dots { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
     .dots i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--outline); display: inline-block; }
     .has-code { display: inline-flex; align-items: center; justify-content: center; margin-inline-start: 6px; vertical-align: middle;
@@ -746,6 +751,9 @@
       return el;
     }
 
+    /** A price to the customer: "₪49.90" (owner, 2026-12-18). */
+    function shekels(x) { return `₪${Number(x).toLocaleString('he-IL', { minimumFractionDigits: Number.isInteger(+x) ? 0 : 2, maximumFractionDigits: 2 })}`; }
+
     // Local testing only: http://localhost:<port>/web/stock.html?dev[&as=avi|owner][&at=15:00] runs the
     // register rules (cloud/stock/cash.js) in the page, kept in this browser, with no products.
     const DEV = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('dev');
@@ -1236,7 +1244,7 @@
       // barcode waits for its product: then a tap on the row ties it.
       return h('div', { class: 'item', role: 'button', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : s.linking ? null : quickLevels(p));
     }
 
@@ -1563,6 +1571,8 @@
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
         p.image ? h('img', { class: 'photo', src: p.image, alt: shown(p) }) : null,
+        // Its price to the customer, set by the owner (owner, 2026-12-18): the one price shown here.
+        p.price > 0 ? h('div', { class: 'cprice' }, h('span', {}, 'מחיר לצרכן'), h('b', {}, shekels(p.price))) : null,
         p.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
           h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
         // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).
@@ -2183,7 +2193,7 @@
         if (!t) return;
         const found = s.data ? search(t).slice(0, 6).map((r) => r.p) : [];
         for (const p of found) {
-          finds.append(h('button', { class: 'item', type: 'button', onclick: () => add({ pid: p.id, name: shown(p), image: p.image || '' }) },
+          finds.append(h('button', { class: 'item', type: 'button', onclick: () => add({ pid: p.id, name: shown(p), image: p.image || '', ...(p.price > 0 ? { price: p.price } : {}) }) },
             pic(p.image), h('div', { class: 't' }, h('div', { class: 'name' }, shown(p)), h('div', { class: 'meta' }, p.sub || p.cat || ''))));
         }
         finds.append(h('button', { class: 'item', type: 'button', onclick: () => add({ name: t }) },
@@ -3245,7 +3255,7 @@
             const n = v.totals.get(`p:${p.id}`);
             return h('button', { class: 'item', onclick: () => countPick(p) },
               p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
-              h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+              h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
               n ? h('span', { class: 'pill now' }, `נספרו ${qtyText(n)}`) : null);
           }),
           !found.length ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת או סרוק את הברקוד.') : null,
