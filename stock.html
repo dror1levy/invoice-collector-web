@@ -484,7 +484,8 @@
     nav.tabs button, nav.tabs button.on { color: var(--k); }
     nav.tabs button.on span.ic { background: var(--y); color: var(--k); }
     nav.tabs .new-dot { background: var(--y); border: 2px solid var(--k); }
-    nav.tabs button.home { top: -47px; }
+    /* The shell's middle (x 52 of the drawing's 124), not the drawing's, right over requests. */
+    nav.tabs button.home { top: -47px; transform: translateX(calc(-50% + 8px)); }
     nav.tabs button.home span.ic { width: 100px; height: 74px; border: 0; border-radius: 0; background: none; box-shadow: none;
       filter: drop-shadow(0 7px 8px rgba(28,24,36,.35)) drop-shadow(0 0 12px rgba(28,24,36,.15)); }
     nav.tabs button.home svg { width: 100px; height: 74px; }
