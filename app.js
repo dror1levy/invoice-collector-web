@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=113';
-import { Data } from './data.js?v=113';
-import { timeChart } from './charts.js?v=113';
-import * as M from './money.js?v=113';
-import { account, matchAll, merge, parseStatement } from './card.js?v=113';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=113';
-import * as S from './orders.js?v=113';
-import * as Pay from './pay.js?v=113';
-import * as R from './rises.js?v=113';
+import { CONFIG } from './config.js?v=114';
+import { Data } from './data.js?v=114';
+import { timeChart } from './charts.js?v=114';
+import * as M from './money.js?v=114';
+import { account, matchAll, merge, parseStatement } from './card.js?v=114';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=114';
+import * as S from './orders.js?v=114';
+import * as Pay from './pay.js?v=114';
+import * as R from './rises.js?v=114';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=113';
+} from './logic.js?v=114';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -981,7 +981,7 @@ function loadStock() {
     if (stock.list && JSON.stringify({ ...stock.list.raw, reports: [] }) === text) return;
     stock.list = indexStock(raw);
     localSet(STOCK_CACHE, text);
-    if (/^#\/(products|supplier|product)/.test(location.hash)) render();
+    if (/^#\/(products|supplier|product|pricing)/.test(location.hash)) render();
   };
   const headers = stockHeaders();
   if (!headers['x-key'] && !headers.Authorization) return;
@@ -1735,9 +1735,16 @@ function pricingView() {
   loadStock();
   const list = stock.list;
   if (!list || !list.owner) {
-    const why = !list ? (stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : 'רשימת המוצרים נטענת. אם היא לא מופיעה, התחבר עם Google.')
-      : 'רק הבעלים קובע מחירים.';
-    return page('products', 'תמחור מהיר', null, null, card(null, h('p', { class: 'muted' }, why)));
+    // Prices are set by the owner's Google sign-in on this page (owner, 2026-12-18: with the hour's
+    // sign-in run out, the list came with an employee's link kept in this browser, and the screen
+    // only said "the owner sets prices"). Signing in again reads the list again at once.
+    const signedIn = !!savedToken();
+    const why = signedIn && !list ? (stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : 'רשימת המוצרים נטענת…')
+      : signedIn ? 'החשבון שמחובר עכשיו הוא לא חשבון הבעלים. התחבר עם חשבון הבעלים כדי לקבוע מחירים.'
+        : signInExpired() ? 'החיבור ל-Google פג (הוא תקף שעה). התחבר מחדש כדי לקבוע מחירים.'
+          : 'כדי לקבוע מחירים צריך להתחבר עם Google בחשבון הבעלים.';
+    return page('products', 'תמחור מהיר', null, null, card(null, h('p', { class: 'muted' }, why),
+      signedIn && !list ? null : h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => signIn() }, signInExpired() ? 'התחבר מחדש' : 'התחבר עם Google'))));
   }
   // What each was bought at last (per unit, with VAT), from the invoices: a guide for the price.
   const bought = new Map();
