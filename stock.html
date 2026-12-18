@@ -542,7 +542,59 @@
     .hour-btn.set .v, .days-pick .now b, .count, .plus1 { color: var(--k); }
     .days-pick .chips button.on { background: var(--k); color: var(--y); }
     .step.on { background: var(--k); color: var(--y); }
+    /* Settings (owner, 2026-12-18): a gear beside the date; the look is picked in a sheet. */
+    .gear { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; background: var(--k); color: var(--y); display: grid; place-items: center; }
+    .gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .looks button { display: flex; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 14px; border: 1px solid var(--outline); background: var(--surface); text-align: start; font-weight: 600; }
+    .looks button.on { border: 2.5px solid var(--ink); }
+    .looks .sw { display: flex; flex: none; }
+    .looks .sw i { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--surface); }
+    .looks .sw i + i { margin-inline-start: -7px; }
+    /* A dark look: ink (k) stays dark for what sits on the bright colors; on the dark page, light text. */
+    header { color: var(--k); }
+    html.dark .search input, html.dark .mic, html.dark .quick .ic { border-color: var(--outline); }
+    html.dark .mic, html.dark .chip-btn, html.dark .link, html.dark .crumbs button, html.dark .more-link, html.dark .add, html.dark .todo .ic, html.dark .todo .warn .ic,
+    html.dark .all-done, html.dark .grid .day.today, html.dark .hour-btn.set .v, html.dark .days-pick .now b, html.dark .count, html.dark .plus1 { color: var(--ink); }
   </style>
+  <script>
+    // The looks (owner, 2026-12-18): the admin app's looks, each in the logo look's places: y the
+    // header and highlights, p the tab bar and main buttons, k the ink pills; kept on this phone.
+    window.LOOKS = {
+      logo: ['הלוגו', 'FCD838 FEF0A8 EE4693 FBD3E5 1C1824 FFF6E0 FFFBF0'],
+      pg: ['P&G', 'FFD95A FFF0B8 F29A5C FBE0CC 1E2A44 FBF9F3 FBF9F3'],
+      olive: ['זית', 'C3E09F E6F2D6 E0B867 F4E6C6 1F2A12 F8F9F3 F8F9F3'],
+      paper: ['נייר', 'A8DDB9 DCF1E2 D9B36E F3E4C6 0B2A1E F0F5EE F0F5EE'],
+      navy: ['כחול ופליז', 'F0C987 F8E6C6 9DB0D8 DDE3F0 1F2A44 F4F5F7 F4F5F7'],
+      terracotta: ['טרקוטה', 'F6B8A3 FBE0D6 A9BFA3 DDE6D8 3D1206 FAF6F1 FAF6F1'],
+      ocean: ['ים', '8FDCD3 D3F1EE E6C48A F2E6CF 00302F EFF6F5 EFF6F5'],
+      plum: ['שזיף', 'E9B8DA F6E0EF E3C277 F4E7C8 2B0C23 FAF4F7 FAF4F7'],
+      sky: ['שמיים', 'A9C8FA DCE7FD F5A66E FCE3D1 0A2257 F3F7FD F3F7FD'],
+      coral: ['אלמוג', 'FFB8A8 FFE2DA 7FCBC3 D6EEEB 4A110A FFF7F3 FFF7F3'],
+      // Dark: y p k c bg, then the cards, their fills, text, soft text, lines.
+      ink: ['דיו', '7FD1AE 1E3B33 C9B48A 3A3426 2A2E33 E6E7E9 0F1113', '1A1D20 24272B E6E7E9 A9ADB3 3A3E44 2D3035'],
+      midnight: ['חצות', 'F2B84B 3A3120 9DB7E8 243250 2B3650 E4E8F2 0E1526', '151D31 1A2339 E4E8F2 A8B3CB 37425E 2B3650'],
+    };
+    window.applyLook = (name) => {
+      const l = LOOKS[name] ?? LOOKS.logo, st = document.documentElement.style, c = (x) => '#' + x;
+      st.cssText = '';
+      document.documentElement.classList.toggle('dark', !!l[2]);
+      const [y, yt, p, pt, k, cr, bg] = l[1].split(' ');
+      const v = { y, yt, p, pt, k, c: cr, bg };
+      if (l[2]) {
+        const [surface, surface2, ink, ink2, outline, line] = l[2].split(' ');
+        Object.assign(v, { surface, 'surface-2': surface2, ink, 'ink-2': ink2, outline, line, primary: y, 'on-primary': bg, 'info-bg': yt, info: ink,
+          'success-bg': '214A22', success: 'B7E3B0', 'warning-bg': '47232D', warning: 'F4C4D0', 'danger-bg': '6B1A16', danger: 'F9DEDC' });
+        st.colorScheme = 'dark';
+      } else {
+        Object.assign(v, { 'surface-2': cr, primary: k, 'on-primary': cr, ink: k, 'info-bg': yt, info: k });
+        st.colorScheme = 'light';
+      }
+      for (const [n, x] of Object.entries(v)) st.setProperty('--' + n, c(x));
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', c(y));
+    };
+    applyLook(localStorage.getItem('look') || 'logo');
+  </script>
 </head>
 <body>
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
@@ -3074,7 +3126,24 @@
         h('div', { class: 'who' }, h('small', {}, 'שלום'), h('b', {}, me.name)),
         me.owner ? null : h('button', { class: 'mine-pill' + (s.tab === 'mine' ? ' on' : ''), onclick: () => goTab('mine'), html: WALLET },
           'שלי', payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null),
-        h('span', { class: 'date' }, `יום ${DAYS[now.getDay()]} · ${ddmm(iso)}`));
+        h('span', { class: 'date' }, `יום ${DAYS[now.getDay()]} · ${ddmm(iso)}`),
+        h('button', { class: 'gear', 'aria-label': 'הגדרות', onclick: () => { s.looks = true; render(); }, html: GEAR }));
+    }
+
+    const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+
+    // Settings (owner, 2026-12-18): for now the look, as in the admin app.
+    function looksSheet() {
+      const close = () => { s.looks = false; render(); };
+      const cur = localStorage.getItem('look') || 'logo';
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet' },
+        h('h3', {}, 'הגדרות'), h('div', { class: 'sub' }, 'מראה · נשמר בטלפון הזה'),
+        h('div', { class: 'looks' }, ...Object.entries(LOOKS).map(([id, l]) => {
+          const [y, , p, , k] = l[1].split(' ');
+          return h('button', { class: id === cur ? 'on' : '', onclick: () => { localStorage.setItem('look', id); applyLook(id); render(); } },
+            h('span', { class: 'sw', 'aria-hidden': 'true', html: [y, p, k].map((x) => `<i style="background:#${x}"></i>`).join('') }), l[0]);
+        })),
+        h('button', { class: 'ghost', onclick: close }, 'סגירה'))];
     }
 
     // --- tasks (owner, 2026-12-17) -------------------------------------------------------------
@@ -3443,6 +3512,7 @@
       if (me?.owner && s.tab === 'mine') s.tab = 'home';
       if (!TAB_TITLES[s.tab]) s.tab = 'home';
       document.body.append(tabbar());
+      if (s.looks) document.body.append(...looksSheet());
       const header = h('header', {}, topRow(me), s.tab === 'home'
         ? h('div', { class: 'hello-row' }, h('h1', {}, greeting()), h('span', { class: 'snail', 'aria-hidden': 'true', html: SNAIL }))
         : h('h1', {}, TAB_TITLES[s.tab]));
