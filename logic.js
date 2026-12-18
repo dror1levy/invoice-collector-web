@@ -182,9 +182,26 @@ function mergeRenumbered(lines) {
 
 /** Units in a pack the line names ("(10 יח)", "מארז 10 יח'", "מארז*24"); null for none. Not "3pcs". As on the phone. */
 export function packSize(description) {
-  const m = /(\d+)\s*יח(?:ידות|'|׳)?(?![א-ת])/.exec(description) ?? /מארז\s*\*?\s*(\d+)/.exec(description);
+  // "מארז 6 קופסאות … כל קופסא 100 יח'": the pack is of 6 (owner, 2026-12-18).
+  const m = /מארז\s*\*?\s*(\d+)/.exec(description) ?? /(\d+)\s*יח(?:ידות|'|׳)?(?![א-ת])/.exec(description);
   const n = m ? parseInt(m[1], 10) : NaN;
   return n >= 2 && n <= 1000 ? n : null;
+}
+
+/** Below this a unit (before VAT) is too cheap to be sold alone: the count is what the pack holds. As on the phone. */
+export const MIN_UNIT_PRICE = 1;
+
+/**
+ * Each line's pack, the owner not having chosen (owner, 2026-12-18), as on the phone: the count its
+ * name gives when it names a pack sold to be opened ("מארז", "פאקט", "שישייה") or a unit would cost
+ * at least [MIN_UNIT_PRICE]. "פלסטר 48 יח'" at 5.50 is a box of plasters.
+ */
+export function guessPacks(lines) {
+  return lines.map((r) => {
+    const n = packSize(r.description);
+    if (n == null) return null;
+    return /מארז|פאקט|שישי?יה/.test(r.description) || r.unitPrice == null || r.unitPrice / n >= MIN_UNIT_PRICE ? n : null;
+  });
 }
 
 /**
@@ -214,7 +231,7 @@ export function perUnit(purchases, packs) {
  * rows: product lines {groupId, groupTitle, documentId, invoiceDate, invoiceNumber, description, sku, quantity, unitPrice, lineTotal}
  * invoices: {groupId, groupTitle, documentId, date, number, amountBeforeVat, total}
  */
-export function buildCatalog(rows, invoices) {
+export function buildCatalog(rows, invoices, packs = new Map()) {
   const byGroup = new Map();
   const groupOf = (id, title) => {
     if (!byGroup.has(id)) byGroup.set(id, { groupId: id, title, products: [], invoices: [] });
@@ -231,10 +248,14 @@ export function buildCatalog(rows, invoices) {
   for (const [k, { list, former }] of mergeRenumbered(lines)) {
     list.sort((a, b) => (a.invoiceDate ?? '').localeCompare(b.invoiceDate ?? '') || a.documentId - b.documentId);
     const last = list[list.length - 1];
+    // The owner's choice (owner, 2026-12-18): 1 = the pack whole, N = a pack of N by the unit; else guessed.
+    const chosen = packs.get(last.groupId);
+    const set = [k.split('\u0000')[1], ...former].map((x) => chosen?.get(x)).find((x) => x != null) ?? null;
     const purchases = perUnit(list.map((r) => ({
       date: r.invoiceDate, quantity: r.quantity, unitPrice: r.unitPrice, documentId: r.documentId, invoiceNumber: r.invoiceNumber, orderNumber: r.orderNumber ?? null,
       amount: r.lineTotal ?? (r.quantity != null && r.unitPrice != null ? round2(r.quantity * r.unitPrice) : null),
-    })), list.map((r) => packSize(r.description)));
+    })), set == null ? guessPacks(list) : list.map(() => (set === 1 ? null : set)));
+    const named = [...list].reverse().map((r) => packSize(r.description)).find((x) => x != null) ?? null;
     const priced = purchases.filter((p) => p.unitPrice != null);
     const before = priced.length >= 2 ? priced[priced.length - 2].unitPrice : null;
     const lastPrice = priced.length ? priced[priced.length - 1].unitPrice : null;
@@ -244,6 +265,10 @@ export function buildCatalog(rows, invoices) {
       name: last.description.trim(),
       sku: [...list].reverse().find((r) => r.sku)?.sku ?? null,
       purchases,
+      packNamed: named,
+      packSet: set,
+      packAsked: named != null || set != null,
+      packNow: set ?? [...purchases].reverse().find((b) => (b.pack ?? 1) > 1)?.pack ?? 1,
       lastPrice,
       lastDate: purchases[purchases.length - 1].date,
       totalQuantity: purchases.reduce((s, p) => s + (p.quantity ?? 0), 0),

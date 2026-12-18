@@ -939,6 +939,8 @@ img.dpick-pic { background: #fff; }
 .np-picked { border: 1.5px solid var(--primary); cursor: default; }
 .np-thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--surface-2); flex: none; }
 .np-actions { justify-content: flex-start; }
+.np-pack .button { padding: 8px 16px; font-size: 14px; }
+.np-pack .np-pack-count { width: 90px; flex: none; }
 .count-badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--surface-2); font-size: 12px; text-align: center; }
 .text-tab.on .count-badge { background: var(--primary); color: #fff; }
 .new-product > button.text { align-self: flex-start; }

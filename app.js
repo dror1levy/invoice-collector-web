@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=107';
-import { Data } from './data.js?v=107';
-import { timeChart } from './charts.js?v=107';
-import * as M from './money.js?v=107';
-import { account, matchAll, merge, parseStatement } from './card.js?v=107';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=107';
-import * as S from './orders.js?v=107';
-import * as Pay from './pay.js?v=107';
-import * as R from './rises.js?v=107';
+import { CONFIG } from './config.js?v=108';
+import { Data } from './data.js?v=108';
+import { timeChart } from './charts.js?v=108';
+import * as M from './money.js?v=108';
+import { account, matchAll, merge, parseStatement } from './card.js?v=108';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=108';
+import * as S from './orders.js?v=108';
+import * as Pay from './pay.js?v=108';
+import * as R from './rises.js?v=108';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=107';
+} from './logic.js?v=108';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1330,7 +1330,7 @@ function supplierView(groupId) {
 // --- new products waiting for approval (NewProductsScreen; owner, 2026-12-18) ----------------
 // Each is approved as a new product (its name edited first if wanted), joined to a product the
 // supplier already has, or ignored. The decision is left in Drive; the phone applies it.
-const newProducts = { group: null, drafts: new Map(), picked: new Map(), search: new Map() };
+const newProducts = { group: null, drafts: new Map(), picked: new Map(), search: new Map(), packs: new Map() };
 const waitingSuppliers = () => state.data.catalog().filter((s) => s.pending?.length);
 /** The request's id for a waiting product (the key may be long and in Hebrew: a short hash). */
 function productCommandId(groupId, key) {
@@ -1422,10 +1422,25 @@ function pendingProductCard(s, p, signedIn) {
       find(q0);
     }
   }
+  // Sold whole or by the unit (owner, 2026-12-18): sent with the approval, as on the phone.
+  if (p.packAsked) {
+    const pack = newProducts.packs.get(id) ?? p.packNow;
+    const units = pack > 1;
+    const count = h('input', { class: 'search np-pack-count', type: 'number', min: '2', max: '1000', value: String(units ? pack : p.packNamed ?? 2), 'aria-label': 'יחידות באריזה',
+      oninput: (e) => { const n = parseInt(e.target.value, 10); if (n >= 2 && n <= 1000) newProducts.packs.set(id, n); } });
+    const choose = (n) => { newProducts.packs.set(id, n); render(); };
+    add(h('div', { class: 'field-label' }, 'איך נמכר'),
+      h('div', { class: 'toolbar np-pack' },
+        h('button', { class: 'button' + (units ? ' tonal' : ' primary'), type: 'button', onclick: () => choose(1) }, 'אריזה שלמה'),
+        h('button', { class: 'button' + (units ? ' primary' : ' tonal'), type: 'button', onclick: () => choose(units ? pack : p.packNamed ?? 2) }, 'מפורק ליחידות'),
+        units ? count : null),
+      h('div', { class: 'muted small' }, units ? `המחיר ליחידה: מחיר האריזה חלקי ${pack}.` : 'המחיר והכמות לאריזה, כמו בחשבונית.'));
+  }
   add(h('div', { class: 'actions np-actions' },
     h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => {
       const n = (newProducts.drafts.get(id) ?? p.name).trim();
-      send('product_approve', { nick: n && n !== p.name.trim() ? n : '' });
+      const pack = newProducts.packs.get(id);
+      send('product_approve', { nick: n && n !== p.name.trim() ? n : '', ...(pack != null ? { pack } : {}) });
     } }, 'אשר כמוצר חדש'),
     h('button', { class: 'button tonal', type: 'button', disabled: !signedIn || null, onclick: () => {
       if (confirm(`להתעלם מ"${p.name}"? הוא לא יופיע במוצרים של הספק, בהזמנות ובאתר. הרכישות שלו עדיין נספרות.`)) send('product_ignore', {});
