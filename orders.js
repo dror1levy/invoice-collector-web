@@ -67,12 +67,52 @@ export function colors(text) {
     if (!hit) continue;
     if (!out.has(hit[1])) out.set(hit[1], { word: hit[0], rgb: hit[1] });
   }
-  return [...out.values()].slice(0, 3);
+  // "ירוק זית" is olive, not green and olive.
+  if (out.has(0x5B6236)) out.delete(0x2E7D32);
+  const n = ` ${normalize(text)} `;
+  const mix = MIXED.some((m) => n.includes(`${m} `)); // "במגוון צבעים" too
+  return mix ? [{ word: 'mix', rgb: null, mix: true }, ...[...out.values()].slice(0, 2)] : [...out.values()].slice(0, 3);
 }
 
 /** A product's colors: its exact ones (from the maker), else those in its names (not for flavors). */
 export const productColors = (p) => (p.swatches.length ? p.swatches.map((rgb) => ({ word: '', rgb }))
   : NO_COLORS.some((w) => p.cat.includes(w)) ? [] : colors(`${p.name} ${p.nick}`));
+
+/** Hebrew names of the colors, by how they look (Stock.NAMES). */
+const COLOR_NAMES = new Map([
+  [0x1A1A1A, 'שחור'], [0xFFFFFF, 'לבן'], [0xC62828, 'אדום'], [0x1E5AA8, 'כחול'], [0x1B2A4A, 'נייבי'],
+  [0x6EC1E4, 'תכלת'], [0x1AA6A6, 'טורקיז'], [0x2E7D32, 'ירוק'], [0x5B6236, 'ירוק זית'], [0xB5A36A, 'חאקי'],
+  [0x81613C, 'קויוט'], [0xC8A878, 'טאן'], [0xD9C7A3, 'בז׳'], [0x6D4C2F, 'חום'], [0x8A8A8A, 'אפור'],
+  [0xF2C200, 'צהוב'], [0xEF7D1A, 'כתום'], [0xE88BB0, 'ורוד'], [0x7B3FA0, 'סגול'], [0xC9A227, 'זהב'],
+  [0xBFC4C8, 'כסוף'], [0x6E1A2B, 'בורדו'], [null, 'הסוואה'],
+]);
+/** Words for several colors at once (as normalize makes them). */
+const MIXED = ['מגוונ צבעימ', 'צבעימ שונימ', 'צבעוני', 'צבעונית', 'צבעוניימ', 'צבעוניות', 'multicolor', 'multi color', 'assorted colors'];
+const COLOR_FIELDS = ['צבע', 'צבעים', 'גוון'];
+const colorName = (c) => (c.mix ? 'מגוון צבעים' : c.word ? COLOR_NAMES.get(c.rgb) ?? '' : '');
+
+/**
+ * The color shown under a product's name (Stock.colorTag): what its spec says ("צבע: ירוק זית")
+ * as written, else the color words in its names; null when none is said (owner, 2026-12-18).
+ */
+export function colorTag(names, spec = '', exact = [], noColors = false) {
+  const own = exact.map((rgb) => ({ word: '', rgb }));
+  for (const line of String(spec ?? '').split('\n')) {
+    const i = line.indexOf(':');
+    if (i <= 0 || i > 40 || !COLOR_FIELDS.includes(line.slice(0, i).trim())) continue;
+    const value = line.slice(i + 1).trim();
+    if (value) return { swatches: own.length ? own : colors(value), label: value };
+  }
+  // At a supplier of flavors ("Black Cuba") only "מגוון צבעים" is a color.
+  const named = colors(names).filter((c) => !noColors || c.mix);
+  const swatches = own.length && !noColors ? own : named;
+  return swatches.length ? { swatches, label: named.map(colorName).join(', ') } : null;
+}
+
+/** A product's color under its name. */
+export const productColorTag = (p) => colorTag(`${p.name} ${p.nick}`, p.spec, p.swatches, noColors(p.cat));
+/** A category where a color word is a flavor or a brand ("Black Cuba"), not a color. */
+export const noColors = (cat) => NO_COLORS.some((w) => String(cat ?? '').includes(w));
 
 // --- the state ----------------------------------------------------------------------------------
 const strings = (a) => (Array.isArray(a) ? a.map(String).filter((x) => x.trim()) : []);

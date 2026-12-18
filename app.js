@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=111';
-import { Data } from './data.js?v=111';
-import { timeChart } from './charts.js?v=111';
-import * as M from './money.js?v=111';
-import { account, matchAll, merge, parseStatement } from './card.js?v=111';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=111';
-import * as S from './orders.js?v=111';
-import * as Pay from './pay.js?v=111';
-import * as R from './rises.js?v=111';
+import { CONFIG } from './config.js?v=112';
+import { Data } from './data.js?v=112';
+import { timeChart } from './charts.js?v=112';
+import * as M from './money.js?v=112';
+import { account, matchAll, merge, parseStatement } from './card.js?v=112';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=112';
+import * as S from './orders.js?v=112';
+import * as Pay from './pay.js?v=112';
+import * as R from './rises.js?v=112';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=111';
+} from './logic.js?v=112';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1009,6 +1009,16 @@ const stockRoot = (p) => p.name.replace(/\s*\(.*\)\s*$/, '').trim();
 
 /** The product's name as the phone's supplier and product screens show it: the list's, else the invoice's. */
 function nameOf(groupId, p) { const sp = stockOf(groupId, p); return sp ? stockShown(sp) : p.name; }
+/**
+ * Its color tag (owner, 2026-12-18): the list's spec or names, else the invoice's name; at a
+ * supplier of smoking, snus or drinks ("LIN BLACK CUBA") only "מגוון צבעים".
+ */
+function colorOf(groupId, p) {
+  const sp = stockOf(groupId, p);
+  if (!sp) return S.colorTag(p.name, '', [], flavorSuppliers().has(+groupId));
+  const exact = (sp.swatches ?? []).map((x) => parseInt(String(x).replace(/^#/, ''), 16)).filter(Number.isFinite);
+  return S.colorTag(`${sp.name} ${sp.nick ?? ''}`, sp.spec, exact, S.noColors(sp.cat));
+}
 /** Its kind: the list's sub-category, else category ('' for none). */
 function kindOf(groupId, p) { const sp = stockOf(groupId, p); return sp ? sp.sub || sp.cat || '' : ''; }
 /** The barcodes learned by scanning in the store (a linked product's with its main one's). */
@@ -1047,7 +1057,7 @@ function barcodeMark(groupId, p) {
 
 function productRow(s, p) {
   return h('a', { class: 'row', href: `#/product/${s.groupId}/${encodeURIComponent(p.key)}` },
-    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, nameOf(s.groupId, p)),
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, nameOf(s.groupId, p), colorTagView(colorOf(s.groupId, p))),
       h('div', { class: 'muted' }, `${p.purchaseCount} קניות · סה״כ ${qty(p.totalQuantity)} יח׳`), barcodeMark(s.groupId, p)),
     h('div', { class: 'row-end' }, h('div', { class: 'amount' }, money(shown(p.lastPrice, p.lastDate))), changePill(p.lastChangePercent)));
 }
@@ -1078,6 +1088,16 @@ function supplierKinds() {
   }
   for (const [id, ks] of Object.entries(KINDS_SET)) out.set(+id, new Set(ks));
   return out;
+}
+
+/** The suppliers of smoking, snus or drinks (their kinds 2, 4 and 6), for as long as the list stays the same. */
+let flavorsOf = { list: undefined, ids: new Set() };
+function flavorSuppliers() {
+  if (flavorsOf.list !== stock.list) {
+    const ids = new Set([...supplierKinds()].filter(([, ks]) => [2, 4, 6].some((k) => ks.has(k))).map(([id]) => id));
+    flavorsOf = { list: stock.list, ids };
+  }
+  return flavorsOf.ids;
 }
 
 // The app's pastels (Theme.kt pastelFor): the same color for a name every time (Java's String.hashCode).
@@ -5117,13 +5137,18 @@ function onLongPress(node, fn) {
   return node;
 }
 
-/** The colors named in a product's name, as small round swatches (camouflage as a mix). */
-function colorDots(list) {
-  if (!list.length) return null;
-  return h('span', { class: 'ord-cdots' }, list.map((c) => h('span', {
-    class: 'ord-cdot' + (c.rgb == null ? ' camo' : ''), title: c.word || null, 'aria-label': c.word || null,
-    style: c.rgb != null ? `background:#${c.rgb.toString(16).padStart(6, '0')}` : null,
-  })));
+/**
+ * A product's color as a tag beside its name: a small swatch and the color's name, when its spec or
+ * name says one (owner, 2026-12-18); nothing otherwise. Shown with a picture too.
+ */
+function colorTagView(tag) {
+  if (!tag) return null;
+  return h('span', { class: 'color-tag' },
+    tag.swatches.map((c) => h('span', {
+      class: 'ord-cdot' + (c.mix ? ' mix' : c.rgb == null ? ' camo' : ''),
+      style: !c.mix && c.rgb != null ? `background:#${c.rgb.toString(16).padStart(6, '0')}` : null,
+    })),
+    tag.label ? h('span', { class: 'color-name' }, tag.label) : null);
 }
 
 /** The suppliers' contacts as named in the phone book, kept in this browser only. */
@@ -5284,7 +5309,7 @@ function orderLine(l, order, s, fresh) {
     p?.image ? h('img', { class: 'thumb ord-thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
     h('div', { class: 'ord-line-main' },
       h('div', { class: 'ord-line-head' }, h('span', { class: 'ord-line-title' }, l.title),
-        p?.image ? null : colorDots(p ? S.productColors(p) : S.colors(r.text)),
+        colorTagView(p ? S.productColorTag(p) : S.colorTag(r.text)),
         h('span', { class: 'grow' }), otherSupplierMenu(r, order.supplier?.id ?? null, s)),
       h('div', { class: 'ord-line-pills' }, isNew ? pill('חדש', 'primary') : null, levelPill(r.level), meta ? h('span', { class: 'muted ord-meta' }, meta) : null),
       r.note ? h('div', { class: 'muted ord-note' }, r.note) : null,
@@ -5550,7 +5575,7 @@ function productLine(p, s, folderImg = '') {
   return h('button', { class: 'row ord-pline', type: 'button', onclick: () => productDialog(p, s) },
     image ? h('img', { class: 'thumb', src: image, alt: '', loading: 'lazy' }) : null,
     h('div', { class: 'row-main grow' },
-      h('div', { class: 'ord-line-head' }, h('span', { class: 'strong ord-pname' }, S.shown(p)), image ? null : colorDots(S.productColors(p))),
+      h('div', { class: 'ord-line-head' }, h('span', { class: 'strong ord-pname' }, S.shown(p)), colorTagView(S.productColorTag(p))),
       h('div', { class: 'muted cc-ellipsis' }, [s.supplier(p.sid)?.title, p.nick ? p.name : null].filter(Boolean).join(' · '))),
     p.codes.length ? h('span', { class: 'ord-has-code', title: 'ברקודים שנלמדו בסריקה' }, oicon('barcode', 20)) : null);
 }

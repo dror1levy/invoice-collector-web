@@ -156,17 +156,20 @@
     .line-items .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .line-items .ph { width: 34px; height: 34px; border-radius: 8px; background: var(--line); flex: none; }
     .photo { width: 100%; max-height: 240px; object-fit: contain; background: #fff; border-radius: 14px; }
+    .ctag { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 6px; padding: 1px 8px; vertical-align: middle;
+      border: 1px solid var(--outline); border-radius: 99px; font-size: 12px; font-weight: 400; color: var(--ink-2); white-space: nowrap; max-width: 14em; overflow: hidden; }
+    .ctag span { margin-inline-start: 2px; overflow: hidden; text-overflow: ellipsis; }
+    .ctag i { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 1px solid var(--outline); display: inline-block; }
     /* The price to the customer (owner, 2026-12-18): the only price the employees see. */
     .cprice { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-2, #f4f1ea); border-radius: 14px; padding: 10px 14px; }
     .cprice span { font-weight: 600; font-size: 14px; }
     .cprice b { font-size: 24px; direction: ltr; unicode-bidi: isolate; }
     .item .t .meta .cp { font-weight: 700; color: var(--ink); direction: ltr; unicode-bidi: isolate; }
-    .dots { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
-    .dots i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--outline); display: inline-block; }
     .has-code { display: inline-flex; align-items: center; justify-content: center; margin-inline-start: 6px; vertical-align: middle;
       padding: 2px 6px; border-radius: 6px; background: var(--primary); color: var(--on-primary); }
     .has-code svg { width: 15px; height: 15px; fill: currentColor; }
-    .dots i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
+    .ctag i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
+    .ctag i.mix { background: conic-gradient(#E24B4A, #EF9F27, #639922, #378ADD, #7F77DD, #E24B4A); }
     .banner .acts { display: flex; flex-direction: column; gap: 6px; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
     .banner.install { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -1033,13 +1036,42 @@
     /** A barcode mark in the list: a scan finds this product; no mark, scan it once to teach it (owner, 2026-12-07). */
     const hasCode = (p) => (p.codes ?? []).length > 0 || invoiceCodes(p).length > 0;
     const codeMark = (p) => hasCode(p) ? h('span', { class: 'has-code', title: 'יש ברקוד', 'aria-label': 'יש ברקוד', html: '<svg viewBox="0 0 24 24"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/></svg>' }) : null;
-    const productDots = (p) => (p.swatches?.length
-      ? h('span', { class: 'dots' }, p.swatches.map((c) => h('i', { style: `background:${c}` })))
-      : NO_COLORS.some((c) => (p.cat ?? '').includes(c)) ? null : dots(`${p.name} ${p.nick ?? ''}`));
-    const dots = (text) => {
-      const cs = colorsOf(text);
-      return cs.length ? h('span', { class: 'dots' }, cs.map(([c, w]) => h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}`, title: w }))) : null;
+    // A product's color as a tag beside its name (owner, 2026-12-18: a tag, not dots): what its spec
+    // says ("צבע: ירוק זית") as written, else the color words in its names (Stock.colorTag in the app).
+    const COLOR_NAMES = {
+      '#1A1A1A': 'שחור', '#FFFFFF': 'לבן', '#C62828': 'אדום', '#1E5AA8': 'כחול', '#1B2A4A': 'נייבי', '#6EC1E4': 'תכלת',
+      '#1AA6A6': 'טורקיז', '#2E7D32': 'ירוק', '#5B6236': 'ירוק זית', '#B5A36A': 'חאקי', '#81613C': 'קויוט', '#C8A878': 'טאן',
+      '#D9C7A3': 'בז׳', '#6D4C2F': 'חום', '#8A8A8A': 'אפור', '#F2C200': 'צהוב', '#EF7D1A': 'כתום', '#E88BB0': 'ורוד',
+      '#7B3FA0': 'סגול', '#C9A227': 'זהב', '#BFC4C8': 'כסוף', '#6E1A2B': 'בורדו', camo: 'הסוואה',
     };
+    const MIXED = ['מגוונ צבעימ', 'צבעימ שונימ', 'צבעוני', 'צבעונית', 'צבעוניימ', 'צבעוניות', 'multicolor', 'multi color', 'assorted colors'];
+    const COLOR_FIELDS = ['צבע', 'צבעים', 'גוון'];
+    /** The swatches ('#RRGGBB', 'camo' or 'mix') and names of the colors in [text]; "ירוק זית" is olive alone. */
+    function colorSwatches(text) {
+      let cs = colorsOf(text);
+      if (cs.some(([c]) => c === '#5B6236')) cs = cs.filter(([c]) => c !== '#2E7D32');
+      const mix = MIXED.some((m) => ` ${norm(text)} `.includes(`${m} `));
+      return mix ? [['mix', 'מגוון צבעים'], ...cs.slice(0, 2)] : cs;
+    }
+    function colorTagOf(names, spec = '', exact = [], noColors = false) {
+      const own = exact.map((c) => [c, '']);
+      for (const line of String(spec ?? '').split('\n')) {
+        const i = line.indexOf(':');
+        if (i <= 0 || i > 40 || !COLOR_FIELDS.includes(line.slice(0, i).trim())) continue;
+        const value = line.slice(i + 1).trim();
+        if (value) return { swatches: own.length ? own : colorSwatches(value), label: value };
+      }
+      const named = colorSwatches(names).filter(([c]) => !noColors || c === 'mix'); // a flavor ("Black Cuba"): only "מגוון צבעים"
+      const swatches = own.length && !noColors ? own : named;
+      return swatches.length ? { swatches, label: named.map(([c]) => (c === 'mix' ? 'מגוון צבעים' : COLOR_NAMES[c] ?? '')).join(', ') } : null;
+    }
+    const tagView = (tag) => (tag ? h('span', { class: 'ctag' },
+      ...tag.swatches.map(([c]) => h('i', { class: c === 'camo' || c === 'mix' ? c : null, style: c === 'camo' || c === 'mix' ? null : `background:${c}` })),
+      tag.label ? h('span', {}, tag.label) : null) : null);
+    /** The color tag of product [p], or of a product named by hand ([text]). */
+    const colorTagView = (p, text = '') => tagView(p
+      ? colorTagOf(`${p.name} ${p.nick ?? ''}`, p.spec, p.swatches ?? [], NO_COLORS.some((c) => (p.cat ?? '').includes(c)))
+      : colorTagOf(text));
 
     /** The owner's spec: its "name: value" lines as a grid like the maker's specs, the other lines as text. */
     function specView(spec) {
@@ -1244,7 +1276,7 @@
       // barcode waits for its product: then a tap on the row ties it.
       return h('div', { class: 'item', role: 'button', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : s.linking ? null : quickLevels(p));
     }
 
@@ -1271,7 +1303,7 @@
       return h('button', { class: 'item', onclick: () => { s.open = ordered ? null : r.pid ? { pid: r.pid } : { report: r.id }; if (s.open) render(); } },
         p?.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' },
-          h('div', { class: 'name' }, p ? shown(p) : r.text, p ? productDots(p) : dots(r.text)),
+          h('div', { class: 'name' }, p ? shown(p) : r.text, p ? colorTagView(p) : colorTagView(null, r.text)),
           h('div', { class: 'meta' }, (ordered ? [`הוזמן ${when(r.orderedAt)}`]
             : [r.level === 'out' ? null : r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)]).filter(Boolean).join(' · '))),
         h('span', { class: `pill ${ordered ? 'ord' : r.level}` }, ordered ? 'הוזמן' : levelText(r.level)));
@@ -3255,7 +3287,7 @@
             const n = v.totals.get(`p:${p.id}`);
             return h('button', { class: 'item', onclick: () => countPick(p) },
               p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
-              h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), productDots(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+              h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
               n ? h('span', { class: 'pill now' }, `נספרו ${qtyText(n)}`) : null);
           }),
           !found.length ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת או סרוק את הברקוד.') : null,
