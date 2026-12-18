@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=116';
-import { Data } from './data.js?v=116';
-import { timeChart } from './charts.js?v=116';
-import * as M from './money.js?v=116';
-import { account, matchAll, merge, parseStatement } from './card.js?v=116';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=116';
-import * as S from './orders.js?v=116';
-import * as Pay from './pay.js?v=116';
-import * as R from './rises.js?v=116';
+import { CONFIG } from './config.js?v=117';
+import { Data } from './data.js?v=117';
+import { timeChart } from './charts.js?v=117';
+import * as M from './money.js?v=117';
+import { account, matchAll, merge, parseStatement } from './card.js?v=117';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=117';
+import * as S from './orders.js?v=117';
+import * as Pay from './pay.js?v=117';
+import * as R from './rises.js?v=117';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=116';
+} from './logic.js?v=117';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1696,12 +1696,24 @@ function priceTyped(t) {
 }
 
 /** Saves a product's price to the customer ([v]: null for none) on the shared list, and keeps it in this browser's copy. */
-async function savePrice(p, v) {
-  await ordCall('edit', { pid: p.id, price: v });
-  p.price = v;
-  if (stock.list) localSet(STOCK_CACHE, JSON.stringify({ ...stock.list.raw, reports: [] }));
-  // The orders' own copy of the list is read again in the background.
-  if (ord.started) ordLoad(true);
+// One price at a time, tried again a few times (owner, 2026-12-18: priced fast with Tab, each save
+// and two readings of the lists went out at once, and the server, out of instances, refused many:
+// "Failed to fetch"). The lists are read again once, when the saving stops for a while.
+let priceQueue = Promise.resolve(), priceReload = null;
+function savePrice(p, v) {
+  const job = priceQueue.then(async () => {
+    for (let i = 0; ; i++) {
+      try { await ordCall('edit', { pid: p.id, price: v }); break; }
+      // A refusal by its rules (not allowed, the sign-in ran out) is not tried again.
+      catch (e) { if (i >= 4 || /פג|לא תקף|not allowed|unknown/.test(e.message ?? '')) throw e; await new Promise((r) => setTimeout(r, 1000 * 2 ** i)); }
+    }
+    p.price = v;
+    if (stock.list) localSet(STOCK_CACHE, JSON.stringify({ ...stock.list.raw, reports: [] }));
+    clearTimeout(priceReload);
+    priceReload = setTimeout(() => { if (ord.started) ordLoad(true); }, 5000);
+  });
+  priceQueue = job.catch(() => {});
+  return job;
 }
 
 /**
