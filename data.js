@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=109';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=110';
 
 const SEPARATOR = '\n';
 
@@ -51,6 +51,20 @@ export class Data {
 
   get hasMembers() {
     return this.groupCols.has('keywords') && rows(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name='group_suppliers'").length > 0;
+  }
+
+  /**
+   * Every supplier by category (phone's v22; owner, 2026-12-18): [{name, suppliers: [name]}] in the
+   * categories' order, those with none last (name null); empty when the backup has no categories.
+   */
+  supplierCategories() {
+    if (!rows(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name='supplier_categories'").length) return [];
+    const cats = rows(this.db, 'SELECT id, name FROM supplier_categories ORDER BY sort, id');
+    const names = rows(this.db, 'SELECT name, category_id FROM supplier_names ORDER BY name');
+    const known = new Set(cats.map((c) => c.id));
+    const out = cats.map((c) => ({ name: c.name, suppliers: names.filter((n) => n.category_id === c.id).map((n) => n.name) }));
+    out.push({ name: null, suppliers: names.filter((n) => !known.has(n.category_id)).map((n) => n.name) });
+    return out.filter((c) => c.suppliers.length);
   }
 
   /** The owner's supplier names: {id, name, reads: [{name, taxId}]}. */

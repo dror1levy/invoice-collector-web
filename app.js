@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=109';
-import { Data } from './data.js?v=109';
-import { timeChart } from './charts.js?v=109';
-import * as M from './money.js?v=109';
-import { account, matchAll, merge, parseStatement } from './card.js?v=109';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=109';
-import * as S from './orders.js?v=109';
-import * as Pay from './pay.js?v=109';
-import * as R from './rises.js?v=109';
+import { CONFIG } from './config.js?v=110';
+import { Data } from './data.js?v=110';
+import { timeChart } from './charts.js?v=110';
+import * as M from './money.js?v=110';
+import { account, matchAll, merge, parseStatement } from './card.js?v=110';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=110';
+import * as S from './orders.js?v=110';
+import * as Pay from './pay.js?v=110';
+import * as R from './rises.js?v=110';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=109';
+} from './logic.js?v=110';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1242,8 +1242,20 @@ function productsView(query = '') {
     newProductsCard(null),
     recentIncreases(suppliers),
     results,
+    supplierCategoriesCard(),
     h('div', { class: 'toolbar' }, h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
     vatSwitch());
+}
+
+/** Every supplier, not only those of goods, by category as in the app's settings (owner, 2026-12-18); each folded. */
+function supplierCategoriesCard() {
+  const cats = state.data.supplierCategories();
+  if (!cats.length) return null;
+  return card('כל הספקים לפי קטגוריה',
+    h('p', { class: 'note' }, 'הקטגוריה של ספק נקבעת באפליקציה, בכרטיס הספק.'),
+    cats.map((c) => h('details', { class: 'cat-group' },
+      h('summary', {}, h('span', {}, c.name ?? 'בלי קטגוריה'), pill(String(c.suppliers.length), c.name ? 'neutral' : 'warning')),
+      h('ul', { class: 'cat-list' }, c.suppliers.map((n) => h('li', {}, n))))));
 }
 
 /** The suppliers as names, two to a row: starred first, then by how much was bought before VAT (as on the phone). */

@@ -944,3 +944,9 @@ img.dpick-pic { background: #fff; }
 .count-badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--surface-2); font-size: 12px; text-align: center; }
 .text-tab.on .count-badge { background: var(--primary); color: #fff; }
 .new-product > button.text { align-self: flex-start; }
+/* Every supplier by category (owner, 2026-12-18). */
+.cat-group { border-top: 1px solid var(--grid); padding: 10px 0; }
+.cat-group:first-of-type { border-top: none; }
+.cat-list { margin: 8px 0 0; padding-inline-start: 20px; columns: 2; column-gap: 24px; }
+.cat-list li { break-inside: avoid; padding: 2px 0; }
+@media (max-width: 600px) { .cat-list { columns: 1; } }
