@@ -2795,7 +2795,27 @@
           order ? h('label', { class: 'field' }, 'מקדמה', depositIn) : null,
           h('label', { class: 'field' }, 'הערה', noteIn),
           pics.els,
-          h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף')];
+          h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'הוסף'),
+          ex ? h('button', { class: 'ghost danger-text', onclick: () => { s.rs = { kind: 'delete', type: rs.type }; render(); } },
+            order ? 'מחק את הבקשה' : 'מחק את ההצעה') : null];
+      } else if (rs.kind === 'delete') {
+        // Deleted while editing, after asking (owner, 2026-12-18): any of the three kinds, gone for everyone.
+        const order = r.type === 'order';
+        async function del() {
+          if (s.busy) return;
+          s.busy = true;
+          try { await call('requestDelete', { id: r.id }); }
+          catch (e) { alert(e.message); return; }
+          finally { s.busy = false; }
+          s.rs = null; s.reqId = null; s.req = null;
+          toast(order ? 'הבקשה נמחקה' : 'ההצעה נמחקה');
+          render(); scrollTo(0, 0);
+          loadReqs();
+        }
+        body = [h('h3', {}, order ? 'למחוק את הבקשה?' : 'למחוק את ההצעה?'),
+          h('div', { class: 'sub' }, `"${order ? `${r.name}: ${r.what}` : r.what}" תימחק מהרשימה אצל כולם, עם ההערות וההיסטוריה שלה.`),
+          h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
+          h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'ביטול')];
       } else if (rs.kind === 'note') {
         const noteIn = h('textarea', { rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : r.type === 'improve' ? 'למשל: ננסה את זה בשבוע הבא' : 'למשל: אפשר להזמין מהספק של הוויפים' });
         async function save() {
