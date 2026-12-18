@@ -548,6 +548,12 @@ form > .card + .card { margin-top: 14px; }
 .pricing-mark { min-width: 52px; font-size: 12px; text-align: center; color: var(--ink-2, #666); }
 .pricing-mark.ok { color: #2e7d32; font-size: 18px; }
 .pricing-mark.bad { color: var(--error, #b3261e); }
+.pricing-head { position: sticky; top: var(--head-h, 0px); z-index: 2; display: flex; gap: 10px; align-items: end; background: var(--surface); padding: 8px 4px; margin: -8px 0 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+.pricing-head .pricing-mark { min-width: 52px; }
+.pricing-cost-h, .pricing-cost { width: 110px; flex: none; text-align: center; }
+.pricing-price-h { width: 110px; flex: none; text-align: center; font-weight: 700; color: var(--ink); }
+.pricing-cost-h { color: var(--ink-2, #666); }
+.pricing-cost { color: var(--ink-2, #666); background: var(--surface-2); border-radius: 12px; padding: 8px 0; direction: ltr; unicode-bidi: isolate; }
 .muted.small, p.small { font-size: 12px; margin: 0; }
 .facts { background: var(--surface-3); border-radius: 24px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .facts-title { color: var(--primary); font-size: 14px; font-weight: 700; }
