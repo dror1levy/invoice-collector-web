@@ -389,6 +389,7 @@
     .tl-body .name { font-weight: 600; margin-top: 4px; }
     .tl-top { display: flex; align-items: center; gap: 8px; }
     .tl-top .amt { margin-inline-start: auto; font-weight: 800; }
+    .held-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--warning-bg); color: var(--warning); }
     .tl-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--ink); color: var(--surface); }
     .tl-bal { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
     .bicon { display: inline-flex; vertical-align: -4px; margin-inline-end: 6px; }
@@ -2648,6 +2649,7 @@
         n ? h('span', { class: 'idx' }, String(n)) : null,
         h('div', { class: 't' }, h('div', { class: 'name' }, c.name),
           meta ? h('div', { class: 'meta' }, meta) : null,
+          c.held ? h('div', {}, h('span', { class: 'held-badge' }, 'יש לו פריטים שמורים בחנות')) : null,
           c.balance > 0 ? termBar(c.term, true) : null),
         h('span', { class: 'amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance)));
     }
@@ -2718,7 +2720,9 @@
             c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null,
             // The time to pay, and more of it (owner, 2026-12-17).
             c.balance > 0 && c.term ? kv('זמן לתשלום', `${dayWords(c.term.days)}${c.term.extended ? `, הוארך עד ${dueWords(c.term.extended.until)}` : ''}`) : null,
-            c.balance > 0 ? termBar(c.term) : null),
+            c.balance > 0 ? termBar(c.term) : null,
+            // Kept in the store for them (owner, 2026-12-20).
+            c.held ? kv('שמור לו בחנות', c.held === 1 ? 'רכישה אחת' : `${c.held} רכישות`) : null),
           c.note ? h('div', { class: 'note-line' }, c.note) : null,
           h('div', { class: 'two' },
             h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ הוספת פריטים'),
@@ -2747,6 +2751,7 @@
                 h('div', { class: 'tl-body' },
                   h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
                     i === 0 ? h('span', { class: 'tl-badge' }, 'האחרון') : null,
+                    x.held ? h('span', { class: 'held-badge' }, 'שמור בחנות') : null,
                     line ? h('span', { class: 'amt' }, signedIls(x.type, x.amount)) : null),
                   x.note ? h('div', { class: 'name' }, x.note) : null,
                   line ? lineItems(x.items) : null,
@@ -2828,6 +2833,9 @@
     }
     const pricesSum = (items) => Math.round((items ?? []).reduce((t, x) => t + (x.price ?? 0) * (x.qty ?? 1), 0) * 100) / 100;
 
+    /** A purchase taken by the customer (the default) or kept in the store for them (owner, 2026-12-20). */
+    const heldSeg = (now, pick) => seg([[false, 'הלקוח לקח'], [true, 'נשמר לו בחנות']], now, pick);
+
     function debtSheet() {
       const c = s.debt, ds = s.ds;
       const close = () => { s.ds = null; render(); };
@@ -2843,13 +2851,15 @@
         const noteIn = h('input', { value: ex?.note ?? '', placeholder: 'לא חובה' });
         // The time to pay (owner, 2026-12-17): 14 days when new; an edit puts the days given right
         // (counted from the day the debt was opened), more days from today are an extension.
+        // Took it, or it is kept in the store for them (owner, 2026-12-20); took when not said.
+        let held = false;
         const days = daysPicker(ex?.days ?? 14, ex?.term?.start ?? isoToday(), [3, 7, 14, 30], 'ימים לתשלום');
         async function save() {
           const name = nameIn.value.trim();
           if (!name) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
           const amount = amountOf(amountIn.value);
           if (Number.isNaN(amount)) { amountIn.focus(); toast('הסכום לא תקין'); return; }
-          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), days: days.value(), ...(ex ? {} : { amount, items: picker.items() }) })) {
+          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), days: days.value(), ...(ex ? {} : { amount, items: picker.items(), held }) })) {
             s.ds = null; s.debtQuery = ''; toast(ex ? 'הפרטים נשמרו' : 'הלקוח נוסף'); render();
           }
         }
@@ -2859,6 +2869,7 @@
           h('label', { class: 'field' }, 'טלפון (לתזכורת בוואטסאפ)', phoneIn),
           ex ? null : h('div', { class: 'field' }, 'פריטים שלקח', picker.el),
           ex ? null : h('label', { class: 'field' }, 'קנה עכשיו ב-', amountIn),
+          ex ? null : h('div', { class: 'field' }, 'המוצר', heldSeg(held, (v) => { held = v; })),
           h('div', { class: 'field' }, ex ? 'זמן לתשלום (תיקון של מה שהוגדר)' : 'כמה ימים יש לו לשלם', days.el),
           ex?.term ? h('div', { class: 'sub' }, `נספר מהיום שהחוב נפתח, ${dueWords(ex.term.start)}.${ex.term.extended ? ` כרגע יש הארכה עד ${dueWords(ex.term.extended.until)}, והיא קובעת את המועד.` : ''} הלקוח ביקש עוד זמן? זו הארכה, לא תיקון:`) : null,
           ex?.term ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'extend', fromEdit: true }) }, debtIcon('time'), 'הארכת זמן לתשלום') : null,
@@ -2870,7 +2881,7 @@
           ...(ex ? [...ex.entries].sort((a, b) => b.at - a.at).map((x) => h('button', { class: 'item', onclick: () => openDebtSheet({ kind: 'entry', entry: x.kind, line: x, fromEdit: true }) },
             h('span', { class: `pill ${{ buy: 'out', pay: 'now', fix: 'other' }[x.kind]}` }, DEBT_KIND[x.kind]),
             h('div', { class: 't' }, h('div', { class: 'name' }, x.note || (x.items?.length ? x.items.map((i) => i.name).join(', ') : DEBT_KIND[x.kind])),
-              h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`)),
+              h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}${x.held ? ' · שמור בחנות' : ''}`)),
             h('span', { class: 'amt' }, signedIls(x.kind, x.amount)))) : []),
           // The follow-ups, a WhatsApp reminder's too, each edited or deleted (owner, 2026-12-16).
           ex?.contacts.length ? h('h3', { style: 'margin-top:14px' }, 'פניות') : null,
@@ -2886,6 +2897,7 @@
         const amountIn = moneyInput(ln ? Math.abs(ln.amount) : null);
         const noteIn = h('input', { value: ln?.note ?? '', placeholder: ds.entry === 'fix' ? 'חובה: מה תוקן ולמה' : ds.entry === 'buy' ? 'לא חובה, למשל: ישלם ביום חמישי' : 'לא חובה, למשל: מזומן' });
         const picker = ds.entry === 'pay' ? null : itemsPicker(ln?.items, autoAmount(amountIn, ln && pricesSum(ln.items) === Math.abs(ln.amount) ? Math.abs(ln.amount) : null));
+        let held = !!ln?.held;
         const title = ln ? `עריכת רישום: ${DEBT_KIND[ds.entry]}` : { buy: `${c.name} קנה בהקפה`, pay: `${c.name} שילם`, fix: 'תיקון טעות' }[ds.entry];
         // The debt as it would be without this line, for the warnings when it is edited.
         const base = c.balance - (ln ? (ln.kind === 'pay' ? -ln.amount : ln.amount) : 0);
@@ -2894,7 +2906,7 @@
           if (!amount) { amountIn.focus(); toast('כתוב סכום'); return; }
           if (ds.entry === 'fix' && !noteIn.value.trim()) { noteIn.focus(); toast('כתוב מה תוקן ולמה'); return; }
           if (ds.entry === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${ils(base)}. לרשום תשלום של ${ils(amount)}? היתרה תהיה זכות לטובתו.`)) return;
-          const line = { amount: ds.entry === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []) };
+          const line = { amount: ds.entry === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []), ...(ds.entry === 'buy' ? { held } : {}) };
           if (await debtCall(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind: ds.entry }), ...line })) {
             toast(ln ? 'הרישום עודכן' : 'נרשם'); back();
           }
@@ -2906,6 +2918,7 @@
           h('label', { class: 'field' }, 'סכום', amountIn),
           h('label', { class: 'field' }, ds.entry === 'fix' ? 'סיבה' : 'הערה', noteIn),
           picker ? h('div', { class: 'field' }, 'פריטים שלקח', picker.el) : null,
+          ds.entry === 'buy' ? h('div', { class: 'field' }, 'המוצר', heldSeg(held, (v) => { held = v; })) : null,
           h('button', { class: 'primary', onclick: save }, ln ? 'שמור' : 'רשום'),
           ln ? h('button', { class: 'ghost danger-text', onclick: () => openDebtSheet({ kind: 'deleteLine', entry: ds.entry, line: ln, fromEdit: ds.fromEdit }) }, 'מחק רישום') : null];
       } else if (ds.kind === 'deleteLine') {

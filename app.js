@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=122';
-import { Data } from './data.js?v=122';
-import { timeChart } from './charts.js?v=122';
-import * as M from './money.js?v=122';
-import { account, matchAll, merge, parseStatement } from './card.js?v=122';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=122';
-import * as S from './orders.js?v=122';
-import * as Pay from './pay.js?v=122';
-import * as R from './rises.js?v=122';
+import { CONFIG } from './config.js?v=123';
+import { Data } from './data.js?v=123';
+import { timeChart } from './charts.js?v=123';
+import * as M from './money.js?v=123';
+import { account, matchAll, merge, parseStatement } from './card.js?v=123';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=123';
+import * as S from './orders.js?v=123';
+import * as Pay from './pay.js?v=123';
+import * as R from './rises.js?v=123';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=122';
+} from './logic.js?v=123';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3238,12 +3238,14 @@ function debtCustomerDialog(link, ex) {
   const noteIn = h('input', { class: 'search', value: ex?.note ?? '', placeholder: 'לא חובה' });
   const amountIn = amountInput(null, 'לא חובה');
   const picker = ex ? null : debtItemsPicker([], followAmount(amountIn));
+  // Took it, or it is kept in the store for them (owner, 2026-12-20); took when not said.
+  let held = false;
   const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
     const name = nameIn.value.trim();
     if (!name) { nameIn.focus(); return; }
     const amount = num(amountIn.value);
     if (Number.isNaN(amount) || amount < 0) { amountIn.focus(); alert('הסכום לא תקין.'); return; }
-    const r = await debtAct('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items() }) });
+    const r = await debtAct('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items(), held }) });
     if (!r) return;
     e.target.closest('dialog').close();
     if (!ex) location.hash = debtLink(link, r.customer.id);
@@ -3252,6 +3254,7 @@ function debtCustomerDialog(link, ex) {
     field('שם', nameIn), field('טלפון (לתזכורת בוואטסאפ)', phoneIn),
     picker ? field('פריטים שלקח', picker.el) : null,
     ex ? null : field('קנה עכשיו ב-', amountIn),
+    ex ? null : field('המוצר', heldSeg(held, (v) => { held = v; })),
     field('הערה', noteIn),
     ex ? [h('h3', {}, 'רישומי החוב'),
       ex.entries.length ? h('div', { class: 'mn-small muted' }, 'לחיצה על רישום פותחת אותו לעריכה או למחיקה.') : h('p', { class: 'muted' }, 'אין עדיין רישומים.'),
@@ -3261,7 +3264,7 @@ function debtCustomerDialog(link, ex) {
       } },
         pill(DEBT_KIND[x.kind][0], DEBT_KIND[x.kind][1]),
         h('div', { class: 'grow' }, h('div', {}, x.note || (x.items?.length ? x.items.map((i) => i.name).join(', ') : DEBT_KIND[x.kind][0])),
-          h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}`)),
+          h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}${x.held ? ' · שמור בחנות' : ''}`)),
         h('b', {}, signedMoney(x.kind, x.amount)))),
       // The follow-ups, a WhatsApp reminder's too, each deleted after asking (owner, 2026-12-16).
       ex.contacts.length ? [h('h3', {}, 'פניות'), h('div', { class: 'mn-small muted' }, 'לחיצה על פנייה פותחת אותה לעריכה או למחיקה.'),
@@ -3300,12 +3303,16 @@ function debtCustomerDelete(link, c) {
     }, 'text danger')]);
 }
 
+/** A purchase taken by the customer (the default) or kept in the store for them (owner, 2026-12-20). */
+const heldSeg = (now, pick) => segRow([[false, 'הלקוח לקח'], [true, 'נשמר לו בחנות']], now, pick);
+
 /**
  * Bought on credit, paid back, a correction (plus or minus, with its reason); or [ln], one written already,
  * edited. [done]: opened from the customer's details, which it goes back to (with the customer as now) after.
  */
 function debtEntryDialog(c, kind, ln, done) {
   let sign = ln && ln.amount < 0 ? -1 : 1;
+  let held = !!ln?.held;
   const amountIn = amountInput(ln ? Math.abs(ln.amount) : null);
   const noteIn = h('input', { class: 'search', value: ln?.note ?? '', placeholder: kind === 'fix' ? 'חובה: מה תוקן ולמה' : kind === 'buy' ? 'לא חובה, למשל: ישלם ביום חמישי' : 'לא חובה, למשל: מזומן' });
   const picker = kind === 'pay' ? null : debtItemsPicker(ln?.items, followAmount(amountIn, ln && itemsSum(ln.items) === Math.abs(ln.amount) ? Math.abs(ln.amount) : null));
@@ -3317,7 +3324,7 @@ function debtEntryDialog(c, kind, ln, done) {
     if (!(amount > 0)) { amountIn.focus(); alert('כתוב סכום.'); return; }
     if (kind === 'fix' && !noteIn.value.trim()) { noteIn.focus(); alert('כתוב מה תוקן ולמה.'); return; }
     if (kind === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${money(base)}. לרשום תשלום של ${money(amount)}? היתרה תהיה זכות לטובתו.`)) return;
-    const line = { amount: kind === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []) };
+    const line = { amount: kind === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []), ...(kind === 'buy' ? { held } : {}) };
     const r = await debtAct(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind }), ...line });
     if (!r) return;
     e.target.closest('dialog').close();
@@ -3327,6 +3334,7 @@ function debtEntryDialog(c, kind, ln, done) {
     h('div', { class: 'mn-small muted' }, ln ? `נרשם על ידי ${ln.name} · ${whenText(ln.at)}. מה שהיה לפני העריכה נשמר.` : `חוב כרגע: ${money(c.balance)} · כל העובדים יראו את הרישום ומי רשם אותו.`),
     kind === 'fix' ? segRow([[1, 'להוסיף לחוב'], [-1, 'להוריד מהחוב']], sign, (v) => { sign = v; }) : null,
     picker ? field('פריטים שלקח', picker.el) : null,
+    kind === 'buy' ? field('המוצר', heldSeg(held, (v) => { held = v; })) : null,
     field('סכום', amountIn),
     field(kind === 'fix' ? 'סיבה' : 'הערה', noteIn)), [ln ? dlgButton('מחק רישום', () => debtLineDelete(c, ln, done), 'text danger') : null, done ? dlgButton('ביטול', () => done(c)) : closeBtn(), save], 'debt-dialog');
   (picker && !ln ? picker.el.querySelector('input') : amountIn).focus();
@@ -3397,7 +3405,8 @@ function debtsTab(link, id) {
     h('span', { class: 'grow' }, h('div', { class: 'strong' }, c.name),
       h('div', { class: 'mn-small muted' }, [c.balance > 0 && c.since ? sinceText(c.since) : null,
         c.lastContact ? `פנייה אחרונה: ${daysAgoText(c.lastContact.at)}, ${c.lastContact.name}` : c.balance > 0 ? 'עוד לא פנו אליו' : null,
-        c.archived && c.balance <= 0 ? 'בארכיון' : null].filter(Boolean).join(' · '))),
+        c.archived && c.balance <= 0 ? 'בארכיון' : null].filter(Boolean).join(' · ')),
+      c.held ? h('span', { class: 'held-badge' }, 'יש לו פריטים שמורים בחנות') : null),
     h('b', { class: c.balance > 0 ? 'danger-text' : '' }, money(c.balance)));
   // The search hides rows without drawing again (the input keeps its focus); archived ones show only in a search.
   const search = h('input', { class: 'search', type: 'search', placeholder: 'חפש לקוח לפי שם או טלפון…', autocomplete: 'off', oninput: (e) => {
@@ -3442,6 +3451,8 @@ function debtCustomerCard(link, id) {
     h('p', { class: 'muted' }, c.phone ? h('a', { href: `tel:${c.phone}` }, ltr(c.phone)) : 'אין טלפון'),
     h('p', {}, 'חוב כרגע: ', h('b', { class: c.balance > 0 ? 'danger-text' : '' }, money(c.balance)),
       c.balance > 0 && c.since ? ` · חוב פתוח מ${daysAgoText(c.since)}` : ''),
+    // Kept in the store for them (owner, 2026-12-20).
+    c.held ? h('p', {}, h('span', { class: 'held-badge' }, c.held === 1 ? 'רכישה אחת שמורה לו בחנות' : `${c.held} רכישות שמורות לו בחנות`)) : null,
     c.note ? h('p', { class: 'mn-small muted' }, c.note) : null,
     h('div', { class: 'debt-actions' },
       btn('+ הוספת פריטים', () => debtEntryDialog(c, 'buy'), 'button primary'),
@@ -3463,6 +3474,7 @@ function debtCustomerCard(link, id) {
           h('div', { class: 'tl-body' },
             h('div', { class: 'tl-top' }, pill(DEBT_KIND[x.type][0], DEBT_KIND[x.type][1]),
               i === 0 ? h('span', { class: 'tl-badge' }, 'האחרון') : null,
+              x.held ? h('span', { class: 'held-badge' }, 'שמור בחנות') : null,
               line ? h('b', { class: 'tl-amt' }, signedMoney(x.type, x.amount)) : null),
             x.note ? h('div', { class: 'tl-note' }, x.note) : null,
             line ? items(x.items) : null,
