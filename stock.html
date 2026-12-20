@@ -1072,6 +1072,20 @@
       const i = await choose('הברקוד הזה שמור על כמה מוצרים', 'איזה מהם סרקת?', all.map((p) => ({ label: shown(p) })));
       return i < 0 ? null : all[i];
     }
+    /** An EAN-13, UPC-A (12) or EAN-8 whose last digit checks out. */
+    function checkDigitOk(d) {
+      if (![8, 12, 13].includes(d.length)) return false;
+      const body = d.slice(0, -1).split('').reverse();
+      const sum = body.reduce((a, x, i) => a + +x * (i % 2 === 0 ? 3 : 1), 0);
+      return (10 - (sum % 10)) % 10 === +d.slice(-1);
+    }
+    /** A camera read safe from one frame: an EAN/UPC with a right check digit that is on a product or a report already. */
+    function surelyKnown(raw, format) {
+      if (!s.data) return false;
+      const c = digits(raw);
+      if (!['ean_13', 'ean_8', 'upc_a'].includes(format) || !checkDigitOk(c)) return false;
+      return !!byCode(c) || s.data.reports.some((x) => !x.closed && x.code && noZeros(x.code) === noZeros(c));
+    }
     /** Found only by an invoice's catalog number (a guess): the page offers "it's another product" (owner, 2026-12-20). */
     const byInvoiceOnly = (code, p) => !!p && !scannedOwner(code);
 
@@ -1331,12 +1345,21 @@
         const tb = h('button', { 'aria-label': 'פנס', onclick: () => { on = !on; set({ torch: on }); tb.classList.toggle('on', on); } }, 'פנס');
         ctl.append(tb);
       }
+      // One frame can misread a barcode (owner, 2026-12-20: Horizon Peach Ice came up "not known", then was
+      // found on the next scan). A read goes on only when it is sure: a known product's EAN/UPC with its check
+      // digit right, or the same value read in two frames one after the other.
+      let prev = { code: '', at: 0 };
       const tick = async () => {
         if (stopped) return;
         if (video.readyState >= 2) {
           try {
-            const code = (await det.detect(video)).find((b) => b.rawValue)?.rawValue;
-            if (code && !stopped) onCode(code);
+            const b = (await det.detect(video)).find((x) => x.rawValue);
+            const code = b?.rawValue, now = Date.now();
+            if (code && !stopped) {
+              const twice = code === prev.code && now - prev.at < 1500;
+              prev = { code, at: now };
+              if (twice || surelyKnown(code, b.format)) { prev = { code: '', at: 0 }; onCode(code); }
+            }
           } catch {}
         }
         if (!stopped) timer = setTimeout(tick, 40);
