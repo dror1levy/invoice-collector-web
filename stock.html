@@ -1065,9 +1065,14 @@
     function withAttrs(p, base) {
       const vals = p.attrVals ?? [];
       if (!vals.length) return base;
+      const known = new Set(attrTypes().flatMap((t) => t.values.map((x) => x.toLowerCase())));
+      // Values between pipes, "מעיל GoNature - HIMALAYA | כחול | L |" (Go Tactical): they give way even in a name the owner wrote.
+      if (base.includes('|')) {
+        const [head = '', ...rest] = base.split('|').map((x) => x.trim()).filter(Boolean);
+        base = [head, ...rest.filter((x) => !known.has(x.toLowerCase()))].join(' ').replace(/\s+/g, ' ').trim();
+      }
       // Every word in it a value of some kind ("(שחור L)", " - M"): it gives way, even when it says another size.
       if (!p.nick) {
-        const known = new Set(attrTypes().flatMap((t) => t.values.map((x) => x.toLowerCase())));
         const restates = (t) => { const w = t.toLowerCase().split(/[\s,/·\-–]+/).filter(Boolean); return w.length > 0 && w.every((x) => known.has(x)); };
         base = base.replace(/\s*\(([^()]*)\)\s*$/, (m, v) => (restates(v) ? '' : m)).replace(/\s+[-–]\s+([^-–]+)$/, (m, v) => (restates(v) ? '' : m)).trim();
       }

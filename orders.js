@@ -41,7 +41,17 @@ export const attrValues = (attrs, types) => (types ?? []).map((t) => attrs?.[t.n
 export function withAttrs(p, base) {
   const vals = p.attrVals ?? [];
   if (!vals.length) return base;
-  return `${p.nick ? base : dropValues(base, knownValues)} · ${vals.join(' · ')}`;
+  const b = dropPipes(base, knownValues);
+  return `${p.nick ? b : dropValues(b, knownValues)} · ${vals.join(' · ')}`;
+}
+/**
+ * A name whose variant is written between pipes, "מעיל GoNature - HIMALAYA | כחול | L |" (Go Tactical,
+ * owner 2026-12-20): the parts that are values give way, even in a name the owner wrote; others ("גבר") stay.
+ */
+export function dropPipes(base, known) {
+  if (!base.includes('|')) return base;
+  const [head = '', ...rest] = base.split('|').map((x) => x.trim()).filter(Boolean);
+  return [head, ...rest.filter((x) => !known.has(x.toLowerCase()))].join(' ').replace(/\s+/g, ' ').trim();
 }
 /** [base] without a variant at its end that only restates values: "(שחור L)", " - M". */
 export function dropValues(base, known) {
@@ -69,7 +79,7 @@ export function suggestAttrs(products, types) {
     if (p.hidden || p.sameAs || Object.keys(p.attrs ?? {}).length) continue;
     const kinds = (types ?? []).filter((t) => (t.cats ?? []).includes(p.cat) || (p.sub && (t.cats ?? []).includes(`${p.cat} › ${p.sub}`)));
     if (!kinds.length) continue;
-    const words = `${p.name} ${p.nick ?? ''}`.split(/[\s()[\],/·\-–]+/).filter(Boolean).map(canon);
+    const words = `${p.name} ${p.nick ?? ''}`.split(/[\s()[\],/·|\-–]+/).filter(Boolean).map(canon);
     const attrs = {};
     for (const t of kinds) {
       const hits = t.values.filter((v) => { const c = canon(v); return words.some((w) => w === c || (w.length > 2 && w.endsWith('ה') && w.slice(0, -1) === c)); });
