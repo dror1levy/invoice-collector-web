@@ -635,7 +635,10 @@
     .sheet.report .cprice.ask { background: var(--surface); color: var(--ink); border: 2px dashed var(--ink); flex-wrap: wrap; }
     .cprice .na { font-style: normal; font-weight: 700; font-size: 12px; background: var(--p); color: var(--k); border: 1px solid var(--k); border-radius: 99px; padding: 1px 8px; margin-inline-start: 6px; }
     .cprice small { display: block; font-weight: 400; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
-    .cprice.ask > button { width: 100%; }
+    .cprice.ask > button, .cprice.more-rows > button { width: 100%; }
+    .cprice.more-rows { flex-wrap: wrap; }
+    .cprice .next { width: 100%; background: var(--surface); color: var(--ink); border: 2px dashed var(--ink); border-radius: 10px; padding: 8px 10px; }
+    .cprice .next b { font-size: 16px; }
     .cprice.open .pin { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 20px; }
     .cprice.open .pin input { width: 120px; font-size: 20px; direction: ltr; }
     .cprice.open .row { display: flex; gap: 8px; width: 100%; }
@@ -850,7 +853,7 @@
       for (const p of devProducts) if (devImages[p.id]) p.image = devImages[p.id];
       const devAsks = JSON.parse(localStorage.getItem('dev-asks') ?? '{}');
       if (op === 'priceAsk') { devAsks[body.pid] = { price: Math.round(body.price * 100) / 100, by: me.name, at: Date.now() }; localStorage.setItem('dev-asks', JSON.stringify(devAsks)); return {}; }
-      for (const p of devProducts) if (devAsks[p.id] && !p.price) p.ask = devAsks[p.id];
+      for (const p of devProducts) if (devAsks[p.id]) p.ask = devAsks[p.id];
       // The stock reports, kept in this browser (?dev only).
       if (['report', 'cancel'].includes(op)) {
         const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
@@ -1669,30 +1672,37 @@
     // --- a product's price to the customer (owner, 2026-12-20) ---------------------------------------
     // The owner's price as before; none: "+ הוסף מחיר", which anyone may write; it is shown "לא אושר"
     // (with who wrote it) until the owner approves, changes or rejects it in the management app.
-    // A price waiting can be changed in the card's edit mode; an approved one only by the owner.
+    // Any price can be changed in the card's edit mode (owner, 2026-12-20): an employee's new price waits
+    // for the owner beside the approved one, which stays the price; the owner's is the price at once.
     function priceBox(p) {
-      if (p.price > 0) return h('div', { class: 'cprice' }, h('span', {}, 'מחיר לצרכן'), h('b', {}, shekels(p.price)));
+      const editing = s.cardEdit === p.id, owner = !!s.data.me.owner;
+      const change = editing ? h('button', { class: 'ghost', onclick: () => { s.priceOpen = p.id; render(); } }, 'שנה מחיר') : null;
       if (s.priceOpen === p.id) {
-        const inp = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0', value: p.ask?.price ?? '', 'aria-label': 'מחיר לצרכן בשקלים' });
-        setTimeout(() => inp.focus(), 50);
+        const inp = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0', value: p.ask?.price ?? (p.price > 0 ? p.price : ''), 'aria-label': 'מחיר לצרכן בשקלים' });
+        setTimeout(() => { inp.focus(); inp.select(); }, 50);
         async function send() {
-          const v = Number(inp.value.replace(',', '.'));
+          const v = Math.round(Number(inp.value.replace(',', '.')) * 100) / 100;
           if (!(v > 0 && v < 1e6)) { inp.focus(); return; }
+          if (v === p.price && !p.ask) { s.priceOpen = null; render(); return; }
           try {
             await call('priceAsk', { pid: p.id, price: v });
-            p.ask = { price: Math.round(v * 100) / 100, by: s.data.me.name, at: Date.now() };
-            s.priceOpen = null; toast('המחיר נשלח לאישור'); render();
-          } catch (e) { alert(e.message === 'already priced' ? 'למוצר כבר יש מחיר. רענן את הדף.' : e instanceof TypeError ? 'אין קליטה, המחיר לא נשלח' : e.message); }
+            if (owner) { p.price = v; p.ask = null; } else p.ask = { price: v, by: s.data.me.name, at: Date.now() };
+            s.priceOpen = null; toast(owner ? 'המחיר נשמר' : 'המחיר נשלח לאישור'); render();
+          } catch (e) { alert(e.message === 'same price' ? 'זה כבר המחיר של המוצר' : e instanceof TypeError ? 'אין קליטה, המחיר לא נשלח' : e.message); }
         }
         inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
-        return h('div', { class: 'cprice ask open' }, h('span', {}, 'מחיר לצרכן'), h('label', { class: 'pin' }, '₪', inp),
-          h('div', { class: 'row' }, h('button', { class: 'primary', onclick: send }, 'שלח לאישור'),
+        return h('div', { class: 'cprice ask open' }, h('span', {}, p.price > 0 ? `מחיר לצרכן · כעת ${shekels(p.price)}` : 'מחיר לצרכן'), h('label', { class: 'pin' }, '₪', inp),
+          h('div', { class: 'row' }, h('button', { class: 'primary', onclick: send }, owner ? 'שמור' : 'שלח לאישור'),
             h('button', { class: 'ghost', onclick: () => { s.priceOpen = null; render(); } }, 'ביטול')));
       }
+      if (p.price > 0) return h('div', { class: 'cprice' + (p.ask || editing ? ' more-rows' : '') }, h('span', {}, 'מחיר לצרכן'), h('b', {}, shekels(p.price)),
+        p.ask ? h('div', { class: 'next' }, h('span', {}, 'מחיר חדש ', h('b', {}, shekels(p.ask.price)), h('i', { class: 'na' }, 'לא אושר')),
+          h('small', {}, `הוכנס על ידי ${p.ask.by} · ${when(p.ask.at)}`)) : null,
+        change);
       if (p.ask) return h('div', { class: 'cprice ask' },
         h('span', {}, 'מחיר לצרכן', h('i', { class: 'na' }, 'לא אושר'), h('small', {}, `הוכנס על ידי ${p.ask.by} · ${when(p.ask.at)}`)),
         h('b', {}, shekels(p.ask.price)),
-        s.cardEdit === p.id ? h('button', { class: 'ghost', onclick: () => { s.priceOpen = p.id; render(); } }, 'שנה מחיר') : null);
+        change);
       return h('button', { class: 'cprice none', onclick: () => { s.priceOpen = p.id; render(); } },
         h('span', {}, 'אין מחיר לצרכן'), h('b', { class: 'add' }, '+ הוסף מחיר'));
     }
@@ -1766,7 +1776,7 @@
       // One edit mode for the whole card (owner, 2026-12-20): only in it a photo taken here is taken
       // again or deleted and a barcode comes off; nothing is removed by a quick tap.
       const editing = !!p && s.cardEdit === p.id;
-      const canEdit = !!p && (ownPhoto(p.image) || (p.codes ?? []).length > 0 || !!(p.ask && !(p.price > 0)));
+      const canEdit = !!p && (ownPhoto(p.image) || (p.codes ?? []).length > 0 || p.price > 0 || !!p.ask);
       const swatch = (x) => x.swatches?.[0] ?? colorsOf(`${x.name} ${x.nick ?? ''}`)[0]?.[0];
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
