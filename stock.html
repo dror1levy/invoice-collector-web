@@ -628,10 +628,12 @@
     .sheet.report .level.low.on { background: var(--y); }
     .sheet.report .level.out.on { background: var(--p); }
     .sheet.report .cprice { background: var(--y); color: var(--k); }
-    .sheet.report .cprice.none { width: 100%; background: #fff; color: var(--ink-2); border: 2px dashed var(--outline); font: inherit; }
+    .sheet.report .cprice.none { width: 100%; background: var(--surface); color: var(--ink-2); border: 2px dashed var(--outline); font: inherit; }
     .cprice.none .add { font-size: 14px; background: var(--p); color: var(--k); border: 2px solid var(--k); border-radius: 99px; padding: 4px 12px; }
-    .sheet.report .cprice.ask { background: var(--yt); border: 2px dashed var(--k); flex-wrap: wrap; }
-    .cprice .na { font-style: normal; font-weight: 700; font-size: 12px; background: #fff; border: 1px solid var(--k); border-radius: 99px; padding: 1px 8px; margin-inline-start: 6px; }
+    /* A price waiting (owner, 2026-12-20: green on green in the green looks): the card's own colors,
+       which every look keeps readable, and the tag in the main color with its dark ink. */
+    .sheet.report .cprice.ask { background: var(--surface); color: var(--ink); border: 2px dashed var(--ink); flex-wrap: wrap; }
+    .cprice .na { font-style: normal; font-weight: 700; font-size: 12px; background: var(--p); color: var(--k); border: 1px solid var(--k); border-radius: 99px; padding: 1px 8px; margin-inline-start: 6px; }
     .cprice small { display: block; font-weight: 400; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
     .cprice.ask > button { width: 100%; }
     .cprice.open .pin { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 20px; }
