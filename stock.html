@@ -180,8 +180,14 @@
     .banner.install button.go { background: var(--primary); color: var(--on-primary); border-radius: 12px; padding: 8px 14px; font-weight: 700; }
     .card input[type=url] { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; }
     .reader { position: fixed; inset: 0; z-index: 6; background: #000; display: flex; flex-direction: column; }
-    .reader #cam { flex: 1; }
-    .reader #cam video { object-fit: cover; }
+    .reader #cam { flex: 1; position: relative; overflow: hidden; min-height: 0; }
+    .reader #cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .reader .aim { position: absolute; inset: 0; margin: auto; width: min(78%, 340px); height: min(32%, 170px); border: 3px solid rgba(255,255,255,.85);
+      border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.25); pointer-events: none; }
+    .reader .aim i { position: absolute; inset-inline: 12px; top: 50%; height: 2px; background: #ff3b3b; }
+    .reader .camctl { position: absolute; bottom: 14px; inset-inline: 0; display: flex; justify-content: center; gap: 14px; }
+    .reader .camctl button { min-width: 56px; height: 48px; padding: 0 12px; border-radius: 99px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; font-weight: 800; }
+    .reader .camctl button.on { background: #fff; color: #000; }
     .reader .bar { padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; color: #fff; }
     .reader .bar span { flex: 1; font-size: 15px; }
     .reader .bar button { background: #fff; color: #000; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 700; }
@@ -697,7 +703,9 @@
     // A product is found by scanning its barcode, by category and sub-category, or by a search that
     // also knows other spellings (Hebrew / English, from Gemini and from what people typed before).
     const API = 'https://me-west1-invoice-collector-515710.cloudfunctions.net/stock';
-    const SCANNER = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    // Barcodes are read by the browser's own detector (Chrome on Android: Google's, as in the management app);
+    // where there is none (iPhone), by ZXing in WebAssembly (owner, 2026-12-20).
+    const ZXING = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/es/ponyfill.js/+esm';
     const app = document.getElementById('app');
 
     // The personal key: from the link, remembered for the home-screen icon.
@@ -1118,40 +1126,98 @@
     }
 
     // --- scanning ----------------------------------------------------------------------------
-    let scannerLoaded = null;
-    function loadScanner() {
-      scannerLoaded ??= new Promise((ok, fail) => {
-        const sc = h('script', { src: SCANNER });
-        sc.onload = ok; sc.onerror = () => { scannerLoaded = null; fail(new Error('לא הצלחתי לטעון את הסורק')); };
-        document.head.append(sc);
-      });
-      return scannerLoaded;
+    const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+    let detectorReady = null;
+    function barcodeDetector() {
+      detectorReady ??= (async () => {
+        const Native = window.BarcodeDetector;
+        if (Native) {
+          try {
+            const have = await Native.getSupportedFormats();
+            const f = FORMATS.filter((x) => have.includes(x));
+            if (f.length) return new Native({ formats: f });
+          } catch {}
+        }
+        const { BarcodeDetector } = await import(ZXING);
+        return new BarcodeDetector({ formats: FORMATS });
+      })().catch(() => { detectorReady = null; throw new Error('לא הצלחתי לטעון את הסורק'); });
+      return detectorReady;
+    }
+
+    /**
+     * The camera in [box], reading barcodes as the management app's scanner does (owner, 2026-12-20): the whole
+     * picture at full resolution (not a small frame of a small one), focus kept continuous, a little zoom so a
+     * barcode is read from a distance the camera can focus at, and a light. [onCode] gets each read.
+     */
+    async function openCamera(box, onCode) {
+      const video = h('video', { playsinline: '', autoplay: '' });
+      video.muted = true;
+      const ctl = h('div', { class: 'camctl' });
+      box.append(video, h('div', { class: 'aim' }, h('i')), ctl);
+      let stream = null, stopped = false, timer = 0;
+      const cam = {
+        stop() {
+          stopped = true; clearTimeout(timer);
+          stream?.getTracks().forEach((t) => t.stop());
+          video.srcObject = null;
+        },
+      };
+      const det = await barcodeDetector();
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      const track = stream.getVideoTracks()[0];
+      const caps = track.getCapabilities?.() ?? {};
+      const set = (c) => track.applyConstraints({ advanced: [c] }).catch(() => {});
+      if (caps.focusMode?.includes('continuous')) set({ focusMode: 'continuous' });
+      if (caps.zoom && caps.zoom.max >= 2) {
+        const steps = [1, 1.5, 2, Math.min(3, caps.zoom.max)].filter((z, i, a) => z >= caps.zoom.min && a.indexOf(z) === i);
+        let zi = steps.indexOf(1.5);
+        const zb = h('button', { 'aria-label': 'זום', onclick: () => { zi = (zi + 1) % steps.length; zoom(); } });
+        const zoom = () => { set({ zoom: steps[zi] }); zb.textContent = `${steps[zi]}×`; };
+        zoom();
+        ctl.append(zb);
+      }
+      if (caps.torch) {
+        let on = false;
+        const tb = h('button', { 'aria-label': 'פנס', onclick: () => { on = !on; set({ torch: on }); tb.classList.toggle('on', on); } }, 'פנס');
+        ctl.append(tb);
+      }
+      const tick = async () => {
+        if (stopped) return;
+        if (video.readyState >= 2) {
+          try {
+            const code = (await det.detect(video)).find((b) => b.rawValue)?.rawValue;
+            if (code && !stopped) onCode(code);
+          } catch {}
+        }
+        if (!stopped) timer = setTimeout(tick, 40);
+      };
+      tick();
+      return cam;
     }
 
     /** Reads a barcode with the camera; [onCode] gets it (the stock tab's, or the count's). */
     async function scan(onCode = found) {
-      const overlay = h('div', { class: 'reader' }, h('div', { id: 'cam' }),
+      const box = h('div', { id: 'cam' });
+      const overlay = h('div', { class: 'reader' }, box,
         h('div', { class: 'bar' }, h('span', {}, 'כוון את המצלמה לברקוד'), h('button', { onclick: () => stop() }, 'סגור')));
       document.body.append(overlay);
       let cam = null, done = false;
-      async function stop(code) {
+      function stop(code) {
         if (done) return;
         done = true;
-        try { await cam?.stop(); } catch {}
+        cam?.stop();
         overlay.remove();
         if (code) onCode(code);
       }
       try {
-        await loadScanner();
-        const F = window.Html5QrcodeSupportedFormats;
-        cam = new window.Html5Qrcode('cam', {
-          formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF],
-          experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false,
-        });
-        await cam.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, hh) => ({ width: Math.min(300, w * 0.85), height: Math.min(160, hh * 0.35) }) },
-          (text) => { navigator.vibrate?.(60); stop(text); }, () => {});
+        cam = await openCamera(box, (text) => { if (!done) navigator.vibrate?.(60); stop(text); });
+        if (done) cam.stop();
       } catch (e) {
-        await stop();
+        if (done) return;
+        stop();
         alert(e?.message?.includes('Permission') || e?.name === 'NotAllowedError' ? 'צריך לאשר גישה למצלמה בדפדפן.' : `הסריקה לא עובדת כאן: ${e?.message ?? e}`);
       }
     }
@@ -1180,7 +1246,8 @@
       const list = h('div', { class: 'rlist' });
       const sendBtn = h('button', { class: 'primary', onclick: () => finish(true) });
       const flash = h('div', { class: 'flash', hidden: true });
-      const overlay = h('div', { class: 'reader round' }, h('div', { id: 'cam' }), flash,
+      const box = h('div', { id: 'cam' });
+      const overlay = h('div', { class: 'reader round' }, box, flash,
         h('div', { class: 'basket' }, head, list,
           h('div', { class: 'row' }, sendBtn, h('button', { class: 'ghost', onclick: () => finish(false) }, 'סגור'))));
       const keyOf = (it) => (it.p ? 'p' + it.p.id : 'c' + noZeros(it.code));
@@ -1224,7 +1291,7 @@
         if (done || s.busy) return;
         if (!send && items.length && !confirm('לצאת מהסבב בלי לשלוח את מה שבסל?')) return;
         done = true;
-        try { await cam?.stop(); } catch {}
+        cam?.stop();
         overlay.remove();
         if (!send || !items.length) return;
         s.busy = true;
@@ -1245,14 +1312,8 @@
       // ?dev: a barcode typed in the console stands for the camera (devScan("7290011111111")).
       if (DEV) window.devScan = onCode;
       try {
-        await loadScanner();
-        const F = window.Html5QrcodeSupportedFormats;
-        cam = new window.Html5Qrcode('cam', {
-          formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF],
-          experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false,
-        });
-        await cam.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, hh) => ({ width: Math.min(300, w * 0.85), height: Math.min(140, hh * 0.45) }) },
-          (text) => onCode(text), () => {});
+        cam = await openCamera(box, (text) => onCode(text));
+        if (done) cam.stop();
       } catch (e) {
         if (DEV) return;
         done = true; overlay.remove();
