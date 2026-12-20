@@ -1793,7 +1793,7 @@
                 h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), editing ? h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר') : null))) : null;
       if (codes) details.push(codes);
       // A product opened by a scan or from the list is first only looked at: its picture, price and
-      // spec; the report's form opens on "דווח על חוסר" (owner, 2026-12-20). A report already in the
+      // spec; under them the two levels report at once (owner, 2026-12-20). A report already in the
       // list, a product not in the list or a barcode being taught with its level open the form at once.
       const viewing = p && !o.form && o.level == null;
       return [
@@ -1818,7 +1818,11 @@
             ...details.filter((x) => x !== codes),
             codes ? h('details', { class: 'more', open: s.moreOpen || s.unlinking || editing ? true : null, ontoggle: (e) => { s.moreOpen = e.currentTarget.open; } },
               h('summary', {}, 'ברקודים'), (codes.firstChild.remove(), codes)) : null,
-            h('button', { class: 'primary', onclick: () => { o.form = true; s.moreOpen = false; render(); } }, existing ? 'עדכן דיווח' : 'דווח על חוסר'),
+            // The two levels back, each a report at one tap (owner, 2026-12-20); the form, for how many are
+            // left or a note (or to take a report back), one link away.
+            h('div', { class: 'levels' }, ['low', 'out'].map((l) => h('button', { class: `level ${l}${existing?.level === l ? ' on' : ''}`, onclick: () => { level = l; send(); } },
+              levelText(l), h('small', {}, l === 'out' ? 'אין על המדף' : 'יש עוד קצת')))),
+            h('button', { class: 'link more-report', onclick: () => { o.form = true; s.moreOpen = false; render(); } }, existing ? 'עוד אפשרויות לדיווח' : 'דיווח עם כמות או הערה'),
             h('button', { class: 'ghost', onclick: close }, 'סגור'),
           ] : [
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
