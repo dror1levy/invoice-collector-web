@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=124';
-import { Data } from './data.js?v=124';
-import { timeChart } from './charts.js?v=124';
-import * as M from './money.js?v=124';
-import { account, matchAll, merge, parseStatement } from './card.js?v=124';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=124';
-import * as S from './orders.js?v=124';
-import * as Pay from './pay.js?v=124';
-import * as R from './rises.js?v=124';
+import { CONFIG } from './config.js?v=125';
+import { Data } from './data.js?v=125';
+import { timeChart } from './charts.js?v=125';
+import * as M from './money.js?v=125';
+import { account, matchAll, merge, parseStatement } from './card.js?v=125';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=125';
+import * as S from './orders.js?v=125';
+import * as Pay from './pay.js?v=125';
+import * as R from './rises.js?v=125';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=124';
+} from './logic.js?v=125';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3243,13 +3243,22 @@ function debtCustomerDialog(link, ex) {
   // Took it, or it is kept in the store for them (owner, 2026-12-20); took when not said. With items, each one.
   let held = false;
   const heldRow = ex ? null : field('המוצר', heldSeg(held, (v) => { held = v; }));
-  const picker = ex ? null : debtItemsPicker([], followAmount(amountIn), (its) => { heldRow.style.display = its.length ? 'none' : ''; });
+  // The purchase is its items' prices; an advance paid on it comes off the debt (owner, 2026-12-20).
+  const sumLine = h('div', { class: 'mn-small muted' });
+  const sums = () => {
+    const total = itemsSum(picker?.items()), paid = num(amountIn.value) || 0;
+    sumLine.textContent = total || paid ? `סה"כ הקנייה ${money(total)}${paid ? ` · מקדמה ${money(paid)}` : ''} · חוב ${money(Math.round((total - paid) * 100) / 100)}` : '';
+  };
+  const picker = ex ? null : debtItemsPicker([], sums, (its) => { heldRow.style.display = its.length ? 'none' : ''; });
+  amountIn.addEventListener('input', sums);
   const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
     const name = nameIn.value.trim();
     if (!name) { nameIn.focus(); return; }
-    const amount = num(amountIn.value);
-    if (Number.isNaN(amount) || amount < 0) { amountIn.focus(); alert('הסכום לא תקין.'); return; }
-    const r = await debtAct('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items(), held: picker.items().length ? picker.items().some((x) => x.held) : held }) });
+    const paid = num(amountIn.value), amount = ex ? null : itemsSum(picker.items());
+    if (!ex && (Number.isNaN(paid) || paid < 0)) { amountIn.focus(); alert('הסכום לא תקין.'); return; }
+    if (!ex && picker.items().length && !amount) { alert('כתוב מחיר לפריטים.'); return; }
+    if (!ex && paid > amount && !confirm(`המקדמה (${money(paid)}) גדולה מסכום הקנייה (${money(amount)}). להמשיך? היתרה תהיה זכות לטובת הלקוח.`)) return;
+    const r = await debtAct('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount: amount || null, paid: paid || null, items: picker.items(), held: picker.items().length ? picker.items().some((x) => x.held) : held }) });
     if (!r) return;
     e.target.closest('dialog').close();
     if (!ex) location.hash = debtLink(link, r.customer.id);
@@ -3257,7 +3266,8 @@ function debtCustomerDialog(link, ex) {
   ordDialog(ex ? 'פרטי הלקוח' : 'לקוח חדש בהקפה', h('div', { class: 'mn-form' },
     field('שם', nameIn), field('טלפון (לתזכורת בוואטסאפ)', phoneIn),
     picker ? field('פריטים שלקח', picker.el) : null,
-    ex ? null : field('קנה עכשיו ב-', amountIn),
+    ex ? null : field('סכום מקדמה ששולמה', amountIn),
+    ex ? null : sumLine,
     heldRow,
     field('הערה', noteIn),
     ex ? [h('h3', {}, 'רישומי החוב'),

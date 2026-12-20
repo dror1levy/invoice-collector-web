@@ -2869,8 +2869,14 @@
         const ex = ds.kind === 'edit' ? c : null;
         const nameIn = h('input', { value: ex?.name ?? ds.name ?? '', placeholder: 'שם הלקוח' });
         const phoneIn = h('input', { type: 'tel', inputmode: 'tel', value: ex?.phone ?? '', placeholder: 'לא חובה', style: 'direction:ltr;text-align:end' });
-        const amountIn = moneyInput(null), heldBox = h('div', { class: 'field' });
-        const picker = itemsPicker([], autoAmount(amountIn), (its) => { heldBox.style.display = its.length ? 'none' : ''; });
+        // The purchase is its items' prices; an advance paid on it comes off the debt (owner, 2026-12-20).
+        const amountIn = moneyInput(null, 'לא חובה'), heldBox = h('div', { class: 'field' }), sumLine = h('div', { class: 'sub' });
+        const sums = () => {
+          const total = picker?.total() ?? 0, paid = amountOf(amountIn.value) || 0;
+          sumLine.textContent = total || paid ? `סה"כ הקנייה ${ils(total)}${paid ? ` · מקדמה ${ils(paid)}` : ''} · חוב ${ils(Math.round((total - paid) * 100) / 100)}` : '';
+        };
+        const picker = itemsPicker([], sums, (its) => { heldBox.style.display = its.length ? 'none' : ''; });
+        amountIn.addEventListener('input', sums);
         // No credit limit (owner, 2026-12-16): a customer saved here has none.
         const noteIn = h('input', { value: ex?.note ?? '', placeholder: 'לא חובה' });
         // The time to pay (owner, 2026-12-17): 14 days when new; an edit puts the days given right
@@ -2881,18 +2887,21 @@
         async function save() {
           const name = nameIn.value.trim();
           if (!name) { nameIn.focus(); toast('כתוב את שם הלקוח'); return; }
-          const amount = amountOf(amountIn.value);
-          if (Number.isNaN(amount)) { amountIn.focus(); toast('הסכום לא תקין'); return; }
-          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), days: days.value(), ...(ex ? {} : { amount, items: picker.items(), held: picker.items().length ? picker.items().some((x) => x.held) : held }) })) {
+          const paid = ex ? null : amountOf(amountIn.value), amount = ex ? null : picker.total();
+          if (Number.isNaN(paid) || paid < 0) { amountIn.focus(); toast('הסכום לא תקין'); return; }
+          if (!ex && picker.items().length && !amount) { toast('כתוב מחיר לפריטים'); return; }
+          if (!ex && paid > amount && !confirm(`המקדמה (${ils(paid)}) גדולה מסכום הקנייה (${ils(amount)}). להמשיך? היתרה תהיה זכות לטובת הלקוח.`)) return;
+          if (await debtCall('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), days: days.value(), ...(ex ? {} : { amount: amount || null, paid: paid || null, items: picker.items(), held: picker.items().length ? picker.items().some((x) => x.held) : held }) })) {
             s.ds = null; s.debtQuery = ''; toast(ex ? 'הפרטים נשמרו' : 'הלקוח נוסף'); render();
           }
         }
-        setTimeout(() => (ex ? null : (nameIn.value ? amountIn : nameIn).focus()), 50);
+        setTimeout(() => (ex ? null : nameIn.value ? picker.el.querySelector('input') : nameIn)?.focus(), 50);
         body = [h('h3', {}, ex ? 'פרטי הלקוח' : 'לקוח חדש בהקפה'),
           h('label', { class: 'field' }, 'שם', nameIn),
           h('label', { class: 'field' }, 'טלפון (לתזכורת בוואטסאפ)', phoneIn),
           ex ? null : h('div', { class: 'field' }, 'פריטים שלקח', picker.el),
-          ex ? null : h('label', { class: 'field' }, 'קנה עכשיו ב-', amountIn),
+          ex ? null : h('label', { class: 'field' }, 'סכום מקדמה ששולמה', amountIn),
+          ex ? null : sumLine,
           ex ? null : (heldBox.append('המוצר', heldSeg(held, (v) => { held = v; })), heldBox),
           h('div', { class: 'field' }, ex ? 'זמן לתשלום (תיקון של מה שהוגדר)' : 'כמה ימים יש לו לשלם', days.el),
           ex?.term ? h('div', { class: 'sub' }, `נספר מהיום שהחוב נפתח, ${dueWords(ex.term.start)}.${ex.term.extended ? ` כרגע יש הארכה עד ${dueWords(ex.term.extended.until)}, והיא קובעת את המועד.` : ''} הלקוח ביקש עוד זמן? זו הארכה, לא תיקון:`) : null,
