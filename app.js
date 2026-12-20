@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=120';
-import { Data } from './data.js?v=120';
-import { timeChart } from './charts.js?v=120';
-import * as M from './money.js?v=120';
-import { account, matchAll, merge, parseStatement } from './card.js?v=120';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=120';
-import * as S from './orders.js?v=120';
-import * as Pay from './pay.js?v=120';
-import * as R from './rises.js?v=120';
+import { CONFIG } from './config.js?v=121';
+import { Data } from './data.js?v=121';
+import { timeChart } from './charts.js?v=121';
+import * as M from './money.js?v=121';
+import { account, matchAll, merge, parseStatement } from './card.js?v=121';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=121';
+import * as S from './orders.js?v=121';
+import * as Pay from './pay.js?v=121';
+import * as R from './rises.js?v=121';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=120';
+} from './logic.js?v=121';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3890,7 +3890,7 @@ function requestsTab(link, id) {
       picThumb(r.photos),
       h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.type === 'order' ? r.name : r.what),
         h('div', { class: 'mn-small muted' }, (r.type === 'order'
-          ? [r.what, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
+          ? [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
           : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgoText(r.created.at) : `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
             r.last && !['new', 'plus'].includes(r.last.kind) ? `${byWho(r.last)}: ${r.last.text}` : null]).filter(Boolean).join(' · '))),
       r.type !== 'order' && !r.done ? h('span', { class: 'rq-count' }, String(r.count), h('small', {}, plusWord(r))) : pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
@@ -3947,7 +3947,7 @@ function requestCard(link, id) {
     h('div', { class: 'card-title cc-title' }, h('h2', { class: 'grow' }, order ? r.name : r.what), btn('עריכה', () => reqSaveDialog(link, r.type, r), 'text')),
     order ? h('p', { class: 'muted' }, r.phone ? h('a', { href: `tel:${r.phone}` }, ltr(r.phone)) : 'אין טלפון')
       : h('p', { class: 'muted' }, `${r.count} ${plusWord(r)}${improve ? ` · הציע ${byWho(r.created)}` : ''}`),
-    order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
+    order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.item ? [' · ', pill(r.item.kindText, r.item.kind === 'unheld' ? 'info' : 'danger')] : null, r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
     r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
     photoStrip(r.photos),
     h('div', { class: 'rq-steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>

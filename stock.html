@@ -651,6 +651,12 @@
     .alegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 4px; vertical-align: -1px; }
     .aedit { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 12px; }
     .aedit .at { font-size: 13px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+    /* A customer's request from a scanned product: its name, a chip row a kind, which kind of request it is. */
+    .ritem { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 12px; }
+    .ritem .rname { font-weight: 700; }
+    .ritem .at { font-size: 13px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+    .ritem .rkind { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+    .ritem .achips button.on.out { background: var(--yt); color: var(--ink); }
     .aedit select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface); font-size: 14px; }
     .sheet .was { font-size: 13px; color: var(--ink-2); background: var(--surface-2); border-radius: 12px; padding: 8px 12px; }
     .sheet.report .level { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--surface); color: var(--ink);
@@ -873,7 +879,8 @@
       if (op.startsWith('request')) {
         const R = await import('../cloud/stock/requests.js');
         const saved = JSON.parse(localStorage.getItem('dev-requests') ?? '{}');
-        const ops = R.requestOps(R.memoryRequests(saved, () => localStorage.setItem('dev-requests', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b));
+        const ops = R.requestOps(R.memoryRequests(saved, () => localStorage.setItem('dev-requests', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b),
+          { catalog: () => devCall('init', {}), report: (_, b) => devCall('report', b) });
         return structuredClone(await ops[op](me, body));
       }
       if (op === 'tasks' || op.startsWith('task')) {
@@ -905,7 +912,7 @@
       ];
       // A shirt in sizes and colors, and pods by resistance (attributes, owner 2026-12-20).
       for (const [i, [size, color]] of [['S', 'שחור'], ['M', 'שחור'], ['L', 'שחור'], ['XL', 'שחור'], ['M', 'זית'], ['L', 'זית'], ['3XL', 'שחור']].entries())
-        devProducts.push({ id: `a${i}`, sid: 's2', name: `חולצה טקטית (${color} ${size})`, series: 'חולצה טקטית', codes: [], cat: 'ביגוד', sub: '', attrs: { 'מידה': size, 'צבע': color } });
+        devProducts.push({ id: `a${i}`, sid: 's2', name: `חולצה טקטית (${color} ${size})`, series: 'חולצה טקטית', codes: i === 1 ? ['7290033333331'] : [], cat: 'ביגוד', sub: '', attrs: { 'מידה': size, 'צבע': color } });
       for (const [i, r] of ['0.4Ω', '0.6Ω', '0.8Ω'].entries())
         devProducts.push({ id: `c${i}`, sid: 's1', name: `Xros Pod ${r}`, series: 'Xros Pod', codes: [], cat: 'אידוי', sub: '', attrs: { 'התנגדות': r } });
       const A = await import('../cloud/stock/attrs.js');
@@ -3477,6 +3484,61 @@
       try { s.req = (await call('request', { id })).request; } catch (e) { alert(e.message); s.reqId = null; }
       render();
     }
+    // --- a customer's request for a size we don't have (owner, 2026-12-20) ---------------------------------
+    // The employee scans the product (or one of its line) and picks the size / color the customer wants.
+    // The request says by itself which it is: a value we don't usually hold, or one we do that ran out
+    // (that one is also reported missing, so it goes into the next order from the supplier).
+    const ITEM_TEXT = { unheld: 'מידה שלא מחזיקים', out: 'נגמרה המידה' };
+    /** A product's line: its series' products from its supplier, or it alone. */
+    const lineOfP = (p) => (p.series ? s.data.products.filter((x) => x.series === p.series && x.sid === p.sid) : [p]);
+    const offeredFor = (t, p) => t.cats.includes(p.cat) || (p.sub && t.cats.includes(`${p.cat} › ${p.sub}`));
+    /** The product's name with these values: "חולצה טקטית · 3XL · שחור". */
+    const itemName = (p, attrs) => shown({ ...p, attrs, attrVals: attrTypes().map((t) => attrs[t.name]).filter(Boolean) });
+    const itemKind = (attrs) => (attrTypes().some((t) => attrs[t.name] && t.usual.length && !t.usual.includes(attrs[t.name])) ? 'unheld' : 'out');
+
+    /** The scan button, and once a product is scanned its kinds as chips and which kind of request it is. */
+    function reqItem(rs, whatIn) {
+      const setWhat = (p, attrs) => { rs.draft.what = itemName(p, attrs); whatIn.value = rs.draft.what; };
+      const scanBtn = h('button', { class: 'ghost', type: 'button', onclick: () => scan(async (code) => {
+        const p = await whichOf(code);
+        if (!p) { toast('המוצר לא מוכר ברשימה. אפשר לכתוב במילים.'); return; }
+        rs.item = { pid: p.id, attrs: { ...(p.attrs ?? {}) } };
+        setWhat(p, rs.item.attrs);
+        render();
+      }) }, rs.item ? 'סרוק מוצר אחר' : 'סרוק את המוצר (מידה או צבע שאין)');
+      const p = rs.item ? product(rs.item.pid) : null;
+      if (!p) return h('div', { class: 'ritem' }, scanBtn);
+      const line = lineOfP(p), attrs = rs.item.attrs;
+      const kinds = attrTypes().filter((t) => offeredFor(t, p) || line.some((x) => x.attrs?.[t.name]));
+      if (!kinds.length) {
+        return h('div', { class: 'ritem' }, h('div', { class: 'rname' }, shown(p)),
+          h('div', { class: 'sub' }, 'למוצר הזה אין מידות או צבעים ברשימה. אפשר לכתוב במילים מה הלקוח מבקש.'), scanBtn);
+      }
+      /** The product of the line with these values and [t] = [v], if there is one. */
+      const at = (t, v) => { const want = { ...attrs, [t.name]: v }; return line.find((x) => Object.keys(want).every((k) => x.attrs?.[k] === want[k])); };
+      const picked = Object.values(attrs).some(Boolean);
+      const kind = picked ? itemKind(attrs) : null;
+      const have = picked ? line.find((x) => Object.keys(attrs).every((k) => x.attrs?.[k] === attrs[k])) : null;
+      const haveReport = have ? openReport(have.id) : null;
+      return h('div', { class: 'ritem' },
+        h('div', { class: 'rname' }, itemName(p, attrs)),
+        kinds.map((t) => h('div', {}, h('div', { class: 'at' }, t.name), h('div', { class: 'achips' }, t.values.map((v) => {
+          const x = at(t, v), r = x ? openReport(x.id) : null;
+          return h('button', { type: 'button',
+            class: [attrs[t.name] === v ? 'on' : '', t.usual.length && !t.usual.includes(v) ? 'unusual' : '', r?.level === 'out' ? 'out' : ''].filter(Boolean).join(' ') || null,
+            onclick: () => {
+              if (attrs[t.name] === v) delete attrs[t.name]; else attrs[t.name] = v;
+              setWhat(p, attrs);
+              render();
+            } }, r?.level === 'out' ? `${v} · נגמר` : v);
+        })))),
+        kind ? h('div', { class: 'rkind' }, h('span', { class: `pill ${kind === 'unheld' ? 'advance' : 'out'}` }, ITEM_TEXT[kind]),
+          h('span', { class: 'sub' }, kind === 'out'
+            ? (have && !haveReport ? 'לפי הרשימה יש אותה בחנות. הבקשה תסמן אותה כנגמרה, כדי שתוזמן.' : 'תיכנס גם לחוסרים, כדי שתוזמן מהספק.')
+            : 'מידה או צבע שלא מחזיקים בדרך כלל.')) : null,
+        scanBtn);
+    }
+
     /** Sends a change of a request or a suggestion; the answer is it again. */
     async function reqCall(op, body) {
       if (s.busy) return null;
@@ -3493,7 +3555,7 @@
 
     function reqRow(r) {
       const meta = r.type === 'order'
-        ? [r.what, r.deposit ? `מקדמה ${ils(r.deposit)}` : null, `${who(r.created)}, ${daysAgo(r.created.at)}`]
+        ? [r.what, r.item?.kindText, r.deposit ? `מקדמה ${ils(r.deposit)}` : null, `${who(r.created)}, ${daysAgo(r.created.at)}`]
         : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgo(r.created.at) : `ביקשו לאחרונה ${daysAgo(r.lastAsk)}`, r.last && !['new', 'plus'].includes(r.last.kind) ? `${who(r.last)}: ${r.last.text}` : null];
       return h('div', { class: 'item', style: 'padding:0;overflow:hidden' },
         h('button', { class: 'item', style: 'border:0;flex:1', onclick: () => openReq(r.id) },
@@ -3590,6 +3652,7 @@
             h('button', { class: 'chip-btn', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'עריכה')),
           order ? h('div', { class: 'closebox', style: 'padding:4px 0' },
             h('div', { class: 'kv' }, h('span', {}, 'מה ביקש'), h('b', {}, r.what)),
+            r.item ? h('div', { class: 'kv' }, h('span', {}, 'סוג'), h('span', { class: `pill ${r.item.kind === 'unheld' ? 'advance' : 'out'}` }, r.item.kindText)) : null,
             r.deposit ? kv('מקדמה ששולמה', ils(r.deposit)) : null) : null,
           r.note ? h('div', { class: 'note-line' }, r.note) : null,
           photoStrip(r.photos),
@@ -3612,15 +3675,22 @@
       if (rs.kind === 'save') {
         const ex = rs.edit ? r : null;
         const order = rs.type === 'order';
-        const nameIn = h('input', { value: ex?.name ?? '', placeholder: 'שם הלקוח' });
-        const phoneIn = h('input', { type: 'tel', inputmode: 'tel', value: ex?.phone ?? '', placeholder: 'להודעה בוואטסאפ כשזה מגיע', style: 'direction:ltr;text-align:end' });
+        // What is typed stays when the sheet is drawn again (a product scanned, a size picked).
+        const draft = rs.draft ??= {};
+        const val = (k) => draft[k] ?? ex?.[k] ?? '';
+        const keep = (k, el) => { el.addEventListener('input', () => { draft[k] = el.value; }); return el; };
+        const nameIn = keep('name', h('input', { value: val('name'), placeholder: 'שם הלקוח' }));
+        const phoneIn = keep('phone', h('input', { type: 'tel', inputmode: 'tel', value: val('phone'), placeholder: 'להודעה בוואטסאפ כשזה מגיע', style: 'direction:ltr;text-align:end' }));
         const improve = rs.type === 'improve';
-        const whatIn = improve ? h('textarea', { rows: 3, placeholder: 'למשל: לשים את הפודים הנמכרים במדף ליד הקופה' })
-          : h('input', { value: ex?.what ?? '', placeholder: order ? 'למשל: כפפות טקטיות מידה L, שחור' : 'למשל: פודים ל-Xros 4' });
-        if (improve) whatIn.value = ex?.what ?? '';
-        const depositIn = moneyInput(ex?.deposit, 'לא חובה');
-        const noteIn = h('input', { value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : improve ? 'לא חובה, למשל: למה זה יעזור' : 'לא חובה, למשל: לקוחות שואלים כל שבוע' });
+        const whatIn = keep('what', improve ? h('textarea', { rows: 3, placeholder: 'למשל: לשים את הפודים הנמכרים במדף ליד הקופה' })
+          : h('input', { value: val('what'), placeholder: order ? 'למשל: כפפות טקטיות מידה L, שחור' : 'למשל: פודים ל-Xros 4' }));
+        if (improve) whatIn.value = val('what');
+        const depositIn = keep('deposit', moneyInput(draft.deposit ?? ex?.deposit, 'לא חובה'));
+        const noteIn = keep('note', h('input', { value: val('note'), placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : improve ? 'לא חובה, למשל: למה זה יעזור' : 'לא חובה, למשל: לקוחות שואלים כל שבוע' }));
         const pics = photoField(rs, ex?.photos);
+        // A new customer's request may start from a scanned product, in a size / color we don't have.
+        const itemEl = order && !ex && s.data ? reqItem(rs, whatIn) : null;
+        const item = rs.item && Object.values(rs.item.attrs).some(Boolean) ? { pid: rs.item.pid, attrs: rs.item.attrs } : undefined;
         async function save() {
           if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
           const what = whatIn.value.trim();
@@ -3630,7 +3700,7 @@
           if (order && Number.isNaN(deposit)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
           if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
           const x = await reqCall('requestSave', { id: ex?.id, type: rs.type, what, note: noteIn.value.trim(), photos: pics.photos(),
-            ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
+            ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit, item } : {}) });
           if (!x) return;
           s.rs = null;
           if (x.merged) { toast(`ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`); }
@@ -3638,12 +3708,13 @@
           if (!ex && !x.merged) { s.reqId = null; s.req = null; }
           render();
         }
-        setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50);
+        if (!rs.drawn) { rs.drawn = true; setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50); }
         body = [h('h3', {}, ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : improve ? 'הצעת ייעול חדשה' : 'הצעה חדשה למוצר'),
           !order && !ex ? h('div', { class: 'sub' }, improve ? 'איך אפשר לעבוד בחנות טוב יותר, מהר יותר או בפחות טעויות. כולם יראו ויוכלו לסמן +1.'
             : 'רעיון שלך או משהו שלקוחות מבקשים ואין בחנות. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
           order ? h('label', { class: 'field' }, 'שם הלקוח', nameIn) : null,
           order ? h('label', { class: 'field' }, 'טלפון', phoneIn) : null,
+          itemEl,
           h('label', { class: 'field' }, order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
           order ? h('label', { class: 'field' }, 'מקדמה', depositIn) : null,
           h('label', { class: 'field' }, 'הערה', noteIn),
