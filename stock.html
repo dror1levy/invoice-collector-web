@@ -627,6 +627,12 @@
     .sheet.report .level.on { border-color: var(--k); color: var(--k); }
     .sheet.report .level.low.on { background: var(--y); }
     .sheet.report .level.out.on { background: var(--p); }
+    /* The card's quick report (owner, 2026-12-20): each in its own color from the start, as on the
+       list's pills: running low the yellow, out the pink; the one already reported framed thick. */
+    .sheet.report .levels.now .level { color: var(--k); border-color: var(--k); }
+    .sheet.report .levels.now .level.low { background: var(--y); }
+    .sheet.report .levels.now .level.out { background: var(--p); }
+    .sheet.report .levels.now .level.on { border-width: 3.5px; }
     .sheet.report .cprice { background: var(--y); color: var(--k); }
     .sheet.report .cprice.none { width: 100%; background: var(--surface); color: var(--ink-2); border: 2px dashed var(--outline); font: inherit; }
     .cprice.none .add { font-size: 14px; background: var(--p); color: var(--k); border: 2px solid var(--k); border-radius: 99px; padding: 4px 12px; }
@@ -1834,8 +1840,8 @@
               h('summary', {}, 'ברקודים'), (codes.firstChild.remove(), codes)) : null,
             // The two levels back, each a report at one tap (owner, 2026-12-20); the form, for how many are
             // left or a note (or to take a report back), one link away.
-            h('div', { class: 'levels' }, ['low', 'out'].map((l) => h('button', { class: `level ${l}${existing?.level === l ? ' on' : ''}`, onclick: () => { level = l; send(); } },
-              levelText(l), h('small', {}, l === 'out' ? 'אין על המדף' : 'יש עוד קצת')))),
+            h('div', { class: 'levels now' }, ['low', 'out'].map((l) => h('button', { class: `level ${l}${existing?.level === l ? ' on' : ''}`, onclick: () => { level = l; send(); } },
+              existing?.level === l ? `✓ ${levelText(l)}` : levelText(l), h('small', {}, existing?.level === l ? 'כבר דווח' : l === 'out' ? 'אין על המדף' : 'יש עוד קצת')))),
             h('button', { class: 'link more-report', onclick: () => { o.form = true; s.moreOpen = false; render(); } }, existing ? 'עוד אפשרויות לדיווח' : 'דיווח עם כמות או הערה'),
             h('button', { class: 'ghost', onclick: close }, 'סגור'),
           ] : [
