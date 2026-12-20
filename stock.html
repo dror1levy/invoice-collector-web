@@ -659,15 +659,6 @@
     /* "שנה מחיר" looks a button on the yellow (owner, 2026-12-20: it was yellow on yellow). */
     .cprice.ask > button.ghost, .cprice.more-rows > button.ghost { background: var(--k); color: var(--y); border: 0; font-weight: 700; }
     .cprice.more-rows { flex-wrap: wrap; }
-    /* One price for a whole line (owner, 2026-12-20): a pink bar above the line's products. */
-    .lprice { background: var(--pt); color: var(--k); border: 2px solid var(--p); border-radius: 14px; padding: 10px 12px; margin: 8px 0 10px; }
-    .lprice .top { font-weight: 600; font-size: 14px; }
-    .lprice .row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
-    .lprice .row > b { font-size: 22px; direction: ltr; unicode-bidi: isolate; background: #fff; border: 1.5px solid var(--p); border-radius: 10px; padding: 1px 10px; }
-    .lprice .row > button { margin-inline-start: auto; background: var(--k); color: var(--y); border: 0; border-radius: 99px; padding: 6px 14px; font: inherit; font-weight: 700; }
-    .lprice small { display: block; font-size: 12px; margin-top: 4px; }
-    .lprice .na { font-style: normal; font-weight: 700; font-size: 12px; background: var(--p); color: var(--k); border: 1px solid var(--k); border-radius: 99px; padding: 1px 8px; margin-inline-start: 6px; }
-    .lprice .pin input { width: 110px; }
     .cprice .next { width: 100%; background: var(--surface); color: var(--ink); border: 2px dashed var(--ink); border-radius: 10px; padding: 8px 10px; }
     .cprice .next b { font-size: 16px; }
     .cprice.open .pin { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 20px; }
@@ -887,7 +878,7 @@
       ];
       for (const p of devProducts) if (devImages[p.id]) p.image = devImages[p.id];
       const devAsks = JSON.parse(localStorage.getItem('dev-asks') ?? '{}');
-      if (op === 'priceAsk') { for (const id of body.pids ?? [body.pid]) devAsks[id] = { price: Math.round(body.price * 100) / 100, by: me.name, at: Date.now(), ...(body.pids?.length > 1 ? { line: body.line } : {}) }; localStorage.setItem('dev-asks', JSON.stringify(devAsks)); return {}; }
+      if (op === 'priceAsk') { devAsks[body.pid] = { price: Math.round(body.price * 100) / 100, by: me.name, at: Date.now() }; localStorage.setItem('dev-asks', JSON.stringify(devAsks)); return {}; }
       for (const p of devProducts) if (devAsks[p.id]) p.ask = devAsks[p.id];
       // The stock reports, kept in this browser (?dev only).
       if (['report', 'cancel'].includes(op)) {
@@ -905,7 +896,7 @@
         const ops = K.countOps(K.memoryCounts(saved, () => localStorage.setItem('dev-counts', JSON.stringify(saved))), async () => devProducts);
         return structuredClone(await ops[op](me, body));
       }
-      if (op === 'link') return {};
+      if (op === 'link' || op === 'unlink') return {};
       if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })),
         reports: JSON.parse(localStorage.getItem('dev-reports') ?? '[]').map((r) => ({ ...r, mine: r.byKey === (me.key ?? 'owner') })) };
       if (!devOps) {
@@ -1041,7 +1032,8 @@
     const digits = (t) => String(t ?? '').replace(/\D/g, '');
     const noZeros = (t) => t.replace(/^0+/, '');
     /** The invoices' catalog numbers that read as a barcode (6 digits or more): a guess, a scan wins over it. */
-    function invoiceCodes(p) { return p.invoiceCodes ?? (digits(p.sku).length >= 6 ? [digits(p.sku)] : []); }
+    // One taken off in the card's edit mode stays off (codesOff, owner 2026-12-20).
+    function invoiceCodes(p) { return (p.invoiceCodes ?? (digits(p.sku).length >= 6 ? [digits(p.sku)] : [])).filter((x) => !(p.codesOff ?? []).includes(x)); }
 
     /** The product with this barcode: learned on the page, or its catalog number on the invoices. */
     function byCode(code) {
@@ -1676,7 +1668,6 @@
       };
       if (here) {
         return h('div', { class: 'card' }, trail(toSub, '›', famStep, h('b', {}, here.label)),
-          linePriceBar(here.items, here.label),
           oneEach(here.items).sort(bySize).map((p) => productRow(p, 'browse', here.label, folderImage(here.items))));
       }
       if (fam) {
@@ -1696,10 +1687,7 @@
         return h('div', { class: 'card' }, head,
           h('div', { class: 'grid tiles' }, groups.map((g) => tile(g.label, g.items, () => pick({ key: g.key })))), loose);
       }
-      // A sub-category holding one line only ("TESLA 80K"): its price is set here too.
-      const one = [...new Set(list.map((p) => p.series ?? ''))];
-      return h('div', { class: 'card' }, head, one.length === 1 && one[0] ? linePriceBar(list, one[0]) : null,
-        oneEach(list).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
+      return h('div', { class: 'card' }, head, oneEach(list).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
     }
 
     /** Series by family: the first word of their label ("Xlim Go", "Xlim Pro" → Xlim). */
@@ -1858,45 +1846,6 @@
         h('span', {}, 'אין מחיר לצרכן'), h('b', { class: 'add' }, '+ הוסף מחיר'));
     }
 
-    // --- one price for a whole line (owner, 2026-12-20) ------------------------------------------------
-    // A series' flavors or strengths (Tesla Bar 80K, a coil's 0.4Ω and 0.6Ω) sell at one price: changed
-    // here for all of them at once. The owner's is the price at once; an employee's waits on each for
-    // the owner's approval, which comes once for the whole line.
-    function linePriceBar(items, label) {
-      const n = oneEach(items).length;
-      if (n < 2) return null;
-      const owner = !!s.data.me.owner, key = 'line:' + label;
-      const prices = [...new Set(items.map((p) => p.price).filter((x) => x > 0))].sort((a, b) => a - b);
-      const same = prices.length === 1 && items.every((p) => p.price > 0);
-      const asked = items.find((p) => p.ask?.line)?.ask;
-      if (s.priceOpen === key) {
-        const inp = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0', value: asked?.price ?? (same ? prices[0] : ''), 'aria-label': 'מחיר לצרכן לכל הקו בשקלים' });
-        setTimeout(() => { inp.focus(); inp.select(); }, 50);
-        async function send() {
-          const v = Math.round(Number(inp.value.replace(',', '.')) * 100) / 100;
-          if (!(v > 0 && v < 1e6)) { inp.focus(); return; }
-          if (items.every((p) => p.price === v && !p.ask)) { s.priceOpen = null; render(); return; }
-          try {
-            await call('priceAsk', { pids: [...new Set(items.map((p) => p.id))], price: v, line: label });
-            const at = Date.now();
-            for (const p of items) if (owner) { p.price = v; p.ask = null; } else if (p.price !== v) p.ask = { price: v, by: s.data.me.name, at, line: label };
-            s.priceOpen = null; toast(owner ? 'המחיר נשמר לכל הקו' : 'המחיר לכל הקו נשלח לאישור'); render();
-          } catch (e) { alert(e.message === 'same price' ? 'זה כבר המחיר של כל הקו' : e instanceof TypeError ? 'אין קליטה, המחיר לא נשלח' : e.message); }
-        }
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
-        return h('div', { class: 'lprice' }, h('div', { class: 'top' }, `מחיר לכל הקו · ${n} מוצרים`),
-          h('div', { class: 'row' }, h('label', { class: 'pin' }, '₪', inp),
-            h('button', { onclick: send }, owner ? 'שמור לכולם' : 'שלח לאישור'),
-            h('button', { class: 'ghost', style: 'margin:0;background:transparent;color:var(--k)', onclick: () => { s.priceOpen = null; render(); } }, 'ביטול')),
-          prices.length > 1 ? h('small', {}, 'מחירים שונים בקו — מחיר אחד יחליף את כולם') : null);
-      }
-      return h('div', { class: 'lprice' }, h('div', { class: 'top' }, `מחיר לכל הקו · ${n} מוצרים`),
-        h('div', { class: 'row' }, h('b', {}, !prices.length ? 'אין מחיר' : same ? shekels(prices[0]) : `${shekels(prices[0])}–${shekels(prices.at(-1))}`),
-          h('button', { onclick: () => { s.priceOpen = key; render(); } }, prices.length ? 'שנה לכולם' : 'קבע לכולם')),
-        prices.length > 1 ? h('small', {}, 'מחירים שונים בקו') : null,
-        asked ? h('small', {}, h('b', {}, `${shekels(asked.price)} לכל הקו`), h('i', { class: 'na' }, 'לא אושר'), ` · הוכנס על ידי ${asked.by} · ${when(asked.at)}`) : null);
-    }
-
     async function setPhoto(p, f) {
       s.photoBusy = p.id; render();
       try { p.image = (await call('image', { pid: p.id, data: await shrinkPhoto(f), from: 'stock' })).url; toast('התמונה נשמרה'); }
@@ -1948,11 +1897,14 @@
         finally { s.busy = false; }
       }
       // A barcode tied to the wrong product comes off only after a second, separate "yes" (owner, 2026-12-07).
-      async function unlink(code) {
+      // [invoice]: read off the invoices' catalog number, kept off from now on (owner, 2026-12-20).
+      async function unlink(code, invoice) {
         try {
           // A product shown once for several (a series' generations) may hold the code on any of them.
-          for (const pid of [p.id, ...(p.same ?? [])]) await call('unlink', { pid, code });
-          p.codes = (p.codes ?? []).filter((x) => x !== code); hayCache.delete(p);
+          for (const pid of [p.id, ...(p.same ?? [])]) await call('unlink', { pid, code, invoice: invoice || undefined });
+          p.codes = (p.codes ?? []).filter((x) => x !== code);
+          if (invoice) p.codesOff = [...(p.codesOff ?? []), code];
+          hayCache.delete(p);
           s.unlinking = null; toast('הברקוד הוסר'); render();
         } catch (e) { alert(e.message); }
       }
@@ -1966,7 +1918,7 @@
       // One edit mode for the whole card (owner, 2026-12-20): only in it a photo taken here is taken
       // again or deleted and a barcode comes off; nothing is removed by a quick tap.
       const editing = !!p && s.cardEdit === p.id;
-      const canEdit = !!p && (ownPhoto(p.image) || (p.codes ?? []).length > 0 || p.price > 0 || !!p.ask);
+      const canEdit = !!p && (ownPhoto(p.image) || hasCode(p) || p.price > 0 || !!p.ask);
       const swatch = (x) => x.swatches?.[0] ?? colorsOf(`${x.name} ${x.nick ?? ''}`)[0]?.[0];
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
@@ -1980,17 +1932,21 @@
       ].filter(Boolean) : [];
       // The invoice's catalog number is only a guess (often the supplier's own code): shown only while
       // nothing was scanned, so the list's mark is explained; a scan wins over it (owner, 2026-12-10).
+      // In edit mode every barcode can come off, an invoice's one too (owner, 2026-12-20), each after a "yes".
+      const confirmOff = (x, invoice) => h('div', { class: 'confirm' },
+        h('div', {}, `להסיר את הברקוד ${x}? אחרי ההסרה סריקה שלו לא תמצא את "${shown(p)}" עד שיחברו אותו שוב.`),
+        h('div', { class: 'row' },
+          h('button', { class: 'danger', onclick: () => unlink(x, invoice) }, 'כן, הסר'),
+          h('button', { class: 'ghost', onclick: () => { s.unlinking = null; render(); } }, 'ביטול')));
+      const offBtn = (x) => editing ? h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר') : null;
+      const scanned = p?.codes ?? [];
+      const fromInvoice = p ? invoiceCodes(p).filter((x) => !scanned.length || (editing && !scanned.some((y) => noZeros(y) === noZeros(x)))) : [];
       const codes = p && hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
-          !(p.codes ?? []).length
-            ? invoiceCodes(p).map((x) => h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'מהחשבונית של הספק · לא אומת, סרקו את המוצר'))) : null,
-          (p.codes ?? []).map((x) => s.unlinking === x
-            ? h('div', { class: 'confirm' },
-                h('div', {}, `להסיר את הברקוד ${x}? אחרי ההסרה סריקה שלו לא תמצא את "${shown(p)}" עד שיחברו אותו שוב.`),
-                h('div', { class: 'row' },
-                  h('button', { class: 'danger', onclick: () => unlink(x) }, 'כן, הסר'),
-                  h('button', { class: 'ghost', onclick: () => { s.unlinking = null; render(); } }, 'ביטול')))
+          fromInvoice.map((x) => s.unlinking === x ? confirmOff(x, true)
+            : h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'מהחשבונית של הספק · לא אומת, סרקו את המוצר'), offBtn(x))),
+          scanned.map((x) => s.unlinking === x ? confirmOff(x, false)
             : h('div', { class: 'code' }, h('b', {}, x),
-                h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), editing ? h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר') : null))) : null;
+                h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), offBtn(x)))) : null;
       if (codes) details.push(codes);
       // A product opened by a scan or from the list is first only looked at: its picture, price and
       // spec; under them the two levels report at once (owner, 2026-12-20). A report already in the
