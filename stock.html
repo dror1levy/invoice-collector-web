@@ -634,7 +634,11 @@
     .pphoto.none .plus { width: 46px; height: 46px; border-radius: 50%; background: var(--p); color: var(--k); border: 2px solid var(--k); display: flex; align-items: center; justify-content: center; font-size: 28px; line-height: 1; }
     .pphoto.none .go { font-weight: 700; color: var(--k); }
     .pphoto .pedit { position: absolute; top: 8px; left: 8px; background: #fff; color: var(--k); border: 2px solid var(--k); border-radius: 99px; padding: 4px 12px; font-weight: 700; font-size: 13px; }
-    .pphoto.editing .photo { opacity: .6; }
+    /* The picture as it is, no white bands beside it (owner, 2026-12-20). */
+    .pphoto:not(.none) { align-self: center; margin-inline: auto; width: fit-content; max-width: 100%; }
+    .pphoto .photo { width: auto; max-width: 100%; background: none; display: block; }
+    .pphoto.editing { width: 100%; }
+    .pphoto.editing .photo { opacity: .6; align-self: center; }
     .pphoto .prow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .stepper { display: flex; align-items: center; justify-content: space-between; background: var(--surface-2); border-radius: 16px; padding: 8px 14px 8px 10px; font-size: 14px; }
     .stepper .ctl { display: flex; align-items: center; gap: 12px; }
