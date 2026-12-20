@@ -627,6 +627,7 @@
     .sheet.report .level.on { border-color: var(--k); color: var(--k); }
     .sheet.report .level.low.on { background: var(--y); }
     .sheet.report .level.out.on { background: var(--p); }
+    .sheet.report .cprice { background: var(--y); color: var(--k); }
     .stepper { display: flex; align-items: center; justify-content: space-between; background: var(--surface-2); border-radius: 16px; padding: 8px 14px 8px 10px; font-size: 14px; }
     .stepper .ctl { display: flex; align-items: center; gap: 12px; }
     .stepper .ctl button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--k); background: var(--surface); color: var(--ink); font-size: 20px; font-weight: 900; padding: 0; line-height: 1; }
@@ -807,7 +808,7 @@
       const devProducts = [
         { id: 'd1', sid: 's1', name: 'Oxva Xlim V5 3ml Pods 3pcs (0.6ohm)', codes: ['7290012345678'], cat: 'אידוי', sub: '' },
         { id: 'd2', sid: 's1', name: 'חולצת ציצית דרייפיט - XL', codes: [], cat: 'ביגוד', sub: '' },
-        { id: 'd3', sid: 's2', name: 'XL פחית 250 מ"ל', codes: ['7290000000123'], cat: 'שתייה', sub: '' },
+        { id: 'd3', sid: 's2', name: 'XL פחית 250 מ"ל', codes: ['7290000000123'], cat: 'שתייה', sub: '', price: 8.9, spec: 'נפח: 250 מ"ל\nקפאין: 80 מ"ג\nאריזה: פחית' },
         { id: 'd4', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Blue)', series: 'Oxva Xlim Pro 2', codes: ['7290011111111'], cat: 'אידוי', sub: '' },
         { id: 'd5', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Black)', series: 'Oxva Xlim Pro 2', codes: ['7290011111112'], cat: 'אידוי', sub: '' },
         { id: 'd6', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Red)', series: 'Oxva Xlim Pro 2', codes: [], cat: 'אידוי', sub: '' },
@@ -1361,7 +1362,7 @@
     function reportRow(r) {
       const p = product(r.pid);
       const ordered = isOrdered(r);
-      return h('button', { class: 'item', onclick: () => { s.open = ordered ? null : r.pid ? { pid: r.pid } : { report: r.id }; if (s.open) render(); } },
+      return h('button', { class: 'item', onclick: () => { s.open = ordered ? null : r.pid ? { pid: r.pid, form: true } : { report: r.id }; if (s.open) render(); } },
         p?.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' },
           h('div', { class: 'name' }, p ? shown(p) : r.text, p ? colorTagView(p) : colorTagView(null, r.text)),
@@ -1670,9 +1671,10 @@
           h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
         // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).
         ...(p.spec ? specView(p.spec) : []),
-        // The invoice's catalog number is only a guess (often the supplier's own code): shown only while
-        // nothing was scanned, so the list's mark is explained; a scan wins over it (owner, 2026-12-10).
-        hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
+      ].filter(Boolean) : [];
+      // The invoice's catalog number is only a guess (often the supplier's own code): shown only while
+      // nothing was scanned, so the list's mark is explained; a scan wins over it (owner, 2026-12-10).
+      const codes = p && hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
           !(p.codes ?? []).length
             ? invoiceCodes(p).map((x) => h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'מהחשבונית של הספק · לא אומת, סרקו את המוצר'))) : null,
           (p.codes ?? []).map((x) => s.unlinking === x
@@ -1682,25 +1684,36 @@
                   h('button', { class: 'danger', onclick: () => unlink(x) }, 'כן, הסר'),
                   h('button', { class: 'ghost', onclick: () => { s.unlinking = null; render(); } }, 'ביטול')))
             : h('div', { class: 'code' }, h('b', {}, x),
-                h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר')))) : null,
-      ].filter(Boolean) : [];
+                h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר')))) : null;
+      if (codes) details.push(codes);
+      // A product opened by a scan or from the list is first only looked at: its picture, price and
+      // spec; the report's form opens on "דווח על חוסר" (owner, 2026-12-20). A report already in the
+      // list, a product not in the list or a barcode being taught with its level open the form at once.
+      const viewing = p && !o.form && o.level == null;
       return [
         h('div', { class: 'scrim', onclick: close }),
         h('div', { class: 'sheet report', role: 'dialog' },
           h('div', { class: 'sh-head' },
-            p?.image ? h('img', { class: 'thumb', src: p.image, alt: '' }) : null,
+            p?.image && !viewing ? h('img', { class: 'thumb', src: p.image, alt: '' }) : null,
             h('div', {},
               h('h3', {}, p ? (sibs.length ? p.series : shown(p)) : existing ? existing.text : 'מוצר שלא ברשימה'),
               p ? h('div', { class: 'sub' }, sibs.length ? `איזה? ${sibs.length} אפשרויות` : [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · ')) : null)),
           // The series' colors / flavors / sizes as chips: the report is for the one picked; a pink dot, already reported.
           sibs.length ? h('div', { class: 'vars' }, sibs.map((x) => {
             const c = swatch(x);
-            return h('button', { class: 'var' + (x.id === p.id ? ' on' : ''), onclick: () => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level }; render(); } } },
+            return h('button', { class: 'var' + (x.id === p.id ? ' on' : ''), onclick: () => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level, form: o.form }; render(); } } },
               c ? h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}` }) : null, variantOf(x),
               openReport(x.id) ? h('span', { class: 'r', title: 'כבר דווח' }) : null);
           })) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
           existing ? h('div', { class: 'was' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
+          ...(viewing ? [
+            ...details.filter((x) => x !== codes),
+            codes ? h('details', { class: 'more', open: s.moreOpen || s.unlinking ? true : null, ontoggle: (e) => { s.moreOpen = e.currentTarget.open; } },
+              h('summary', {}, 'ברקודים'), (codes.firstChild.remove(), codes)) : null,
+            h('button', { class: 'primary', onclick: () => { o.form = true; s.moreOpen = false; render(); } }, existing ? 'עדכן דיווח' : 'דווח על חוסר'),
+            h('button', { class: 'ghost', onclick: close }, 'סגור'),
+          ] : [
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
           h('div', { class: 'levels' }, btn('low'), btn('out')),
           stepper,
@@ -1710,7 +1723,7 @@
           existing && (existing.mine || s.data.me.owner || !existing.orderedAt) ? h('button', { class: 'ghost danger-text', onclick: cancel }, 'לא נגמר – בטל את הדיווח') : null,
           details.length ? h('details', { class: 'more', open: s.moreOpen || s.unlinking ? true : null, ontoggle: (e) => { s.moreOpen = e.currentTarget.open; } },
             h('summary', {}, 'פרטי מוצר, מפרט וברקודים'), ...details) : null,
-          h('button', { class: 'ghost', onclick: close }, 'סגור')),
+          h('button', { class: 'ghost', onclick: close }, 'סגור')])),
       ];
     }
 
