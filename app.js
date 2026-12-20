@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=123';
-import { Data } from './data.js?v=123';
-import { timeChart } from './charts.js?v=123';
-import * as M from './money.js?v=123';
-import { account, matchAll, merge, parseStatement } from './card.js?v=123';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=123';
-import * as S from './orders.js?v=123';
-import * as Pay from './pay.js?v=123';
-import * as R from './rises.js?v=123';
+import { CONFIG } from './config.js?v=124';
+import { Data } from './data.js?v=124';
+import { timeChart } from './charts.js?v=124';
+import * as M from './money.js?v=124';
+import { account, matchAll, merge, parseStatement } from './card.js?v=124';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=124';
+import * as S from './orders.js?v=124';
+import * as Pay from './pay.js?v=124';
+import * as R from './rises.js?v=124';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=123';
+} from './logic.js?v=124';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3176,7 +3176,8 @@ const itemsSum = (items) => Math.round((items ?? []).reduce((t, x) => t + (x.pri
  * name and picture) or a name not found added as it is; each with how many and one item's price, empty
  * until written. The same product again adds one. [onTotal] gets price × quantity summed on each change.
  */
-function debtItemsPicker(start, onTotal) {
+/** [onItems]: a purchase's, each item taken or kept (owner, 2026-12-20); gets the items on each change. */
+function debtItemsPicker(start, onTotal, onItems) {
   if (!ord.state && ordConfigured()) ordLoad();
   const items = (start ?? []).map((x) => ({ ...x }));
   const total = () => itemsSum(items);
@@ -3196,7 +3197,7 @@ function debtItemsPicker(start, onTotal) {
     if (!t) return;
     const s = ord.state;
     const found = s ? S.oneEach(s.products.filter((p) => !p.hidden && S.matches(p, t, s.supplier(p.sid)?.title ?? ''))).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 6) : [];
-    for (const p of found) finds.append(h('button', { class: 'dpick-row', type: 'button', onclick: () => add({ pid: p.id, name: S.shown(p), image: p.image || '' }) }, pic(p.image), h('span', { class: 'grow' }, S.shown(p))));
+    for (const p of found) finds.append(h('button', { class: 'dpick-row', type: 'button', onclick: () => add({ pid: p.id, name: S.shown(p), image: p.image || '', ...(p.price > 0 ? { price: p.price } : {}) }) }, pic(p.image), h('span', { class: 'grow' }, S.shown(p))));
     finds.append(h('button', { class: 'dpick-row muted', type: 'button', onclick: () => add({ name: t }) },
       !s ? 'רשימת המוצרים עוד נטענת. ' : '', found.length ? `לא ברשימה? הוסף "${t}" כפריט` : `לא נמצא מוצר. הוסף "${t}" כפריט`));
   }
@@ -3206,7 +3207,8 @@ function debtItemsPicker(start, onTotal) {
       price.classList.add('dpick-price');
       price.addEventListener('input', () => { const v = num(price.value); x.price = v > 0 ? v : null; onTotal?.(total()); });
       const step = (d) => { x.qty = Math.max(1, Math.min(999, (x.qty ?? 1) + d)); draw(); onTotal?.(total()); };
-      return h('div', { class: 'dpick-item' }, pic(x.image), h('span', { class: 'grow' }, x.name),
+      const kept = onItems ? h('button', { class: 'held-chip' + (x.held ? ' on' : ''), type: 'button', onclick: () => { x.held = !x.held; draw(); } }, x.held ? 'נשמר לו בחנות' : 'הלקוח לקח') : null;
+      return h('div', { class: 'dpick-item' }, pic(x.image), h('span', { class: 'grow' }, x.name), kept,
         h('span', { class: 'dpick-qty' },
           h('button', { type: 'button', 'aria-label': 'אחד פחות', disabled: (x.qty ?? 1) <= 1 || null, onclick: () => step(-1) }, '−'),
           h('b', {}, String(x.qty ?? 1)),
@@ -3214,11 +3216,12 @@ function debtItemsPicker(start, onTotal) {
         price,
         h('button', { class: 'icon-button', type: 'button', 'aria-label': 'הסר', title: 'הסר', onclick: () => { items.splice(i, 1); draw(); onTotal?.(total()); } }, oicon('delete', 18)));
     }));
+    onItems?.(items);
   }
   q.addEventListener('input', showFinds);
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finds.querySelector('button')?.click(); } });
   draw();
-  return { el: h('div', { class: 'dpick' }, q, finds, list), items: () => items.map(({ pid, name, image, qty, price }) => ({ pid, name, image, qty: qty ?? 1, price })) };
+  return { el: h('div', { class: 'dpick' }, q, finds, list), items: () => items.map(({ pid, name, image, qty, price, held }) => ({ pid, name, image, qty: qty ?? 1, price, ...(held && onItems ? { held: true } : {}) })) };
 }
 /** The amount follows the items' prices while it is empty or still the last sum put in it; one typed by hand stays. */
 function followAmount(input, last = null) {
@@ -3237,15 +3240,16 @@ function debtCustomerDialog(link, ex) {
   const phoneIn = h('input', { class: 'search', type: 'tel', value: ex?.phone ?? '', placeholder: 'לא חובה', style: 'direction:ltr;text-align:end' });
   const noteIn = h('input', { class: 'search', value: ex?.note ?? '', placeholder: 'לא חובה' });
   const amountIn = amountInput(null, 'לא חובה');
-  const picker = ex ? null : debtItemsPicker([], followAmount(amountIn));
-  // Took it, or it is kept in the store for them (owner, 2026-12-20); took when not said.
+  // Took it, or it is kept in the store for them (owner, 2026-12-20); took when not said. With items, each one.
   let held = false;
+  const heldRow = ex ? null : field('המוצר', heldSeg(held, (v) => { held = v; }));
+  const picker = ex ? null : debtItemsPicker([], followAmount(amountIn), (its) => { heldRow.style.display = its.length ? 'none' : ''; });
   const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
     const name = nameIn.value.trim();
     if (!name) { nameIn.focus(); return; }
     const amount = num(amountIn.value);
     if (Number.isNaN(amount) || amount < 0) { amountIn.focus(); alert('הסכום לא תקין.'); return; }
-    const r = await debtAct('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items(), held }) });
+    const r = await debtAct('debtCustomer', { id: ex?.id, name, phone: phoneIn.value.trim(), limit: null, note: noteIn.value.trim(), ...(ex ? {} : { amount, items: picker.items(), held: picker.items().length ? picker.items().some((x) => x.held) : held }) });
     if (!r) return;
     e.target.closest('dialog').close();
     if (!ex) location.hash = debtLink(link, r.customer.id);
@@ -3254,7 +3258,7 @@ function debtCustomerDialog(link, ex) {
     field('שם', nameIn), field('טלפון (לתזכורת בוואטסאפ)', phoneIn),
     picker ? field('פריטים שלקח', picker.el) : null,
     ex ? null : field('קנה עכשיו ב-', amountIn),
-    ex ? null : field('המוצר', heldSeg(held, (v) => { held = v; })),
+    heldRow,
     field('הערה', noteIn),
     ex ? [h('h3', {}, 'רישומי החוב'),
       ex.entries.length ? h('div', { class: 'mn-small muted' }, 'לחיצה על רישום פותחת אותו לעריכה או למחיקה.') : h('p', { class: 'muted' }, 'אין עדיין רישומים.'),
@@ -3315,7 +3319,9 @@ function debtEntryDialog(c, kind, ln, done) {
   let held = !!ln?.held;
   const amountIn = amountInput(ln ? Math.abs(ln.amount) : null);
   const noteIn = h('input', { class: 'search', value: ln?.note ?? '', placeholder: kind === 'fix' ? 'חובה: מה תוקן ולמה' : kind === 'buy' ? 'לא חובה, למשל: ישלם ביום חמישי' : 'לא חובה, למשל: מזומן' });
-  const picker = kind === 'pay' ? null : debtItemsPicker(ln?.items, followAmount(amountIn, ln && itemsSum(ln.items) === Math.abs(ln.amount) ? Math.abs(ln.amount) : null));
+  const heldRow = kind === 'buy' ? field('המוצר', heldSeg(held, (v) => { held = v; })) : null;
+  const picker = kind === 'pay' ? null : debtItemsPicker(ln?.items, followAmount(amountIn, ln && itemsSum(ln.items) === Math.abs(ln.amount) ? Math.abs(ln.amount) : null),
+    kind === 'buy' ? (its) => { heldRow.style.display = its.length ? 'none' : ''; } : null);
   // The debt as it would be without this line, for the warning when it is edited.
   const base = c.balance - (ln ? (ln.kind === 'pay' ? -ln.amount : ln.amount) : 0);
   const title = ln ? `עריכת רישום: ${DEBT_KIND[kind][0]}` : { buy: `${c.name} קנה בהקפה`, pay: `${c.name} שילם`, fix: 'תיקון טעות' }[kind];
@@ -3324,7 +3330,7 @@ function debtEntryDialog(c, kind, ln, done) {
     if (!(amount > 0)) { amountIn.focus(); alert('כתוב סכום.'); return; }
     if (kind === 'fix' && !noteIn.value.trim()) { noteIn.focus(); alert('כתוב מה תוקן ולמה.'); return; }
     if (kind === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${money(base)}. לרשום תשלום של ${money(amount)}? היתרה תהיה זכות לטובתו.`)) return;
-    const line = { amount: kind === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []), ...(kind === 'buy' ? { held } : {}) };
+    const line = { amount: kind === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []), ...(kind === 'buy' ? { held: picker.items().length ? picker.items().some((x) => x.held) : held } : {}) };
     const r = await debtAct(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind }), ...line });
     if (!r) return;
     e.target.closest('dialog').close();
@@ -3334,7 +3340,7 @@ function debtEntryDialog(c, kind, ln, done) {
     h('div', { class: 'mn-small muted' }, ln ? `נרשם על ידי ${ln.name} · ${whenText(ln.at)}. מה שהיה לפני העריכה נשמר.` : `חוב כרגע: ${money(c.balance)} · כל העובדים יראו את הרישום ומי רשם אותו.`),
     kind === 'fix' ? segRow([[1, 'להוסיף לחוב'], [-1, 'להוריד מהחוב']], sign, (v) => { sign = v; }) : null,
     picker ? field('פריטים שלקח', picker.el) : null,
-    kind === 'buy' ? field('המוצר', heldSeg(held, (v) => { held = v; })) : null,
+    heldRow,
     field('סכום', amountIn),
     field(kind === 'fix' ? 'סיבה' : 'הערה', noteIn)), [ln ? dlgButton('מחק רישום', () => debtLineDelete(c, ln, done), 'text danger') : null, done ? dlgButton('ביטול', () => done(c)) : closeBtn(), save], 'debt-dialog');
   (picker && !ln ? picker.el.querySelector('input') : amountIn).focus();
@@ -3443,7 +3449,7 @@ function debtCustomerCard(link, id) {
   [...c.entries].sort((a, b) => a.at - b.at).reduce((t, e) => (after[e.id] = Math.round((t + (e.kind === 'pay' ? -e.amount : e.amount)) * 100) / 100), 0);
   const items = (list) => (list?.length ? h('div', { class: 'debt-items' }, list.map((x) => h('div', {},
     x.image ? h('img', { class: 'dpick-pic', src: x.image, alt: '', loading: 'lazy' }) : h('span', { class: 'dpick-pic' }),
-    h('span', { class: 'grow mn-small' }, x.name),
+    h('span', { class: 'grow mn-small' }, x.name, x.held ? [' ', h('span', { class: 'held-badge' }, 'שמור בחנות')] : null),
     x.qty > 1 || x.price != null ? h('b', { class: 'mn-small' }, ltr([x.qty > 1 ? `${x.qty} × ` : '', x.price != null ? money(x.price) : ''].join('').trim())) : null))) : null);
   return h('section', { class: 'card cc-card' },
     back,
@@ -3452,7 +3458,7 @@ function debtCustomerCard(link, id) {
     h('p', {}, 'חוב כרגע: ', h('b', { class: c.balance > 0 ? 'danger-text' : '' }, money(c.balance)),
       c.balance > 0 && c.since ? ` · חוב פתוח מ${daysAgoText(c.since)}` : ''),
     // Kept in the store for them (owner, 2026-12-20).
-    c.held ? h('p', {}, h('span', { class: 'held-badge' }, c.held === 1 ? 'רכישה אחת שמורה לו בחנות' : `${c.held} רכישות שמורות לו בחנות`)) : null,
+    c.held ? h('p', {}, h('span', { class: 'held-badge' }, c.held === 1 ? 'פריט אחד שמור לו בחנות' : `${c.held} פריטים שמורים לו בחנות`)) : null,
     c.note ? h('p', { class: 'mn-small muted' }, c.note) : null,
     h('div', { class: 'debt-actions' },
       btn('+ הוספת פריטים', () => debtEntryDialog(c, 'buy'), 'button primary'),
