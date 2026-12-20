@@ -94,6 +94,13 @@
     .codes .code { display: flex; align-items: center; gap: 8px; }
     .codes .code b { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
     .codes .code button { margin-inline-start: auto; padding: 6px 12px; font-size: 13px; }
+    .ask-link { border: 1.5px dashed var(--p); background: var(--pt); color: var(--k); border-radius: 14px; padding: 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; text-align: center; }
+    .ask-link b { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+    .ask-link .row { display: flex; gap: 8px; }
+    .ask-link .row button { flex: 1; border-radius: 12px; padding: 10px; font-weight: 700; border: 1px solid var(--p); background: var(--surface); color: var(--k); }
+    .ask-link .row button.yes { background: var(--p); color: var(--k); }
+    .scan-here { display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .scan-here svg { width: 18px; height: 18px; fill: currentColor; }
     .codes .confirm { border: 1px solid var(--danger); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .codes .confirm .row { display: flex; gap: 8px; }
     .codes .confirm .row button { flex: 1; padding: 10px; font-weight: 700; border-radius: 12px; }
@@ -851,7 +858,7 @@
       // A few products to count (?dev&as=owner can open a count from the console: devCall('countOpen', {date})).
       const devProducts = [
         { id: 'd1', sid: 's1', name: 'Oxva Xlim V5 3ml Pods 3pcs (0.6ohm)', codes: ['7290012345678'], cat: 'אידוי', sub: '' },
-        { id: 'd2', sid: 's1', name: 'חולצת ציצית דרייפיט - XL', codes: [], cat: 'ביגוד', sub: '' },
+        { id: 'd2', sid: 's1', name: 'חולצת ציצית דרייפיט - XL', sku: '7290099999999', codes: [], cat: 'ביגוד', sub: '' },
         { id: 'd3', sid: 's2', name: 'XL פחית 250 מ"ל', codes: ['7290000000123'], cat: 'שתייה', sub: '', price: 8.9, spec: 'נפח: 250 מ"ל\nקפאין: 80 מ"ג\nאריזה: פחית' },
         { id: 'd4', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Blue)', series: 'Oxva Xlim Pro 2', codes: ['7290011111111'], cat: 'אידוי', sub: '' },
         { id: 'd5', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Black)', series: 'Oxva Xlim Pro 2', codes: ['7290011111112'], cat: 'אידוי', sub: '' },
@@ -1023,6 +1030,55 @@
       return s.data.products.find((p) => (p.codes ?? []).some((x) => noZeros(x) === c)) ??
         s.data.products.find((p) => invoiceCodes(p).some((x) => noZeros(x) === c));
     }
+    /** The product this barcode was scanned onto in the shop, if any (not a guess from an invoice). */
+    function scannedOwner(code) {
+      const c = noZeros(digits(code));
+      return c.length < 6 ? null : s.data.products.find((p) => (p.codes ?? []).some((x) => noZeros(x) === c)) ?? null;
+    }
+    /** Found only by an invoice's catalog number (a guess): the page offers "it's another product" (owner, 2026-12-20). */
+    const byInvoiceOnly = (code, p) => !!p && !scannedOwner(code);
+
+    /**
+     * Ties a scanned barcode to a product, only after the employee said yes to it (owner, 2026-12-20: a code
+     * waiting to be tied went to whichever product was opened next, and lemonade's ended up on lychee).
+     */
+    async function linkCode(p, code) {
+      const c = digits(code) || code;
+      if ((p.codes ?? []).some((x) => noZeros(x) === noZeros(c))) { toast('הברקוד כבר שמור על המוצר הזה'); return true; }
+      try { await call('link', { pid: p.id, code: c }); }
+      catch (e) { alert(`הברקוד לא נשמר: ${e.message}`); return false; }
+      // The server takes it off any other product: so does this phone.
+      for (const o of s.data.products) if (o !== p && o.codes?.some((x) => noZeros(x) === noZeros(c))) { o.codes = o.codes.filter((x) => noZeros(x) !== noZeros(c)); hayCache.delete(o); }
+      p.codes = [...(p.codes ?? []), c]; hayCache.delete(p);
+      toast('הברקוד נשמר — בפעם הבאה הסריקה תמצא אותו');
+      return true;
+    }
+    /** From a product's card: scan its barcode there and then (owner, 2026-12-20). */
+    function scanInto(p, after) {
+      scan(async (code) => {
+        const c = digits(code) || code;
+        const other = scannedOwner(c);
+        if (other && other !== p && !confirm(`הברקוד ${c} שמור עכשיו על "${shown(other)}". להעביר אותו ל"${shown(p)}"?`)) return;
+        if (await linkCode(p, c)) after?.();
+        render();
+      });
+    }
+    /** The box asking whether to tie a barcode to this product; [yes] and [no] are what happens next. */
+    function askLink(code, p, yes, no, text) {
+      return h('div', { class: 'ask-link' },
+        h('div', {}, text ?? 'לשייך את הברקוד', h('br'), h('b', {}, code), h('br'), `ל"${shown(p)}"?`),
+        h('div', { class: 'row' },
+          h('button', { class: 'yes', onclick: yes }, 'כן, שייך'),
+          h('button', { onclick: no }, 'לא, זה מוצר אחר')));
+    }
+    /** "Found by the invoice": this is it (scanned now, so it's sure), or another product to find. */
+    function askInvoice(code, p, yes, other) {
+      return h('div', { class: 'ask-link' },
+        h('div', {}, `נמצא לפי מספר מהחשבונית של הספק (${code}). זה המוצר שסרקת?`),
+        h('div', { class: 'row' },
+          h('button', { class: 'yes', onclick: yes }, 'כן, שמור'),
+          h('button', { onclick: other }, 'זה מוצר אחר')));
+    }
 
     function lev1(a, b) {
       // Whether a and b differ by at most one letter (added, removed or replaced).
@@ -1144,14 +1200,12 @@
     }
 
     // --- opening a product -------------------------------------------------------------------
-    /** Opens a product; a pending scanned barcode is tied to it, and a missed search teaches it. */
-    async function openProduct(p, how) {
-      s.open = { pid: p.id, level: s.linking ? s.linkLevel : undefined };
-      if (s.linking) {
-        const code = s.linking; s.linkLevel = null;
-        s.linking = null;
-        call('link', { pid: p.id, code }).then(() => { p.codes = [...(p.codes ?? []), code]; hayCache.delete(p); toast('הברקוד נשמר — בפעם הבאה הסריקה תמצא אותו'); }).catch(() => {});
-      }
+    /**
+     * Opens a product, and a missed search teaches it. A pending scanned barcode stays pending: the card
+     * asks whether to tie it to this product (owner, 2026-12-20); [extra] goes into s.open.
+     */
+    async function openProduct(p, how, extra) {
+      s.open = { pid: p.id, level: s.linking ? s.linkLevel : undefined, ...extra };
       const learn = how === 'fuzzy' ? s.query : how === 'browse' && s.miss && Date.now() - s.miss.at < 5 * 60e3 ? s.miss.q : null;
       if (learn) { call('alias', { pid: p.id, text: learn.trim() }).catch(() => {}); s.miss = null; }
       render();
@@ -1261,11 +1315,13 @@
         overlay.remove();
         if (code) onCode(code);
       }
+      // ?dev: a barcode typed in the console stands for the camera (devScan("7290011111111")).
+      if (DEV) window.devScan = (text) => stop(text);
       try {
         cam = await openCamera(box, (text) => { if (!done) navigator.vibrate?.(60); stop(text); });
         if (done) cam.stop();
       } catch (e) {
-        if (done) return;
+        if (done || DEV) return;
         stop();
         alert(e?.message?.includes('Permission') || e?.name === 'NotAllowedError' ? 'צריך לאשר גישה למצלמה בדפדפן.' : `הסריקה לא עובדת כאן: ${e?.message ?? e}`);
       }
@@ -1273,8 +1329,8 @@
 
     function found(code) {
       const p = byCode(code);
-      if (p) { s.query = ''; openProduct(p, 'scan'); return; }
       const c = digits(code) || code;
+      if (p) { s.query = ''; s.linking = null; s.linkLevel = null; openProduct(p, 'scan', byInvoiceOnly(c, p) ? { invoice: c } : undefined); return; }
       s.query = '';
       // Reported before by name (not in the list): that report.
       const r = s.data.reports.find((x) => !x.closed && x.code && noZeros(x.code) === noZeros(c));
@@ -1816,6 +1872,9 @@
       // spec; under them the two levels report at once (owner, 2026-12-20). A report already in the
       // list, a product not in the list or a barcode being taught with its level open the form at once.
       const viewing = p && !o.form && o.level == null;
+      // Its barcode scanned from its own card: found, then scanned, and it's tied (owner, 2026-12-20).
+      const scanHere = p && !s.linking ? h('button', { class: 'ghost scan-here', onclick: () => scanInto(p, () => { o.invoice = null; }) },
+        h('span', { html: CAMERA }), 'סרוק ברקוד למוצר הזה') : null;
       return [
         h('div', { class: 'scrim', onclick: close }),
         h('div', { class: 'sheet report', role: 'dialog' },
@@ -1832,6 +1891,14 @@
               c ? h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}` }) : null, variantOf(x),
               openReport(x.id) ? h('span', { class: 'r', title: 'כבר דווח' }) : null);
           })) : null,
+          // A barcode waiting to be tied: tied to this product only on "yes" (owner, 2026-12-20).
+          p && s.linking ? askLink(s.linking, p,
+            async () => { if (await linkCode(p, s.linking)) { s.linking = null; s.linkLevel = null; } render(); },
+            () => { s.open = null; render(); }) : null,
+          // Found by an invoice's catalog number only: confirm it, or find the product it really is.
+          p && !s.linking && o.invoice ? askInvoice(o.invoice, p,
+            async () => { if (await linkCode(p, o.invoice)) o.invoice = null; render(); },
+            () => { s.linking = o.invoice; s.open = null; render(); }) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
           existing ? h('div', { class: 'was' }, `דווח ${levelText(existing.level)} · ${existing.mine ? 'על ידך' : existing.by} · ${when(existing.at)}`) : null,
           ...(viewing ? [
@@ -1843,6 +1910,7 @@
             h('div', { class: 'levels now' }, ['low', 'out'].map((l) => h('button', { class: `level ${l}${existing?.level === l ? ' on' : ''}`, onclick: () => { level = l; send(); } },
               existing?.level === l ? `✓ ${levelText(l)}` : levelText(l), h('small', {}, existing?.level === l ? 'כבר דווח' : l === 'out' ? 'אין על המדף' : 'יש עוד קצת')))),
             h('button', { class: 'link more-report', onclick: () => { o.form = true; s.moreOpen = false; render(); } }, existing ? 'עוד אפשרויות לדיווח' : 'דיווח עם כמות או הערה'),
+            scanHere,
             h('button', { class: 'ghost', onclick: close }, 'סגור'),
           ] : [
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
@@ -1854,6 +1922,7 @@
           existing && (existing.mine || s.data.me.owner || !existing.orderedAt) ? h('button', { class: 'ghost danger-text', onclick: cancel }, 'לא נגמר – בטל את הדיווח') : null,
           details.length ? h('details', { class: 'more', open: s.moreOpen || s.unlinking || editing ? true : null, ontoggle: (e) => { s.moreOpen = e.currentTarget.open; } },
             h('summary', {}, 'פרטי מוצר, מפרט וברקודים'), ...details) : null,
+          scanHere,
           h('button', { class: 'ghost', onclick: close }, 'סגור')])),
       ];
     }
@@ -3434,23 +3503,20 @@
     function countFound(code) {
       const p = byCode(code);
       s.cntQuery = '';
-      if (p) { s.cntLinking = null; s.ct = { pid: p.id }; render(); return; }
       const c = digits(code) || code;
+      if (p) { s.cntLinking = null; s.ct = { pid: p.id, invoice: byInvoiceOnly(c, p) ? c : undefined }; render(); return; }
       const known = s.cnt?.count?.totals.find((t) => !t.pid && t.code && noZeros(t.code) === noZeros(c));
       if (known) { s.cntLinking = null; s.ct = { text: known.text, code: known.code }; render(); return; }
       s.cntLinking = c;
       render();
     }
 
-    /** A product picked from the search: a pending unknown barcode is tied to it (as on the stock tab). */
+    /** A product picked from the search: its sheet asks whether a pending unknown barcode is it (as on the stock tab). */
     function countPick(p) {
-      if (s.cntLinking) {
-        const code = s.cntLinking;
-        s.cntLinking = null;
-        call('link', { pid: p.id, code }).then(() => { p.codes = [...(p.codes ?? []), code]; hayCache.delete(p); }).catch(() => {});
-      }
+      const link = s.cntLinking || undefined;
+      s.cntLinking = null;
       s.cntQuery = '';
-      s.ct = { pid: p.id };
+      s.ct = { pid: p.id, link };
       render();
     }
 
@@ -3481,7 +3547,7 @@
             h('span', { class: 'basket', 'aria-hidden': 'true', html: BASKET })),
           h('div', { class: 'note-line' }, 'סורקים או מחפשים מוצר, וכותבים כמה יחידות יש על המדף. מוצר שנמצא בכמה מקומות סופרים בכל מקום, והכמויות מתחברות.')),
         waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, `${waiting === 1 ? 'שורה אחת ממתינה' : `${waiting} שורות ממתינות`} לשליחה (אין קליטה?). הן נשמרו בטלפון וישלחו לבד.`)) : null,
-        s.cntLinking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.cntLinking} עוד לא מוכר. חפש את המוצר פעם אחת והוא יישמר, או רשום אותו בשם.`),
+        s.cntLinking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.cntLinking} עוד לא מוכר. חפש את המוצר, אשר שזה הוא, והברקוד יישמר. או רשום אותו בשם.`),
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.ct = { text: '', code: s.cntLinking }; s.cntLinking = null; render(); } }, 'לא ברשימה'),
             h('button', { onclick: () => { s.cntLinking = null; render(); } }, 'ביטול'))) : null,
@@ -3546,13 +3612,20 @@
         countSend('countDelete', { lid: line.lid });
         s.ct = null; toast('השורה נמחקה'); render();
       }
-      setTimeout(() => (nameIn && !nameIn.value ? nameIn : qtyIn).focus(), 50);
+      if (!(p && (ct.link || ct.invoice))) setTimeout(() => (nameIn && !nameIn.value ? nameIn : qtyIn).focus(), 50);
       return [
         h('div', { class: 'scrim', onclick: close }),
         h('div', { class: 'sheet', role: 'dialog' },
           h('h3', {}, line ? countName(line) : p ? shown(p) : 'מוצר שלא ברשימה'),
           p ? h('div', { class: 'sub' }, [p.sub || p.cat, supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
           p?.image ? h('img', { class: 'photo', src: p.image, alt: shown(p), style: 'max-height:140px' }) : null,
+          // The barcode: tied on "yes" only; "another product" goes back to find it (owner, 2026-12-20).
+          p && ct.link ? askLink(ct.link, p,
+            async () => { if (await linkCode(p, ct.link)) ct.link = undefined; render(); },
+            () => { s.cntLinking = ct.link; s.ct = null; render(); }) : null,
+          p && !ct.link && ct.invoice ? askInvoice(ct.invoice, p,
+            async () => { if (await linkCode(p, ct.invoice)) ct.invoice = undefined; render(); },
+            () => { s.cntLinking = ct.invoice; s.ct = null; render(); }) : null,
           code && free ? h('div', { class: 'sub' }, `ברקוד ${code}`) : null,
           nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
           before ? h('div', { class: 'calc' }, line ? `בסך הכל נספרו מהמוצר הזה ${qtyText(before)} (כולל אחרים)` : `כבר נספרו ${qtyText(before)} (בכל המקומות). מה שתכתוב יתווסף.`) : null,
@@ -4089,7 +4162,7 @@
       app.append(...[
         header,
         s.error ? h('div', { class: 'error' }, s.error) : null,
-        s.linking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר${more}. מצא את המוצר פעם אחת (בחיפוש או בקטגוריות) והוא יישמר.`),
+        s.linking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר${more}. מצא את המוצר (בחיפוש או בקטגוריות), אשר שזה הוא, והברקוד יישמר.`),
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.open = { text: '', level: s.linkLevel }; render(); } }, 'לא ברשימה'),
             h('button', { onclick: () => { s.linking = null; s.linkLevel = null; render(); } }, more ? 'דלג' : 'ביטול'),
