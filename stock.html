@@ -628,6 +628,14 @@
     .sheet.report .level.low.on { background: var(--y); }
     .sheet.report .level.out.on { background: var(--p); }
     .sheet.report .cprice { background: var(--y); color: var(--k); }
+    .pphoto { position: relative; display: flex; flex-direction: column; gap: 8px; }
+    .pphoto.none { align-items: center; justify-content: center; min-height: 170px; width: 100%; border: 2px dashed var(--outline); border-radius: 14px; background: #fff; color: var(--ink-2); font: inherit; font-size: 14px; }
+    .pphoto.none .off svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+    .pphoto.none .plus { width: 46px; height: 46px; border-radius: 50%; background: var(--p); color: var(--k); border: 2px solid var(--k); display: flex; align-items: center; justify-content: center; font-size: 28px; line-height: 1; }
+    .pphoto.none .go { font-weight: 700; color: var(--k); }
+    .pphoto .pedit { position: absolute; top: 8px; left: 8px; background: #fff; color: var(--k); border: 2px solid var(--k); border-radius: 99px; padding: 4px 12px; font-weight: 700; font-size: 13px; }
+    .pphoto.editing .photo { opacity: .6; }
+    .pphoto .prow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .stepper { display: flex; align-items: center; justify-content: space-between; background: var(--surface-2); border-radius: 16px; padding: 8px 14px 8px 10px; font-size: 14px; }
     .stepper .ctl { display: flex; align-items: center; gap: 12px; }
     .stepper .ctl button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--k); background: var(--surface); color: var(--ink); font-size: 20px; font-weight: 900; padding: 0; line-height: 1; }
@@ -778,6 +786,13 @@
       const P = await import('../cloud/stock/photos.js');
       P.PHOTO_RULE.ok = (u) => typeof u === 'string' && u.startsWith('data:image/jpeg;base64,');
       if (op === 'photo') return { url: `data:image/jpeg;base64,${body.data}` };
+      // A product's photo, kept in this browser (?dev only).
+      const devImages = JSON.parse(localStorage.getItem('dev-images') ?? '{}');
+      if (op === 'image' || op === 'imageOff') {
+        if (op === 'image') devImages[body.pid] = `data:image/jpeg;base64,${body.data}`; else delete devImages[body.pid];
+        localStorage.setItem('dev-images', JSON.stringify(devImages));
+        return op === 'image' ? { url: devImages[body.pid] } : {};
+      }
       if (op === 'shifts' || op.startsWith('shift')) {
         const S = await import('../cloud/stock/shifts.js');
         const saved = JSON.parse(localStorage.getItem('dev-shifts') ?? '{}');
@@ -814,6 +829,7 @@
         { id: 'd6', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Red)', series: 'Oxva Xlim Pro 2', codes: [], cat: 'אידוי', sub: '' },
         { id: 'd7', sid: 's2', name: 'סנוס מנטה חזק', codes: ['7290022222222'], cat: 'סנוס', sub: '' },
       ];
+      for (const p of devProducts) if (devImages[p.id]) p.image = devImages[p.id];
       // The stock reports, kept in this browser (?dev only).
       if (['report', 'cancel'].includes(op)) {
         const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
@@ -1607,6 +1623,42 @@
      * The report (owner, 2026-12-18): short. The product, its colors as round chips, low or out, how
      * many are left by plus and minus, send. The photo, spec and barcodes folded below.
      */
+    // --- a product's photo (owner, 2026-12-20) -------------------------------------------------------
+    // No picture: an empty frame with "+" that opens the camera. A photo taken here (in our bucket's
+    // p/, cloud "image") can be edited: taken again or deleted; a picture from a supplier's site cannot.
+    const OWN_PHOTOS = 'https://storage.googleapis.com/invoice-collector-515710-stock-img/p/';
+    const ownPhoto = (u) => !!u && (u.startsWith(OWN_PHOTOS) || (DEV && u.startsWith('data:image/')));
+    function productPhoto(p) {
+      const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true,
+        onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) setPhoto(p, f); } });
+      const shoot = () => input.click();
+      if (s.photoBusy === p.id) return h('div', { class: 'pphoto none' }, h('span', {}, 'שולח את התמונה…'));
+      if (!p.image) return h('button', { class: 'pphoto none', onclick: shoot },
+        h('span', { class: 'off', html: PHOTO_ICON }), h('span', {}, 'אין תמונה למוצר'),
+        h('b', { class: 'plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'go' }, 'צלם תמונה'), input);
+      const own = ownPhoto(p.image);
+      const editing = own && s.photoEdit === p.id;
+      return h('div', { class: 'pphoto' + (editing ? ' editing' : '') },
+        h('img', { class: 'photo', src: p.image, alt: shown(p) }),
+        own && !editing ? h('button', { class: 'pedit', onclick: () => { s.photoEdit = p.id; render(); } }, 'עריכה') : null,
+        editing ? h('div', { class: 'prow' },
+          h('button', { class: 'ghost', onclick: shoot }, 'צלם מחדש'),
+          h('button', { class: 'ghost danger-text', onclick: () => dropPhoto(p) }, 'מחק תמונה')) : null,
+        editing ? h('button', { class: 'link', onclick: () => { s.photoEdit = null; render(); } }, 'סיום') : null,
+        input);
+    }
+    async function setPhoto(p, f) {
+      s.photoBusy = p.id; render();
+      try { p.image = (await call('image', { pid: p.id, data: await shrinkPhoto(f) })).url; s.photoEdit = null; toast('התמונה נשמרה'); }
+      catch (e) { toast(e instanceof TypeError ? 'אין קליטה, התמונה לא נשלחה' : `התמונה לא נשלחה: ${e.message}`); }
+      finally { s.photoBusy = null; render(); }
+    }
+    async function dropPhoto(p) {
+      if (!confirm(`למחוק את התמונה של "${shown(p)}"?`)) return;
+      try { await call('imageOff', { pid: p.id }); p.image = ''; s.photoEdit = null; toast('התמונה נמחקה'); render(); }
+      catch (e) { alert(e.message); }
+    }
+
     function sheet() {
       const o = s.open;
       const p = o.pid ? product(o.pid) : null;
@@ -1629,7 +1681,7 @@
         level = l; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget);
         stepper.hidden = l === 'out';
       } }, levelText(l), h('small', {}, l === 'out' ? 'אין על המדף' : 'יש עוד קצת'));
-      const close = () => { s.open = null; s.unlinking = null; s.moreOpen = false; render(); };
+      const close = () => { s.open = null; s.unlinking = null; s.moreOpen = false; s.photoEdit = null; render(); };
       async function send() {
         if (s.busy) return;
         const text = nameIn ? nameIn.value.trim() : existing?.text ?? '';
@@ -1664,7 +1716,7 @@
       const swatch = (x) => x.swatches?.[0] ?? colorsOf(`${x.name} ${x.nick ?? ''}`)[0]?.[0];
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
-        p.image ? h('img', { class: 'photo', src: p.image, alt: shown(p) }) : null,
+        productPhoto(p),
         // Its price to the customer, set by the owner (owner, 2026-12-18): the one price shown here.
         p.price > 0 ? h('div', { class: 'cprice' }, h('span', {}, 'מחיר לצרכן'), h('b', {}, shekels(p.price))) : null,
         p.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
