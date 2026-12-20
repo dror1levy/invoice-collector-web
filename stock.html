@@ -99,6 +99,13 @@
     .ask-link .row { display: flex; gap: 8px; }
     .ask-link .row button { flex: 1; border-radius: 12px; padding: 10px; font-weight: 700; border: 1px solid var(--p); background: var(--surface); color: var(--k); }
     .ask-link .row button.yes { background: var(--p); color: var(--k); }
+    .pick-one { position: fixed; inset: 0; z-index: 8; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .pick-one .box { background: var(--surface); border-radius: 18px; padding: 18px 16px; width: min(100%, 380px); display: flex; flex-direction: column; gap: 8px; }
+    .pick-one .q { font-weight: 800; font-size: 17px; }
+    .pick-one .sub { color: var(--muted, #666); font-size: 14px; margin-bottom: 4px; }
+    .pick-one button { border-radius: 12px; padding: 12px; font-weight: 700; font-size: 15px; border: 1.5px solid var(--p); background: var(--pt); color: var(--k); text-align: start; }
+    .pick-one button.yes { background: var(--p); text-align: center; }
+    .pick-one button.no { border: 0; background: none; text-align: center; font-weight: 600; }
     .scan-here { display: flex; align-items: center; justify-content: center; gap: 6px; }
     .scan-here svg { width: 18px; height: 18px; fill: currentColor; }
     .codes .confirm { border: 1px solid var(--danger); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
@@ -864,6 +871,10 @@
         { id: 'd5', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Black)', series: 'Oxva Xlim Pro 2', codes: ['7290011111112'], cat: 'אידוי', sub: '' },
         { id: 'd6', sid: 's1', name: 'Oxva Xlim Pro 2 Pod Kit (Red)', series: 'Oxva Xlim Pro 2', codes: [], cat: 'אידוי', sub: '' },
         { id: 'd7', sid: 's2', name: 'סנוס מנטה חזק', codes: ['7290022222222'], cat: 'סנוס', sub: '' },
+        { id: 'd8', sid: 's1', name: 'Sweet Boost 60 תפוח אפרסק', nick: 'Sweet 60K (תפוח אפרסק)', codes: ['9780201321067'], cat: 'אידוי', sub: '' },
+        { id: 'd9', sid: 's1', name: 'Sweet Boost New תפוח אפרסק', nick: 'Sweet 100K (תפוח אפרסק)', codes: ['9780201321067'], cat: 'אידוי', sub: '' },
+        { id: 'd10', sid: 's1', name: 'Sweet Boost 60 תות קיווי', nick: 'Sweet 60K (תות קיווי)', codes: ['9780201321043'], cat: 'אידוי', sub: '' },
+        { id: 'd11', sid: 's1', name: 'Sweet Boost New תות קיווי', nick: 'Sweet 100K (תות קיווי)', codes: [], cat: 'אידוי', sub: '' },
       ];
       for (const p of devProducts) if (devImages[p.id]) p.image = devImages[p.id];
       const devAsks = JSON.parse(localStorage.getItem('dev-asks') ?? '{}');
@@ -1031,9 +1042,35 @@
         s.data.products.find((p) => invoiceCodes(p).some((x) => noZeros(x) === c));
     }
     /** The product this barcode was scanned onto in the shop, if any (not a guess from an invoice). */
-    function scannedOwner(code) {
+    function scannedOwner(code) { return scannedOwners(code)[0] ?? null; }
+    /**
+     * Every product this barcode was scanned onto: one flavor's box in two series (Sweet 60K and 100K)
+     * carries the same barcode, so it may be on both (owner, 2026-12-20).
+     */
+    function scannedOwners(code) {
       const c = noZeros(digits(code));
-      return c.length < 6 ? null : s.data.products.find((p) => (p.codes ?? []).some((x) => noZeros(x) === c)) ?? null;
+      return c.length < 6 ? [] : s.data.products.filter((p) => !p.hidden && !p.sameAs && (p.codes ?? []).some((x) => noZeros(x) === c));
+    }
+    /**
+     * A question over everything, the camera too: [options] are {label, yes?}; resolves to the index
+     * picked, or -1 for "ביטול".
+     */
+    function choose(q, sub, options) {
+      return new Promise((done) => {
+        const end = (i) => { box.remove(); done(i); };
+        const box = h('div', { class: 'pick-one', onclick: (e) => { if (e.target === box) end(-1); } },
+          h('div', { class: 'box' }, h('div', { class: 'q' }, q), sub ? h('div', { class: 'sub' }, sub) : null,
+            ...options.map((o, i) => h('button', { class: o.yes ? 'yes' : '', onclick: () => end(i) }, o.label)),
+            h('button', { class: 'no', onclick: () => end(-1) }, 'ביטול')));
+        document.body.append(box);
+      });
+    }
+    /** The product scanned: when the barcode is on two, the employee says which (null: cancelled). */
+    async function whichOf(code) {
+      const all = scannedOwners(code);
+      if (all.length < 2) return byCode(code);
+      const i = await choose('הברקוד הזה שמור על כמה מוצרים', 'איזה מהם סרקת?', all.map((p) => ({ label: shown(p) })));
+      return i < 0 ? null : all[i];
     }
     /** Found only by an invoice's catalog number (a guess): the page offers "it's another product" (owner, 2026-12-20). */
     const byInvoiceOnly = (code, p) => !!p && !scannedOwner(code);
@@ -1042,13 +1079,13 @@
      * Ties a scanned barcode to a product, only after the employee said yes to it (owner, 2026-12-20: a code
      * waiting to be tied went to whichever product was opened next, and lemonade's ended up on lychee).
      */
-    async function linkCode(p, code) {
+    async function linkCode(p, code, keep = false) {
       const c = digits(code) || code;
       if ((p.codes ?? []).some((x) => noZeros(x) === noZeros(c))) { toast('הברקוד כבר שמור על המוצר הזה'); return true; }
-      try { await call('link', { pid: p.id, code: c }); }
+      try { await call('link', { pid: p.id, code: c, keep }); }
       catch (e) { alert(`הברקוד לא נשמר: ${e.message}`); return false; }
-      // The server takes it off any other product: so does this phone.
-      for (const o of s.data.products) if (o !== p && o.codes?.some((x) => noZeros(x) === noZeros(c))) { o.codes = o.codes.filter((x) => noZeros(x) !== noZeros(c)); hayCache.delete(o); }
+      // The server takes it off any other product (unless kept on both): so does this phone.
+      if (!keep) for (const o of s.data.products) if (o !== p && o.codes?.some((x) => noZeros(x) === noZeros(c))) { o.codes = o.codes.filter((x) => noZeros(x) !== noZeros(c)); hayCache.delete(o); }
       p.codes = [...(p.codes ?? []), c]; hayCache.delete(p);
       toast('הברקוד נשמר — בפעם הבאה הסריקה תמצא אותו');
       return true;
@@ -1057,9 +1094,16 @@
     function scanInto(p, after) {
       scan(async (code) => {
         const c = digits(code) || code;
-        const other = scannedOwner(c);
-        if (other && other !== p && !confirm(`הברקוד ${c} שמור עכשיו על "${shown(other)}". להעביר אותו ל"${shown(p)}"?`)) return;
-        if (await linkCode(p, c)) after?.();
+        const others = scannedOwners(c).filter((o) => o !== p);
+        let keep = false;
+        if (others.length) {
+          const i = await choose(`הברקוד כבר שמור על ${others.map((o) => `"\u2068${shown(o)}\u2069"`).join(' ועל ')}`,
+            'טעם שיש בשתי סדרות (כמו סוויט 60 ו-100) מגיע עם אותו ברקוד.',
+            [{ label: 'שמור על שניהם', yes: true }, { label: `העבר ל"\u2068${shown(p)}\u2069" בלבד` }]);
+          if (i < 0) return;
+          keep = i === 0;
+        }
+        if (await linkCode(p, c, keep)) after?.();
         render();
       });
     }
@@ -1327,9 +1371,11 @@
       }
     }
 
-    function found(code) {
-      const p = byCode(code);
+    async function found(code) {
       const c = digits(code) || code;
+      const many = scannedOwners(c).length > 1;
+      const p = await whichOf(c);
+      if (many && !p) return;
       if (p) { s.query = ''; s.linking = null; s.linkLevel = null; openProduct(p, 'scan', byInvoiceOnly(c, p) ? { invoice: c } : undefined); return; }
       s.query = '';
       // Reported before by name (not in the list): that report.
@@ -1346,7 +1392,7 @@
     // the send each is found once, as a single scan's would be.
     async function startRound() {
       const items = []; // { code, p: product | null, r: a report by name with this barcode | null, level }
-      let cam = null, done = false, last = { code: null, at: 0 }, flashT = null;
+      let cam = null, done = false, last = { code: null, at: 0 }, flashT = null, picking = false;
       const head = h('h5', {});
       const list = h('div', { class: 'rlist' });
       const sendBtn = h('button', { class: 'primary', onclick: () => finish(true) });
@@ -1378,12 +1424,15 @@
         flash.textContent = text; flash.hidden = false;
         clearTimeout(flashT); flashT = setTimeout(() => { flash.hidden = true; }, 1800);
       }
-      function onCode(text) {
+      async function onCode(text) {
         const c = digits(text) || text, now = Date.now();
         // The camera reads the same barcode many times a second: once per 2.5 seconds.
         if (c === last.code && now - last.at < 2500) return;
         last = { code: c, at: now };
-        const p = byCode(c);
+        // On two products (Sweet 60K and 100K): which one; the camera waits meanwhile.
+        if (picking) return;
+        let p = byCode(c);
+        if (scannedOwners(c).length > 1) { picking = true; p = await whichOf(c); picking = false; last = { code: c, at: Date.now() }; if (!p) return; }
         const r = p ? null : s.data.reports.find((x) => !x.closed && x.code && noZeros(x.code) === noZeros(c)) ?? null;
         const it = { code: c, p, r, level: 'low' };
         if (items.some((x) => keyOf(x) === keyOf(it))) { show(`כבר בסל: ${p ? shown(p) : c}`); return; }
@@ -3500,10 +3549,12 @@
     const countName = (l) => { const p = l.pid ? product(l.pid) : null; return p ? shown(p) : l.text || 'מוצר'; };
 
     /** A barcode scanned in the count: its product, a name typed for it earlier in this count, or find it once. */
-    function countFound(code) {
-      const p = byCode(code);
-      s.cntQuery = '';
+    async function countFound(code) {
       const c = digits(code) || code;
+      const many = scannedOwners(c).length > 1;
+      const p = await whichOf(c);
+      s.cntQuery = '';
+      if (many && !p) { render(); return; }
       if (p) { s.cntLinking = null; s.ct = { pid: p.id, invoice: byInvoiceOnly(c, p) ? c : undefined }; render(); return; }
       const known = s.cnt?.count?.totals.find((t) => !t.pid && t.code && noZeros(t.code) === noZeros(c));
       if (known) { s.cntLinking = null; s.ct = { text: known.text, code: known.code }; render(); return; }
