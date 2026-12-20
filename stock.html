@@ -634,6 +634,24 @@
     .var i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
     .var.on { border: 2.5px solid var(--k); background: var(--yt); color: var(--k); }
     .var .r { width: 9px; height: 9px; border-radius: 50%; background: var(--p); border: 1px solid var(--k); }
+    /* Attributes (owner, 2026-12-20): a series by size × color, each cell its product and how it stands. */
+    .agrid { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
+    .agrid th { font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 2px; text-align: center; }
+    .agrid th.unusual, .achips .unusual { border-style: dashed; }
+    .agrid th.unusual { color: var(--outline); }
+    .agrid td { padding: 0; }
+    .agrid td button, .achips button { width: 100%; min-height: 36px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; padding: 4px 6px; }
+    .agrid td button.on, .achips button.on { border: 2.5px solid var(--k); background: var(--yt); }
+    .agrid td button.out, .achips button.out { background: var(--danger-bg); color: var(--danger); }
+    .agrid td button.low, .achips button.low { background: var(--warning-bg); color: var(--warning); }
+    .agrid td .none { display: block; text-align: center; color: var(--outline); font-size: 13px; }
+    .achips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .achips button { width: auto; min-height: 32px; padding: 4px 12px; border-radius: 99px; }
+    .alegend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+    .alegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 4px; vertical-align: -1px; }
+    .aedit { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 12px; }
+    .aedit .at { font-size: 13px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+    .aedit select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface); font-size: 14px; }
     .sheet .was { font-size: 13px; color: var(--ink-2); background: var(--surface-2); border-radius: 12px; padding: 8px 12px; }
     .sheet.report .level { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--surface); color: var(--ink);
       border: 2.5px solid var(--line); border-radius: 18px; padding: 14px 8px; font-weight: 900; }
@@ -659,6 +677,15 @@
     /* "שנה מחיר" looks a button on the yellow (owner, 2026-12-20: it was yellow on yellow). */
     .cprice.ask > button.ghost, .cprice.more-rows > button.ghost { background: var(--k); color: var(--y); border: 0; font-weight: 700; }
     .cprice.more-rows { flex-wrap: wrap; }
+    /* One price for a whole line (owner, 2026-12-20): a pink bar above the line's products. */
+    .lprice { background: var(--pt); color: var(--k); border: 2px solid var(--p); border-radius: 14px; padding: 10px 12px; margin: 8px 0 10px; }
+    .lprice .top { font-weight: 600; font-size: 14px; }
+    .lprice .row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+    .lprice .row > b { font-size: 22px; direction: ltr; unicode-bidi: isolate; background: #fff; border: 1.5px solid var(--p); border-radius: 10px; padding: 1px 10px; }
+    .lprice .row > button { margin-inline-start: auto; background: var(--k); color: var(--y); border: 0; border-radius: 99px; padding: 6px 14px; font: inherit; font-weight: 700; }
+    .lprice small { display: block; font-size: 12px; margin-top: 4px; }
+    .lprice .na { font-style: normal; font-weight: 700; font-size: 12px; background: var(--p); color: var(--k); border: 1px solid var(--k); border-radius: 99px; padding: 1px 8px; margin-inline-start: 6px; }
+    .lprice .pin input { width: 110px; }
     .cprice .next { width: 100%; background: var(--surface); color: var(--ink); border: 2px dashed var(--ink); border-radius: 10px; padding: 8px 10px; }
     .cprice .next b { font-size: 16px; }
     .cprice.open .pin { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 20px; }
@@ -876,9 +903,21 @@
         { id: 'd10', sid: 's1', name: 'Sweet Boost 60 תות קיווי', nick: 'Sweet 60K (תות קיווי)', codes: ['9780201321043'], cat: 'אידוי', sub: '' },
         { id: 'd11', sid: 's1', name: 'Sweet Boost New תות קיווי', nick: 'Sweet 100K (תות קיווי)', codes: [], cat: 'אידוי', sub: '' },
       ];
+      // A shirt in sizes and colors, and pods by resistance (attributes, owner 2026-12-20).
+      for (const [i, [size, color]] of [['S', 'שחור'], ['M', 'שחור'], ['L', 'שחור'], ['XL', 'שחור'], ['M', 'זית'], ['L', 'זית'], ['3XL', 'שחור']].entries())
+        devProducts.push({ id: `a${i}`, sid: 's2', name: `חולצה טקטית (${color} ${size})`, series: 'חולצה טקטית', codes: [], cat: 'ביגוד', sub: '', attrs: { 'מידה': size, 'צבע': color } });
+      for (const [i, r] of ['0.4Ω', '0.6Ω', '0.8Ω'].entries())
+        devProducts.push({ id: `c${i}`, sid: 's1', name: `Xros Pod ${r}`, series: 'Xros Pod', codes: [], cat: 'אידוי', sub: '', attrs: { 'התנגדות': r } });
+      const A = await import('../cloud/stock/attrs.js');
+      const devTypes = JSON.parse(localStorage.getItem('dev-attr-types') ?? 'null')
+        ?? A.DEFAULT_TYPES.map((t) => ({ ...t, cats: { 'מידה': ['ביגוד'], 'צבע': ['ביגוד'], 'התנגדות': ['אידוי'] }[t.name] ?? [] }));
+      const devAttrs = JSON.parse(localStorage.getItem('dev-attrs') ?? '{}');
+      if (op === 'attrTypes') { localStorage.setItem('dev-attr-types', JSON.stringify(A.cleanTypes(body.types))); return { types: A.cleanTypes(body.types) }; }
+      if (op === 'edit' && 'attrs' in body) { devAttrs[body.pid] = A.cleanAttrs(body.attrs, devTypes); localStorage.setItem('dev-attrs', JSON.stringify(devAttrs)); return {}; }
+      for (const p of devProducts) if (devAttrs[p.id]) p.attrs = devAttrs[p.id];
       for (const p of devProducts) if (devImages[p.id]) p.image = devImages[p.id];
       const devAsks = JSON.parse(localStorage.getItem('dev-asks') ?? '{}');
-      if (op === 'priceAsk') { devAsks[body.pid] = { price: Math.round(body.price * 100) / 100, by: me.name, at: Date.now() }; localStorage.setItem('dev-asks', JSON.stringify(devAsks)); return {}; }
+      if (op === 'priceAsk') { for (const id of body.pids ?? [body.pid]) devAsks[id] = { price: Math.round(body.price * 100) / 100, by: me.name, at: Date.now(), ...(body.pids?.length > 1 ? { line: body.line } : {}) }; localStorage.setItem('dev-asks', JSON.stringify(devAsks)); return {}; }
       for (const p of devProducts) if (devAsks[p.id]) p.ask = devAsks[p.id];
       // The stock reports, kept in this browser (?dev only).
       if (['report', 'cancel'].includes(op)) {
@@ -897,7 +936,7 @@
         return structuredClone(await ops[op](me, body));
       }
       if (op === 'link' || op === 'unlink') return {};
-      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })),
+      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })), attrTypes: devTypes,
         reports: JSON.parse(localStorage.getItem('dev-reports') ?? '[]').map((r) => ({ ...r, mine: r.byKey === (me.key ?? 'owner') })) };
       if (!devOps) {
         const C = await import('../cloud/stock/cash.js');
@@ -964,6 +1003,9 @@
      */
     function dedupe(data) {
       const groups = new Map();
+      // Each product's values in the kinds' order, before its name is read: L and XL are two products.
+      kindsNow = data.attrTypes ?? [];
+      for (const p of data.products) setAttrVals(p);
       for (const p of data.products) {
         // By the name shown: a series' colors are one product whatever the generation (NeXLIM 2 = NeXLIM).
         const k = norm(shown(p));
@@ -1008,7 +1050,27 @@
     const FINAL = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
     const norm = (t) => String(t ?? '').toLowerCase().replace(/[֑-ׇ]/g, '').replace(/[ךםןףץ]/g, (c) => FINAL[c])
       .replace(/["'׳״`.,()\-_/+]/g, ' ').replace(/\s+/g, ' ').trim();
-    const shown = (p) => p.nick || seriesName(p) || shortName(p.name);
+    const shown = (p) => withAttrs(p, p.nick || seriesName(p) || shortName(p.name));
+    /**
+     * Its name and its attributes (owner, 2026-12-20): "חולצה טקטית · L · שחור". A variant in parentheses
+     * that only says the same values ("(שחור L)") gives way to them; a flavor in it stays.
+     */
+    function withAttrs(p, base) {
+      const vals = p.attrVals ?? [];
+      if (!vals.length) return base;
+      // Every word in it a value of some kind ("(שחור L)", " - M"): it gives way, even when it says another size.
+      if (!p.nick) {
+        const known = new Set(attrTypes().flatMap((t) => t.values.map((x) => x.toLowerCase())));
+        const restates = (t) => { const w = t.toLowerCase().split(/[\s,/·\-–]+/).filter(Boolean); return w.length > 0 && w.every((x) => known.has(x)); };
+        base = base.replace(/\s*\(([^()]*)\)\s*$/, (m, v) => (restates(v) ? '' : m)).replace(/\s+[-–]\s+([^-–]+)$/, (m, v) => (restates(v) ? '' : m)).trim();
+      }
+      return `${base} · ${vals.join(' · ')}`;
+    }
+    /** The kinds of attributes, in their order (size before color). */
+    // Set as the list is read (dedupe), before its names are: not from s.data, still the former list then.
+    let kindsNow = [];
+    const attrTypes = () => kindsNow;
+    const setAttrVals = (p) => { p.attrVals = attrTypes().map((t) => p.attrs?.[t.name]).filter(Boolean); };
     /** A series' product by the series and its variant: "Oxva Nexlim Pod (Black Warrior)" for NeXLIM and NeXLIM 2 alike. */
     function seriesName(p) {
       if (!p.series) return null;
@@ -1668,6 +1730,9 @@
       };
       if (here) {
         return h('div', { class: 'card' }, trail(toSub, '›', famStep, h('b', {}, here.label)),
+          linePriceBar(here.items, here.label),
+          // By its attributes at a glance (owner, 2026-12-20): what is out in which size and color.
+          attrGrid(oneEach(here.items), null, (x) => openProduct(x, 'browse')),
           oneEach(here.items).sort(bySize).map((p) => productRow(p, 'browse', here.label, folderImage(here.items))));
       }
       if (fam) {
@@ -1687,7 +1752,11 @@
         return h('div', { class: 'card' }, head,
           h('div', { class: 'grid tiles' }, groups.map((g) => tile(g.label, g.items, () => pick({ key: g.key })))), loose);
       }
-      return h('div', { class: 'card' }, head, oneEach(list).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
+      // A sub-category holding one line only ("TESLA 80K"): its price is set here too.
+      const one = [...new Set(list.map((p) => p.series ?? ''))];
+      return h('div', { class: 'card' }, head, one.length === 1 && one[0] ? linePriceBar(list, one[0]) : null,
+        one.length === 1 && one[0] ? attrGrid(oneEach(list), null, (x) => openProduct(x, 'browse')) : null,
+        oneEach(list).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
     }
 
     /** Series by family: the first word of their label ("Xlim Go", "Xlim Pro" → Xlim). */
@@ -1725,7 +1794,16 @@
       return letter === 'S' ? 10 - x : letter === 'M' ? 20 : 30 + x;
     }
     /** By size, then by name: a folder of sizes reads from the small to the big (owner, 2026-12-05). */
-    function bySize(a, b) { return sizeRank(shown(a)) - sizeRank(shown(b)) || shown(a).localeCompare(shown(b), 'he'); }
+    function bySize(a, b) { return byAttrs(a, b) || sizeRank(shown(a)) - sizeRank(shown(b)) || shown(a).localeCompare(shown(b), 'he'); }
+    /** By their attributes' places in their kinds' lists (S before M, black before olive); 0 when either has none. */
+    function byAttrs(a, b) {
+      if (!a.attrVals?.length || !b.attrVals?.length) return 0;
+      for (const t of attrTypes()) {
+        const d = t.values.indexOf(a.attrs?.[t.name]) - t.values.indexOf(b.attrs?.[t.name]);
+        if (d) return d;
+      }
+      return 0;
+    }
 
     /** One product per name shown (already one after loading; a guard for lists built here). */
     function oneEach(list) {
@@ -1778,6 +1856,79 @@
       if (!p?.series) return [];
       const list = oneEach(visible().filter((x) => x.series === p.series && catOf(x) === catOf(p))).sort(bySize);
       return list.length > 1 ? list : [];
+    }
+
+    // --- attributes (owner, 2026-12-20) -------------------------------------------------------------
+    // A series whose products have sizes, colors or resistances shows as a grid: a row a value of one
+    // kind, a column a value of the other, each cell its product and how it stands (out, low, there).
+    // A value the shop doesn't usually hold is marked with a dashed frame; "—" no such product.
+
+    /** The kinds [items] have values of, in their order; each with the values they have, in its order. */
+    function kindsOf(items) {
+      return attrTypes().map((t) => ({ ...t, here: t.values.filter((v) => items.some((p) => p.attrs?.[t.name] === v)) }))
+        .filter((t) => t.here.length);
+    }
+
+    /** [items] as a grid of their attributes, [cur] marked; a tap on a cell picks its product. Null with no attributes. */
+    function attrGrid(items, cur, pick) {
+      const kinds = kindsOf(items);
+      if (!kinds.length) return null;
+      const cell = (p, label) => {
+        const r = p ? openReport(p.id) : null;
+        return h('button', { class: [r?.level, p.id === cur?.id ? 'on' : ''].filter(Boolean).join(' ') || null,
+          'aria-label': `${shown(p)}${r ? ' · ' + levelText(r.level) : ''}`, onclick: () => pick(p) }, label ?? (r ? (r.level === 'out' ? 'נגמר' : 'מעט') : '✓'));
+      };
+      const legend = h('div', { class: 'alegend' },
+        h('span', {}, h('i', { style: 'background:var(--danger-bg);border:1px solid var(--danger)' }), 'נגמר'),
+        h('span', {}, h('i', { style: 'background:var(--warning-bg);border:1px solid var(--warning)' }), 'לקראת סיום'),
+        h('span', {}, h('i', { style: 'border:1.5px dashed var(--outline)' }), 'מידה שלא מחזיקים בדרך כלל'));
+      const unusual = (t, v) => t.usual.length && !t.usual.includes(v) ? 'unusual' : null;
+      if (kinds.length === 1) {
+        const [t] = kinds;
+        return h('div', {}, h('div', { class: 'achips' }, t.here.map((v) => {
+          const p = items.find((x) => x.attrs?.[t.name] === v), r = openReport(p.id);
+          const b = cell(p, r ? `${v} · ${levelText(r.level)}` : v);
+          if (unusual(t, v)) b.classList.add('unusual');
+          return b;
+        })), legend);
+      }
+      // The kind with more values across (sizes), the other down (colors); a third kind, if any, in the cell.
+      const [across, down] = kinds[0].here.length >= kinds[1].here.length ? [kinds[0], kinds[1]] : [kinds[1], kinds[0]];
+      return h('div', {}, h('table', { class: 'agrid' },
+        h('tr', {}, h('th', {}), across.here.map((v) => h('th', { class: unusual(across, v) }, v))),
+        down.here.map((d) => h('tr', {}, h('th', { class: unusual(down, d) }, d), across.here.map((a) => {
+          const p = items.find((x) => x.attrs?.[across.name] === a && x.attrs?.[down.name] === d);
+          return h('td', {}, p ? cell(p) : h('span', { class: 'none', 'aria-label': 'אין' }, '—'));
+        })))), legend);
+    }
+
+    /**
+     * The owner sets a product's attributes in its card's edit mode: the kinds offered in its category
+     * (and those it already has; another one can be added), each value a chip, a tap saves at once.
+     */
+    function attrEditor(p) {
+      const types = attrTypes();
+      const offered = (t) => t.cats.includes(p.cat) || (p.sub && t.cats.includes(`${p.cat} › ${p.sub}`));
+      const shownKinds = types.filter((t) => offered(t) || p.attrs?.[t.name] || s.attrMore?.[p.id]?.includes(t.name));
+      const others = types.filter((t) => !shownKinds.includes(t));
+      async function set(t, v) {
+        const attrs = { ...(p.attrs ?? {}) };
+        if (attrs[t.name] === v) delete attrs[t.name]; else attrs[t.name] = v;
+        try {
+          for (const pid of [p.id, ...(p.same ?? [])]) await call('edit', { pid, attrs });
+          p.attrs = attrs; setAttrVals(p); hayCache.delete(p);
+          render();
+        } catch (e) { alert(e.message); }
+      }
+      return h('div', { class: 'aedit' },
+        h('div', { class: 'at' }, 'תכונות'),
+        shownKinds.length ? shownKinds.map((t) => h('div', {}, h('div', { class: 'at' }, t.name),
+          h('div', { class: 'achips' }, t.values.map((v) => h('button', {
+            class: [p.attrs?.[t.name] === v ? 'on' : '', t.usual.length && !t.usual.includes(v) ? 'unusual' : ''].filter(Boolean).join(' ') || null,
+            onclick: () => set(t, v) }, v)))))
+          : h('div', { class: 'sub' }, 'אין תכונות לקטגוריה הזו. אפשר להוסיף כאן, או לקבוע באתר הניהול אילו תכונות יש לכל קטגוריה.'),
+        others.length ? h('select', { onchange: (e) => { const n = e.target.value; if (!n) return; s.attrMore = { ...s.attrMore, [p.id]: [...(s.attrMore?.[p.id] ?? []), n] }; render(); } },
+          h('option', { value: '' }, '+ תכונה נוספת'), others.map((t) => h('option', { value: t.name }, t.name))) : null);
     }
 
     /**
@@ -1844,6 +1995,45 @@
         change);
       return h('button', { class: 'cprice none', onclick: () => { s.priceOpen = p.id; render(); } },
         h('span', {}, 'אין מחיר לצרכן'), h('b', { class: 'add' }, '+ הוסף מחיר'));
+    }
+
+    // --- one price for a whole line (owner, 2026-12-20) ------------------------------------------------
+    // A series' flavors or strengths (Tesla Bar 80K, a coil's 0.4Ω and 0.6Ω) sell at one price: changed
+    // here for all of them at once. The owner's is the price at once; an employee's waits on each for
+    // the owner's approval, which comes once for the whole line.
+    function linePriceBar(items, label) {
+      const n = oneEach(items).length;
+      if (n < 2) return null;
+      const owner = !!s.data.me.owner, key = 'line:' + label;
+      const prices = [...new Set(items.map((p) => p.price).filter((x) => x > 0))].sort((a, b) => a - b);
+      const same = prices.length === 1 && items.every((p) => p.price > 0);
+      const asked = items.find((p) => p.ask?.line)?.ask;
+      if (s.priceOpen === key) {
+        const inp = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0', value: asked?.price ?? (same ? prices[0] : ''), 'aria-label': 'מחיר לצרכן לכל הקו בשקלים' });
+        setTimeout(() => { inp.focus(); inp.select(); }, 50);
+        async function send() {
+          const v = Math.round(Number(inp.value.replace(',', '.')) * 100) / 100;
+          if (!(v > 0 && v < 1e6)) { inp.focus(); return; }
+          if (items.every((p) => p.price === v && !p.ask)) { s.priceOpen = null; render(); return; }
+          try {
+            await call('priceAsk', { pids: [...new Set(items.map((p) => p.id))], price: v, line: label });
+            const at = Date.now();
+            for (const p of items) if (owner) { p.price = v; p.ask = null; } else if (p.price !== v) p.ask = { price: v, by: s.data.me.name, at, line: label };
+            s.priceOpen = null; toast(owner ? 'המחיר נשמר לכל הקו' : 'המחיר לכל הקו נשלח לאישור'); render();
+          } catch (e) { alert(e.message === 'same price' ? 'זה כבר המחיר של כל הקו' : e instanceof TypeError ? 'אין קליטה, המחיר לא נשלח' : e.message); }
+        }
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+        return h('div', { class: 'lprice' }, h('div', { class: 'top' }, `מחיר לכל הקו · ${n} מוצרים`),
+          h('div', { class: 'row' }, h('label', { class: 'pin' }, '₪', inp),
+            h('button', { onclick: send }, owner ? 'שמור לכולם' : 'שלח לאישור'),
+            h('button', { class: 'ghost', style: 'margin:0;background:transparent;color:var(--k)', onclick: () => { s.priceOpen = null; render(); } }, 'ביטול')),
+          prices.length > 1 ? h('small', {}, 'מחירים שונים בקו — מחיר אחד יחליף את כולם') : null);
+      }
+      return h('div', { class: 'lprice' }, h('div', { class: 'top' }, `מחיר לכל הקו · ${n} מוצרים`),
+        h('div', { class: 'row' }, h('b', {}, !prices.length ? 'אין מחיר' : same ? shekels(prices[0]) : `${shekels(prices[0])}–${shekels(prices.at(-1))}`),
+          h('button', { onclick: () => { s.priceOpen = key; render(); } }, prices.length ? 'שנה לכולם' : 'קבע לכולם')),
+        prices.length > 1 ? h('small', {}, 'מחירים שונים בקו') : null,
+        asked ? h('small', {}, h('b', {}, `${shekels(asked.price)} לכל הקו`), h('i', { class: 'na' }, 'לא אושר'), ` · הוכנס על ידי ${asked.by} · ${when(asked.at)}`) : null);
     }
 
     async function setPhoto(p, f) {
@@ -1918,11 +2108,14 @@
       // One edit mode for the whole card (owner, 2026-12-20): only in it a photo taken here is taken
       // again or deleted and a barcode comes off; nothing is removed by a quick tap.
       const editing = !!p && s.cardEdit === p.id;
-      const canEdit = !!p && (ownPhoto(p.image) || hasCode(p) || p.price > 0 || !!p.ask);
+      // The owner edits every product: its attributes are set there (owner, 2026-12-20).
+      const canEdit = !!p && (ownPhoto(p.image) || hasCode(p) || p.price > 0 || !!p.ask || !!s.data.me.owner);
+      const grid = sibs.length ? attrGrid(sibs, p, (x) => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level, form: o.form }; render(); } }) : null;
       const swatch = (x) => x.swatches?.[0] ?? colorsOf(`${x.name} ${x.nick ?? ''}`)[0]?.[0];
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
         productPhoto(p),
+        editing && s.data.me.owner ? attrEditor(p) : null,
         // Its price to the customer, set by the owner (owner, 2026-12-18): the one price shown here.
         priceBox(p),
         p.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
@@ -1962,15 +2155,16 @@
             p?.image && !viewing ? h('img', { class: 'thumb', src: p.image, alt: '' }) : null,
             h('div', {},
               h('h3', {}, p ? (sibs.length ? p.series : shown(p)) : existing ? existing.text : 'מוצר שלא ברשימה'),
-              p ? h('div', { class: 'sub' }, sibs.length ? `איזה? ${sibs.length} אפשרויות` : [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · ')) : null),
+              p ? h('div', { class: 'sub' }, grid && p.attrVals?.length ? `נבחר: ${p.attrVals.join(' · ')}` : sibs.length ? `איזה? ${sibs.length} אפשרויות` : [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · ')) : null),
             canEdit ? h('button', { class: 'hedit' + (editing ? ' on' : ''), onclick: () => { s.cardEdit = editing ? null : p.id; s.unlinking = null; render(); } }, editing ? 'סיום' : 'עריכה') : null),
           // The series' colors / flavors / sizes as chips: the report is for the one picked; a pink dot, already reported.
-          sibs.length ? h('div', { class: 'vars' }, sibs.map((x) => {
+          // With attributes, the series as a grid of them instead (owner, 2026-12-20).
+          grid ?? (sibs.length ? h('div', { class: 'vars' }, sibs.map((x) => {
             const c = swatch(x);
             return h('button', { class: 'var' + (x.id === p.id ? ' on' : ''), onclick: () => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level, form: o.form }; render(); } } },
               c ? h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}` }) : null, variantOf(x),
               openReport(x.id) ? h('span', { class: 'r', title: 'כבר דווח' }) : null);
-          })) : null,
+          })) : null),
           // A barcode waiting to be tied: tied to this product only on "yes" (owner, 2026-12-20).
           p && s.linking ? askLink(s.linking, p,
             async () => { if (await linkCode(p, s.linking)) { s.linking = null; s.linkLevel = null; } render(); },

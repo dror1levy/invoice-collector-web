@@ -497,6 +497,14 @@ form > .card + .card { margin-top: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px 8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--outline); background: none; color: var(--ink); font-size: 14px; font-weight: 500; }
 .chip.on { background: var(--secondary-container); border-color: transparent; }
+/* Products' attributes (owner, 2026-12-20): a value not usually held is dashed. */
+.chip.unusual { border-style: dashed; }
+.chip.unusual:not(.on) { color: var(--ink-2); }
+.attr-picker .attr-kind { display: flex; flex-direction: column; gap: 4px; }
+.attr-head { display: flex; gap: 8px; align-items: center; }
+.attr-suggest { max-height: 420px; overflow-y: auto; }
+.attr-suggest-row { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.attr-head .attr-name { flex: 1; font-weight: 600; }
 .line-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); font-size: 14px; }
 .line-row:first-of-type { border-top: 0; }
 .line-row .muted { font-size: 12px; }

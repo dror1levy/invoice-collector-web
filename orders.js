@@ -27,7 +27,64 @@ function seriesName(p) {
 }
 
 /** The name the orders show: the owner's short name, a series' name, or the short invoice name. */
-export const shown = (p) => p.nick || seriesName(p) || shortName(p.name);
+export const shown = (p) => withAttrs(p, p.nick || seriesName(p) || shortName(p.name));
+
+// --- attributes (owner, 2026-12-20): size, color, resistance… each a value of its kind's list ------
+/** The values of every kind, lower case: words of a name in parentheses that only restate them. */
+let knownValues = new Set();
+/** Its values in the kinds' order: ["L", "שחור"]. */
+export const attrValues = (attrs, types) => (types ?? []).map((t) => attrs?.[t.name]).filter(Boolean);
+/**
+ * The name and its values, "חולצה טקטית · L · שחור" (as the employees' page): a variant in
+ * parentheses made only of values ("(שחור L)") gives way to them; a flavor in it stays.
+ */
+export function withAttrs(p, base) {
+  const vals = p.attrVals ?? [];
+  if (!vals.length) return base;
+  return `${p.nick ? base : dropValues(base, knownValues)} · ${vals.join(' · ')}`;
+}
+/** [base] without a variant at its end that only restates values: "(שחור L)", " - M". */
+export function dropValues(base, known) {
+  const restates = (t) => { const w = t.toLowerCase().split(/[\s,/·\-–]+/).filter(Boolean); return w.length > 0 && w.every((x) => known.has(x)); };
+  return base.replace(/\s*\(([^()]*)\)\s*$/, (m, v) => (restates(v) ? '' : m)).replace(/\s+[-–]\s+([^-–]+)$/, (m, v) => (restates(v) ? '' : m)).trim();
+}
+/** A value as written in names: XXL = 2XL, XXXL = 3XL; 0.6ohm = 0.6Ω, 1Ω = 1.0Ω; final Hebrew letters as others. */
+function canon(t) {
+  let x = String(t).trim().toLowerCase().replace(/[ךםןףץ]/g, (c) => FINALS[c]);
+  const r = x.match(/^(\d+(?:\.\d+)?)\s*(?:ohm|ω|Ω)$/i);
+  if (r) return `${parseFloat(r[1])}Ω`;
+  const xs = x.match(/^(x{2,})l$/);
+  if (xs) return `${xs[1].length}xl`;
+  return x;
+}
+
+/**
+ * Attributes read off the products' names, for the owner to approve (owner, 2026-12-20): for each
+ * product with none yet, the kinds offered in its category whose one value its name says ("- XL",
+ * "(0.6ohm)", "שחורה"). A kind its name names two values of ("S-M") is left out. [{p, attrs}].
+ */
+export function suggestAttrs(products, types) {
+  const out = [];
+  for (const p of products) {
+    if (p.hidden || p.sameAs || Object.keys(p.attrs ?? {}).length) continue;
+    const kinds = (types ?? []).filter((t) => (t.cats ?? []).includes(p.cat) || (p.sub && (t.cats ?? []).includes(`${p.cat} › ${p.sub}`)));
+    if (!kinds.length) continue;
+    const words = `${p.name} ${p.nick ?? ''}`.split(/[\s()[\],/·\-–]+/).filter(Boolean).map(canon);
+    const attrs = {};
+    for (const t of kinds) {
+      const hits = t.values.filter((v) => { const c = canon(v); return words.some((w) => w === c || (w.length > 2 && w.endsWith('ה') && w.slice(0, -1) === c)); });
+      if (hits.length === 1) attrs[t.name] = hits[0];
+    }
+    if (Object.keys(attrs).length) out.push({ p, attrs });
+  }
+  return out;
+}
+
+/** The kinds as the list gives them, kept for the names. */
+export function useTypes(types) {
+  knownValues = new Set((types ?? []).flatMap((t) => (t.values ?? []).map((x) => String(x).toLowerCase())));
+  return types ?? [];
+}
 /** The name without its variant in parentheses (versions are named "root (variant)"). */
 export const root = (p) => p.name.replace(/\s*\(.*\)\s*$/, '').trim();
 
@@ -120,7 +177,9 @@ const numOrNull = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null :
 
 /** The list as read from the cloud ("init"), as the phone's Stock.State. */
 export function stateOf(raw) {
+  const types = useTypes((raw.attrTypes ?? []).map((t) => ({ name: t.name ?? '', values: strings(t.values), usual: strings(t.usual), cats: strings(t.cats) })));
   const all = (raw.products ?? []).map((x) => ({
+    attrs: x.attrs && typeof x.attrs === 'object' ? { ...x.attrs } : {}, attrVals: attrValues(x.attrs, types),
     id: String(x.id), sid: String(x.sid ?? ''), name: x.name ?? '', nick: x.nick ?? '', sku: x.sku ?? '', last: x.last ?? '',
     lastQty: numOrNull(x.lastQty), count: x.count ?? 0, hidden: !!x.hidden, byVariants: !!x.byVariants,
     manual: !!x.manual || String(x.id).startsWith('m:'), cat: x.cat ?? '', sub: x.sub ?? '',
@@ -134,6 +193,7 @@ export function stateOf(raw) {
     suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '' })),
     products: all.filter((p) => !p.sameAs), linked: all.filter((p) => p.sameAs),
     categories: (raw.categories ?? []).map((c) => ({ name: c.name ?? '', subs: strings(c.subs) })),
+    attrTypes: types,
     reports: (raw.reports ?? []).map((r) => ({
       id: String(r.id), pid: r.pid || null, sid: r.sid || null, text: r.text ?? '', level: r.level === 'out' ? 'out' : 'low',
       left: numOrNull(r.left), note: r.note ?? '', by: r.by ?? '', at: numOrNull(r.at), qty: numOrNull(r.qty),
@@ -310,8 +370,13 @@ export function devStock() {
     categories: [
       { name: 'ציוד טקטי', subs: ['חולצות', 'כומתות וסיכות'] }, { name: 'אידוי', subs: ['מכשירים', 'נוזלים'] }, { name: 'שתייה', subs: [] },
     ],
+    attrTypes: [
+      { name: 'מידה', values: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'], usual: ['S', 'M', 'L', 'XL', 'XXL'], cats: ['ציוד טקטי › חולצות'] },
+      { name: 'צבע', values: ['שחור', 'זית', 'קויוט'], usual: ['שחור', 'זית'], cats: ['ציוד טקטי › חולצות'] },
+      { name: 'התנגדות', values: ['0.4Ω', '0.6Ω', '0.8Ω'], usual: ['0.6Ω', '0.8Ω'], cats: [] },
+    ],
     products: [
-      { id: '101:a1', sid: '101', name: 'חולצה טקטית שחורה - S', sku: '7290001110011', last: '2026-11-20', lastQty: 6, count: 8, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה טקטית' },
+      { id: '101:a1', sid: '101', name: 'חולצה טקטית שחורה - S', sku: '7290001110011', last: '2026-11-20', lastQty: 6, count: 8, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה טקטית', attrs: { 'מידה': 'S', 'צבע': 'שחור' } },
       { id: '101:a2', sid: '101', name: 'חולצה טקטית שחורה - M', sku: '7290001110028', last: '2026-11-20', lastQty: 10, count: 9, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה טקטית' },
       { id: '101:a3', sid: '101', name: 'חולצה טקטית שחורה - XL', sku: 'A-33', last: '2026-10-02', lastQty: 4, count: 3, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה טקטית' },
       { id: '101:a4', sid: '101', name: 'חולצה דרייפיט זית - M', sku: 'A-40', last: '2026-09-15', lastQty: 5, count: 2, cat: 'ציוד טקטי', sub: 'חולצות', series: 'חולצה דרייפיט' },
@@ -367,6 +432,7 @@ export function devStock() {
       if (b.sid != null) { data.suppliers.find((x) => x.id === b.sid).phone = b.phone; return; }
       const { pid, ...rest } = b; Object.assign(product(pid), rest);
     },
+    attrTypes: (b) => { data.attrTypes = b.types; return { types: b.types }; },
     arrange: (b) => {
       if (!b.cat) {
         const c = data.categories.find((x) => x.name === b.was);

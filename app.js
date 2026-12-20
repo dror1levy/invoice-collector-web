@@ -1,18 +1,18 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=119';
-import { Data } from './data.js?v=119';
-import { timeChart } from './charts.js?v=119';
-import * as M from './money.js?v=119';
-import { account, matchAll, merge, parseStatement } from './card.js?v=119';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=119';
-import * as S from './orders.js?v=119';
-import * as Pay from './pay.js?v=119';
-import * as R from './rises.js?v=119';
+import { CONFIG } from './config.js?v=120';
+import { Data } from './data.js?v=120';
+import { timeChart } from './charts.js?v=120';
+import * as M from './money.js?v=120';
+import { account, matchAll, merge, parseStatement } from './card.js?v=120';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=120';
+import * as S from './orders.js?v=120';
+import * as Pay from './pay.js?v=120';
+import * as R from './rises.js?v=120';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=119';
+} from './logic.js?v=120';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -958,6 +958,7 @@ function afterStockSignIn() {
 /** The list with what the pages look up in it (as the phone's Stock.State). */
 function indexStock(raw) {
   const all = raw.products ?? [];
+  S.useTypes(raw.attrTypes);
   const byId = new Map(all.map((p) => [p.id, p]));
   const sids = new Map();
   for (const p of all) if (!String(p.id).startsWith('m:')) { if (!sids.has(p.sid)) sids.set(p.sid, []); sids.get(p.sid).push(p); }
@@ -981,8 +982,10 @@ function loadStock() {
     if (stock.list && JSON.stringify({ ...stock.list.raw, reports: [] }) === text) return;
     stock.list = indexStock(raw);
     localSet(STOCK_CACHE, text);
-    if (/^#\/(products|supplier|product|pricing)/.test(location.hash)) render();
+    if (/^#\/(products|supplier|product|pricing|attrs)/.test(location.hash)) render();
   };
+  // Local testing (?dev): the made-up list of the orders.
+  if (ord.dev) { ord.dev.call('init').then(fresh); return; }
   const headers = stockHeaders();
   if (!headers['x-key'] && !headers.Authorization) return;
   fetch(STOCK_API, { method: 'POST', headers, body: JSON.stringify({ op: 'init' }) })
@@ -997,7 +1000,11 @@ const stockOf = (groupId, p) => stock.list?.product(stockId(groupId, p.key)) ?? 
 
 // The name the orders show (Stock.Product.shown): the owner's short name, a series' name, or the
 // invoice's name without "Kit" and the specs.
+// With its attributes (owner, 2026-12-20): "חולצה טקטית · L · שחור".
 function stockShown(p) {
+  return S.withAttrs({ ...p, attrVals: S.attrValues(p.attrs, stock.list?.raw?.attrTypes) }, stockBaseName(p));
+}
+function stockBaseName(p) {
   if (p.nick) return p.nick;
   const v = p.series ? p.name.match(/\((.*)\)\s*$/)?.[1]?.trim() : null;
   if (v) return `${p.series}${/^oxva/i.test(p.series) && !/pods?$/i.test(p.series) ? ' Pod' : ''} (${v})`;
@@ -1261,6 +1268,7 @@ function productsView(query = '') {
       ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
     newProductsCard(null),
     pricingCard(),
+    attrKindsCard(),
     results,
     supplierCategoriesCard(),
     h('div', { class: 'toolbar' },
@@ -1280,6 +1288,178 @@ function pricingCard() {
       h('div', { class: 'muted' }, !all.length ? 'מחיר לצרכן לכל המוצרים, מוצר אחרי מוצר.'
         : missing ? `${missing} מתוך ${all.length} מוצרים עוד בלי מחיר לצרכן.` : 'לכל המוצרים יש מחיר לצרכן.')),
     h('span', { class: 'chev' }, '‹'));
+}
+
+// --- products' attributes (owner, 2026-12-20) ---------------------------------------------------
+// Size, color, resistance…: each kind a list of values in order (small to big), the ones the shop
+// usually holds, and the categories it is offered in. A product picks one value of each kind; its
+// name shows them ("חולצה טקטית · L · שחור"), the invoice's name stays.
+
+const attrKinds = () => stock.list?.raw?.attrTypes ?? [];
+const kindOffered = (t, p) => (t.cats ?? []).includes(p.cat) || (!!p.sub && (t.cats ?? []).includes(`${p.cat} › ${p.sub}`));
+const kindChip = (label, on, unusual, onclick) => h('button', { type: 'button', class: ['chip', on ? 'on' : '', unusual ? 'unusual' : ''].filter(Boolean).join(' '), onclick }, label);
+
+/** The link to the kinds, under quick pricing on the suppliers page. */
+function attrKindsCard() {
+  if (!stock.list?.owner) return null;
+  const kinds = attrKinds();
+  return h('a', { class: 'card new-products-link', href: '#/attrs' },
+    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, 'תכונות מוצרים'),
+      h('div', { class: 'muted' }, kinds.length ? `${kinds.map((t) => t.name).join(', ')}: הערכים, מה מחזיקים בדרך כלל ובאילו קטגוריות.` : 'מידה, צבע, התנגדות: לכל סוג הערכים שלו.')),
+    h('span', { class: 'chev' }, '‹'));
+}
+
+/** A product's attributes, picked as chips: the kinds offered in its category, those it has, and any added. */
+function attrPicker(p) {
+  const attrs = { ...(p.attrs ?? {}) };
+  const extra = new Set();
+  const box = h('div', { class: 'stack tight attr-picker' });
+  const draw = () => {
+    const kinds = attrKinds();
+    const here = kinds.filter((t) => kindOffered(t, p) || attrs[t.name] || extra.has(t.name));
+    const others = kinds.filter((t) => !here.includes(t));
+    box.replaceChildren(...[
+      h('div', { class: 'field-label' }, 'תכונות'),
+      ...here.map((t) => h('div', { class: 'attr-kind' }, h('div', { class: 'muted small' }, t.name),
+        h('div', { class: 'chips' }, t.values.map((v) => kindChip(v, attrs[t.name] === v, t.usual?.length && !t.usual.includes(v), () => {
+          if (attrs[t.name] === v) delete attrs[t.name]; else attrs[t.name] = v;
+          draw();
+        }))))),
+      here.length ? null : h('p', { class: 'muted small' }, 'לקטגוריה הזו עוד לא נקבעו תכונות (ספקים ← תכונות מוצרים).'),
+      others.length ? h('select', { class: 'search', onchange: (e) => { if (e.target.value) { extra.add(e.target.value); draw(); } } },
+        h('option', { value: '' }, '+ תכונה נוספת'), others.map((t) => h('option', { value: t.name }, t.name))) : null,
+    ].filter(Boolean));
+  };
+  draw();
+  return { el: box, get: () => attrs };
+}
+
+/** Saves a product's attributes on the shared list and in this browser's copy. */
+async function saveAttrs(p, attrs) {
+  await ordCall('edit', { pid: p.id, attrs });
+  p.attrs = attrs;
+  if (stock.list) localSet(STOCK_CACHE, JSON.stringify({ ...stock.list.raw, reports: [] }));
+  if (ord.started) ordLoad(true);
+}
+
+/**
+ * The kinds of attributes (owner, 2026-12-20): each one's name, its values in order (typed, a comma
+ * between), the ones usually held (a tap on a value; dashed = not usually held), and where it is
+ * offered (a tap on a category or a sub-category). Saved all at once.
+ */
+const attrsEdit = { kinds: null };
+function attrsView() {
+  loadStock();
+  const list = stock.list;
+  if (!list || !list.owner) {
+    return page('products', 'תכונות מוצרים', null, null, card(null, h('p', { class: 'muted' },
+      !list ? (stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : 'רשימת המוצרים נטענת…') : 'רק הבעלים קובע את תכונות המוצרים.')));
+  }
+  attrsEdit.kinds ??= structuredClone(attrKinds());
+  const kinds = attrsEdit.kinds;
+  const cats = (list.raw.categories ?? []).flatMap((c) => [c.name, ...(c.subs ?? []).map((x) => `${c.name} › ${x}`)]);
+  const used = (t) => list.raw.products.filter((p) => p.attrs?.[t.name]).length;
+  const error = h('p', { class: 'error small' });
+  const save = async (e) => {
+    const b = e.currentTarget;
+    const names = kinds.map((t) => t.name.trim());
+    if (names.some((n) => !n)) { error.textContent = 'לכל תכונה צריך שם.'; return; }
+    if (new Set(names).size !== names.length) { error.textContent = 'שתי תכונות באותו שם.'; return; }
+    b.disabled = true; error.textContent = '';
+    try {
+      const r = await ordCall('attrTypes', { types: kinds });
+      list.raw.attrTypes = r.types;
+      S.useTypes(r.types);
+      localSet(STOCK_CACHE, JSON.stringify({ ...list.raw, reports: [] }));
+      attrsEdit.kinds = null;
+      stock.tried = false; loadStock();
+      toast('התכונות נשמרו');
+      render();
+    } catch (err) { error.textContent = `לא נשמר: ${err.message || err}`; }
+    finally { b.disabled = false; }
+  };
+  const kindCard = (t, i) => {
+    const valuesIn = h('input', { class: 'search', value: t.values.join(', '), placeholder: 'XS, S, M, L, XL',
+      onchange: (e) => {
+        t.values = [...new Set(e.target.value.split(',').map((x) => x.trim()).filter(Boolean))];
+        t.usual = t.usual.filter((v) => t.values.includes(v));
+        render();
+      } });
+    const n = used(t);
+    return card(null, h('div', { class: 'stack tight' },
+      h('div', { class: 'attr-head' },
+        h('input', { class: 'search attr-name', value: t.name, placeholder: 'שם התכונה', 'aria-label': 'שם התכונה', oninput: (e) => { t.name = e.target.value; } }),
+        h('button', { class: 'text', type: 'button', onclick: () => {
+          if (n && !confirm(`ל-${n} מוצרים יש ${t.name}. למחוק את התכונה? היא תוסר מהם.`)) return;
+          kinds.splice(i, 1); render();
+        } }, 'מחק')),
+      h('div', { class: 'field-label' }, 'ערכים, לפי הסדר (פסיק בין ערך לערך)'), valuesIn,
+      t.values.length ? [h('div', { class: 'field-label' }, 'מה מחזיקים בדרך כלל (מקווקו: לא מחזיקים)'),
+        h('div', { class: 'chips' }, t.values.map((v) => kindChip(v, t.usual.includes(v), !t.usual.includes(v), () => {
+          t.usual = t.usual.includes(v) ? t.usual.filter((x) => x !== v) : t.values.filter((x) => x === v || t.usual.includes(x));
+          render();
+        })))] : null,
+      h('div', { class: 'field-label' }, 'באילו קטגוריות'),
+      cats.length ? h('div', { class: 'chips' }, cats.map((c) => kindChip(c, t.cats.includes(c), false, () => {
+        t.cats = t.cats.includes(c) ? t.cats.filter((x) => x !== c) : [...t.cats, c];
+        render();
+      }))) : h('p', { class: 'muted small' }, 'אין עדיין קטגוריות.'),
+      n ? h('p', { class: 'muted small' }, `${n} מוצרים עם ${t.name}`) : null));
+  };
+  return page('products', 'תכונות מוצרים', 'לכל סוג: הערכים שלו לפי הסדר, מה מחזיקים בדרך כלל, ובאילו קטגוריות הוא מוצע בעריכת מוצר.', null,
+    h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/products', onclick: () => { attrsEdit.kinds = null; } }, '→ ספקים ומוצרים')),
+    suggestionsCard(list),
+    kinds.map(kindCard),
+    h('div', { class: 'toolbar' },
+      h('button', { class: 'button outlined', type: 'button', onclick: () => { kinds.push({ name: '', values: [], usual: [], cats: [] }); render(); } }, '+ תכונה חדשה'),
+      h('span', { class: 'grow' }),
+      h('button', { class: 'button primary', type: 'button', onclick: save }, 'שמור')),
+    error);
+}
+
+/**
+ * The products that already exist (owner, 2026-12-20): attributes read off their names ("- XL",
+ * "(0.6ohm)"), each to approve; only the ones ticked are saved. By the saved kinds and categories.
+ */
+const attrsSuggest = { off: new Set(), busy: false, done: 0 };
+function suggestionsCard(list) {
+  const all = S.suggestAttrs(list.raw.products, attrKinds());
+  if (!all.length) {
+    return card('הצעות מהשמות של המוצרים', h('p', { class: 'muted small' }, attrKinds().some((t) => t.cats?.length)
+      ? 'אין הצעות: לכל מוצר שהשם שלו אומר מידה, צבע או התנגדות כבר יש תכונות.'
+      : 'קודם בוחרים לכל תכונה באילו קטגוריות היא מוצעת ושומרים. אחר כך יופיעו כאן הצעות מהשמות של המוצרים הקיימים.'));
+  }
+  const ticked = all.filter((x) => !attrsSuggest.off.has(x.p.id));
+  const kindsText = (attrs) => Object.entries(attrs).map(([k, v]) => `${k}: ${v}`).join(' · ');
+  const apply = async () => {
+    if (attrsSuggest.busy || !ticked.length) return;
+    attrsSuggest.busy = true; attrsSuggest.done = 0; render();
+    // One at a time, each tried again a few times: a burst of writes is refused (429).
+    const failed = [];
+    for (const x of ticked) {
+      for (let i = 0; ; i++) {
+        try { await ordCall('edit', { pid: x.p.id, attrs: x.attrs }); x.p.attrs = x.attrs; break; }
+        catch (e) { if (i >= 3 || /not allowed|unknown|פג|לא תקף/.test(e.message ?? '')) { failed.push(x.p); break; } await new Promise((r) => setTimeout(r, 1000 * 2 ** i)); }
+      }
+      attrsSuggest.done++;
+      if (attrsSuggest.done % 5 === 0) render();
+    }
+    attrsSuggest.busy = false;
+    localSet(STOCK_CACHE, JSON.stringify({ ...list.raw, reports: [] }));
+    toast(failed.length ? `נשמרו ${ticked.length - failed.length}; ${failed.length} לא נשמרו, נסה שוב` : `נשמרו תכונות ל-${ticked.length} מוצרים`);
+    render();
+  };
+  return card(`הצעות מהשמות של המוצרים (${all.length})`,
+    h('p', { class: 'muted small' }, 'תכונות שנקראו מהשם של כל מוצר. מה שמסומן יישמר; הסר סימון ממה שלא נכון.'),
+    h('div', { class: 'attr-suggest' }, all.map((x) => h('label', { class: 'row attr-suggest-row' },
+      h('input', { type: 'checkbox', checked: !attrsSuggest.off.has(x.p.id), disabled: attrsSuggest.busy, onchange: (e) => {
+        if (e.target.checked) attrsSuggest.off.delete(x.p.id); else attrsSuggest.off.add(x.p.id);
+        render();
+      } }),
+      h('div', { class: 'row-main' }, h('div', {}, stockShown(x.p)), h('div', { class: 'muted small' }, kindsText(x.attrs)))))),
+    h('div', { class: 'toolbar' }, h('span', { class: 'grow' }),
+      h('button', { class: 'button primary', type: 'button', disabled: attrsSuggest.busy || !ticked.length, onclick: apply },
+        attrsSuggest.busy ? `שומר… ${attrsSuggest.done}/${ticked.length}` : `החל על המסומנים (${ticked.length})`)));
 }
 
 /** Every supplier, not only those of goods, by category as in the app's settings (owner, 2026-12-18); each folded. */
@@ -1723,15 +1903,21 @@ function savePrice(p, v) {
 function productEditDialog(p) {
   const input = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', placeholder: '₪', value: p.price > 0 ? String(p.price) : '' });
   const error = h('p', { class: 'error small' });
+  // Its size, color, resistance… (owner, 2026-12-20), saved with the price.
+  const picker = attrPicker(p);
+  const same = (a, b) => JSON.stringify(Object.entries(a ?? {}).sort()) === JSON.stringify(Object.entries(b ?? {}).sort());
   const save = async () => {
     const v = priceTyped(input.value);
     if (Number.isNaN(v)) { error.textContent = 'מחיר לא תקין'; return; }
-    try { if (v !== (p.price > 0 ? p.price : null)) await savePrice(p, v); dlg.close(); render(); }
-    catch (e) { error.textContent = `לא נשמר: ${e.message || e}`; }
+    try {
+      if (v !== (p.price > 0 ? p.price : null)) await savePrice(p, v);
+      if (!same(picker.get(), p.attrs)) await saveAttrs(p, picker.get());
+      dlg.close(); render();
+    } catch (e) { error.textContent = `לא נשמר: ${e.message || e}`; }
   };
   const dlg = ordDialog(`עריכת מוצר · ${stockShown(p)}`, h('div', { class: 'stack tight' },
     h('label', { class: 'field-label' }, 'מחיר לצרכן (כולל מע״מ)'), input,
-    h('p', { class: 'muted small' }, 'העובדים רואים רק את המחיר הזה. ריק: בלי מחיר.'), error),
+    h('p', { class: 'muted small' }, 'העובדים רואים רק את המחיר הזה. ריק: בלי מחיר.'), picker.el, error),
   [dlgButton('ביטול'), h('button', { class: 'text', type: 'button', onclick: save }, 'שמור')]);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
   input.focus();
@@ -5741,6 +5927,7 @@ function render() {
     else if (parts[0] === 'gmail') view = gmailView(new URLSearchParams(query ?? '').get('period'));
     else if (parts[0] === 'upload') view = uploadView(new URLSearchParams(query ?? '').get('period'));
     else if (parts[0] === 'pricing') view = pricingView();
+    else if (parts[0] === 'attrs') view = attrsView();
     else if (parts[0] === 'products') view = productsView(new URLSearchParams(query ?? '').get('q') ?? '');
     else if (parts[0] === 'supplier') view = supplierView(+parts[1]);
     else if (parts[0] === 'new-products') view = newProductsView(+(new URLSearchParams(query ?? '').get('g') ?? 0));
@@ -5781,7 +5968,7 @@ window.addEventListener('hashchange', (e) => {
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
 if (['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('dev')) {
-  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render, stock, indexStock, ord }; // local testing only
+  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render, stock, indexStock, ord, productEditDialog }; // local testing only
   ord.dev = S.devStock(); // the orders from made-up data, changed in this page only
   // The copy's own time (not "now"), so an old copy doesn't look up to date.
   fetch('dev.db', { cache: 'no-store' }).then(async (r) => {
