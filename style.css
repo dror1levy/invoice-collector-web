@@ -1008,6 +1008,8 @@ img.dpick-pic { background: #fff; }
 .acc-end { display: inline-flex; align-items: center; gap: 8px; }
 .acc-pay-link { display: inline-flex; align-items: center; gap: 10px; }
 .acc-month { color: var(--primary); text-decoration: underline; font-weight: 600; }
+.acc-link { color: var(--primary); text-decoration: underline; font-weight: 600; }
+.acc-link:hover { text-decoration-thickness: 2px; }
 .acc-thumb { width: 44px; height: 48px; object-fit: cover; object-position: right top; border-radius: 8px; border: 1px solid var(--grid); }
 .acc-words { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid var(--grid); border-radius: 12px; background: var(--lowest, #fff); color: var(--ink); resize: vertical; }
 .acc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

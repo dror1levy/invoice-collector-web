@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=133';
-import { Data } from './data.js?v=133';
-import { timeChart } from './charts.js?v=133';
-import * as M from './money.js?v=133';
-import { account, matchAll, merge, parseStatement } from './card.js?v=133';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=133';
-import * as S from './orders.js?v=133';
-import * as Pay from './pay.js?v=133';
-import * as R from './rises.js?v=133';
-import { drawOrder } from './orderpic.js?v=133';
+import { CONFIG } from './config.js?v=134';
+import { Data } from './data.js?v=134';
+import { timeChart } from './charts.js?v=134';
+import * as M from './money.js?v=134';
+import { account, matchAll, merge, parseStatement } from './card.js?v=134';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=134';
+import * as S from './orders.js?v=134';
+import * as Pay from './pay.js?v=134';
+import * as R from './rises.js?v=134';
+import { drawOrder } from './orderpic.js?v=134';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=133';
+} from './logic.js?v=134';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5997,7 +5997,7 @@ async function ordScan(s) {
 const ACC_ROLE = 'accountant';
 const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = '\n• סיכום ה-Z (אקסל) נמצא בתיקיית הדרייב יחד עם החשבוניות';
 // A line each, with bullets (owner, 2026-12-21); kept as "template2": the one-line "template" before it is left behind.
-const ACC_FIRST = `היי ליאור, הדיווח לחודשים ${ACC_PERIOD}:\n• מצורף סיכום שכר לאלמוג${ACC_Z}\n• קישור לתיקיית החשבוניות בדרייב:`;
+const ACC_FIRST = `היי ליאור, חודש דיווח ${ACC_PERIOD}:\n• מצורף סיכום שכר לאלמוג${ACC_Z}\n• קישור לתיקיית החשבוניות בדרייב:`;
 const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 const ACC_VIA = { whatsapp: 'וואטסאפ', mail: 'מייל', copy: 'קישור הועתק', drive: 'שיתוף ב-Drive' };
 const acc = { shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, words: {}, busy: false };
@@ -6005,7 +6005,7 @@ const acc = { shared: undefined, fileId: null, error: null, access: {}, pay: und
 const accLabel = (folder) => { const p = parsePeriod(folder); return p ? `${p.label}/${p.year}` : folder; };
 const accClean = (s) => String(s ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
 /** The words for the report [label], from the template as last sent: the months filled in, the Z named only [withZ]. */
-const accWords = (label, withZ) => (acc.shared?.template2 ?? ACC_FIRST).replaceAll(ACC_PERIOD, label).replaceAll(ACC_Z, withZ ? ACC_Z_WORDS : '');
+const accWords = (label, withZ) => (acc.shared?.template2?.replace('הדיווח לחודשים', 'חודש דיווח') ?? ACC_FIRST).replaceAll(ACC_PERIOD, label).replaceAll(ACC_Z, withZ ? ACC_Z_WORDS : '');
 
 /** The shared details from Drive (once per visit; again after each change). */
 async function accLoad() {
@@ -6286,10 +6286,13 @@ function accountantView(folder) {
   const pkgRow = (icon, text, end, onclick) => h('div', { class: 'acc-row' + (onclick ? ' tappable' : ''), onclick },
     h('span', { class: 'acc-icon' }, icon), h('span', { class: 'acc-text' }, text), h('span', { class: 'acc-end' }, end));
   const pay = acc.pay;
+  const folderLink = (text, title) => accFolderId(folder)
+    ? h('a', { class: 'acc-link', href: accFolderUrl(folder), target: '_blank', rel: 'noopener', title: title ?? 'פתח את התיקייה ב-Drive' }, text) : text;
   const what = card('מה נשלח',
-    pkgRow(oicon('share', 20), count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות',
+    // The link and the Z open the report's Drive folder (owner, 2026-12-21); the Z's name in a tooltip.
+    pkgRow(oicon('share', 20), folderLink(count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות'),
       access === true ? pill('הרשאת צפייה ✓', 'success') : access === false ? pill('אין עדיין הרשאה', 'warning') : email ? h('span', { class: 'spinner small' }) : null),
-    pkgRow(iicon('list', 20), z ? h('span', {}, 'סיכום Z בתיקיית החשבוניות · ', ltr(z.name)) : 'סיכום Z בתיקיית החשבוניות',
+    pkgRow(iicon('list', 20), z ? folderLink('סיכום Z בתיקיית החשבוניות', z.name) : 'סיכום Z בתיקיית החשבוניות',
       z ? h('button', { class: 'text acc-act', type: 'button', onclick: async () => { busy(true); try { await accRemoveZ(folder); } catch (x) { toast(x.message); } busy(false); render(); } }, 'הסר את הקובץ')
         : h('button', { class: 'button outlined small', type: 'button', onclick: () => zInput.click() }, 'העלה אקסל'), null),
     pkgRow(micon('cash'), 'סיכום שכר אחרון',
