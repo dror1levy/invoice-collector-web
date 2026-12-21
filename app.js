@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=132';
-import { Data } from './data.js?v=132';
-import { timeChart } from './charts.js?v=132';
-import * as M from './money.js?v=132';
-import { account, matchAll, merge, parseStatement } from './card.js?v=132';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=132';
-import * as S from './orders.js?v=132';
-import * as Pay from './pay.js?v=132';
-import * as R from './rises.js?v=132';
-import { drawOrder } from './orderpic.js?v=132';
+import { CONFIG } from './config.js?v=133';
+import { Data } from './data.js?v=133';
+import { timeChart } from './charts.js?v=133';
+import * as M from './money.js?v=133';
+import { account, matchAll, merge, parseStatement } from './card.js?v=133';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=133';
+import * as S from './orders.js?v=133';
+import * as Pay from './pay.js?v=133';
+import * as R from './rises.js?v=133';
+import { drawOrder } from './orderpic.js?v=133';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=132';
+} from './logic.js?v=133';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5995,8 +5995,9 @@ async function ordScan(s) {
 // words' template and what was sent are kept in Drive (חשבוניות/גיבוי/accountant.json), shared
 // with the phone; the Z file stays in this browser.
 const ACC_ROLE = 'accountant';
-const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = ', סיכום Z';
-const ACC_FIRST = `היי ליאור, מצורף סיכום שכר לאלמוג${ACC_Z} ולינק לחשבוניות של חודש דיווח ${ACC_PERIOD}`;
+const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = '\n• סיכום ה-Z (אקסל) נמצא בתיקיית הדרייב יחד עם החשבוניות';
+// A line each, with bullets (owner, 2026-12-21); kept as "template2": the one-line "template" before it is left behind.
+const ACC_FIRST = `היי ליאור, הדיווח לחודשים ${ACC_PERIOD}:\n• מצורף סיכום שכר לאלמוג${ACC_Z}\n• קישור לתיקיית החשבוניות בדרייב:`;
 const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 const ACC_VIA = { whatsapp: 'וואטסאפ', mail: 'מייל', copy: 'קישור הועתק', drive: 'שיתוף ב-Drive' };
 const acc = { shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, words: {}, busy: false };
@@ -6004,7 +6005,7 @@ const acc = { shared: undefined, fileId: null, error: null, access: {}, pay: und
 const accLabel = (folder) => { const p = parsePeriod(folder); return p ? `${p.label}/${p.year}` : folder; };
 const accClean = (s) => String(s ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
 /** The words for the report [label], from the template as last sent: the months filled in, the Z named only [withZ]. */
-const accWords = (label, withZ) => (acc.shared?.template ?? ACC_FIRST).replaceAll(ACC_PERIOD, label).replaceAll(ACC_Z, withZ ? ACC_Z_WORDS : '');
+const accWords = (label, withZ) => (acc.shared?.template2 ?? ACC_FIRST).replaceAll(ACC_PERIOD, label).replaceAll(ACC_Z, withZ ? ACC_Z_WORDS : '');
 
 /** The shared details from Drive (once per visit; again after each change). */
 async function accLoad() {
@@ -6046,7 +6047,7 @@ function accTemplate(data, text, label, withZ) {
   if (!withZ && text === accWords(label, false)) return;
   let t = text.replaceAll(label, ACC_PERIOD);
   if (withZ) t = t.replaceAll(ACC_Z_WORDS, ACC_Z);
-  data.template = t;
+  data.template2 = t;
 }
 
 function accRecord(data, folder, via, text) {
@@ -6297,7 +6298,7 @@ function accountantView(folder) {
       pay ? accPayDialog : null),
     zInput);
 
-  const words = h('textarea', { class: 'acc-words', rows: 4, oninput: (e) => { acc.words[folder].text = e.target.value; } });
+  const words = h('textarea', { class: 'acc-words', rows: 6, oninput: (e) => { acc.words[folder].text = e.target.value; } });
   words.value = acc.words[folder].text;
   const act = (cls, content, onclick, disabled) => h('button', { class: `${cls} acc-act`, type: 'button', disabled: acc.busy || disabled || null, onclick }, content);
   const message = card('ההודעה', words,
