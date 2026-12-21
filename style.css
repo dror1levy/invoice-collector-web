@@ -993,3 +993,28 @@ img.dpick-pic { background: #fff; }
 .cat-list { margin: 8px 0 0; padding-inline-start: 20px; columns: 2; column-gap: 24px; }
 .cat-list li { break-inside: avoid; padding: 2px 0; }
 @media (max-width: 600px) { .cat-list { columns: 1; } }
+
+/* The bimonthly report to the accountant (owner, 2026-12-21), as on the phone's AccountantUi. */
+.acc-open { align-self: stretch; justify-content: center; margin-top: 10px; }
+.acc-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.acc-title .text { display: inline-flex; align-items: center; gap: 4px; }
+.acc { max-width: 720px; }
+.acc-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px; border-radius: 12px; }
+.acc-row.tappable { cursor: pointer; }
+.acc-row.tappable:hover { background: var(--surface-2); }
+.acc-row + .acc-row { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); }
+.acc-icon { color: var(--primary); display: inline-flex; }
+.acc-text { flex: 1; min-width: 0; font-size: 14px; }
+.acc-end { display: inline-flex; align-items: center; gap: 8px; }
+.acc-pay-link { display: inline-flex; align-items: center; gap: 10px; }
+.acc-month { color: var(--primary); text-decoration: underline; font-weight: 600; }
+.acc-thumb { width: 44px; height: 48px; object-fit: cover; object-position: right top; border-radius: 8px; border: 1px solid var(--grid); }
+.acc-words { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid var(--grid); border-radius: 12px; background: var(--lowest, #fff); color: var(--ink); resize: vertical; }
+.acc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.acc-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.acc-sent { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+.acc-sent + .acc-sent { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); }
+.acc-sent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.acc-sent-text { white-space: pre-wrap; }
+dialog.acc-pay-dialog { width: min(1100px, 94vw); max-height: 92vh; overflow: auto; }
+.acc-pay-big { display: block; width: 100%; height: auto; border-radius: 8px; }

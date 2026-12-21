@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=126';
-import { Data } from './data.js?v=126';
-import { timeChart } from './charts.js?v=126';
-import * as M from './money.js?v=126';
-import { account, matchAll, merge, parseStatement } from './card.js?v=126';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=126';
-import * as S from './orders.js?v=126';
-import * as Pay from './pay.js?v=126';
-import * as R from './rises.js?v=126';
-import { drawOrder } from './orderpic.js?v=126';
+import { CONFIG } from './config.js?v=127';
+import { Data } from './data.js?v=127';
+import { timeChart } from './charts.js?v=127';
+import * as M from './money.js?v=127';
+import { account, matchAll, merge, parseStatement } from './card.js?v=127';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=127';
+import * as S from './orders.js?v=127';
+import * as Pay from './pay.js?v=127';
+import * as R from './rises.js?v=127';
+import { drawOrder } from './orderpic.js?v=127';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=126';
+} from './logic.js?v=127';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -470,7 +470,8 @@ function periodView(folder, ...extra) {
     h('div', { class: 'quick-row' },
       quick('mail', 'ייבוא מהמייל', { href: `#/gmail?period=${folder}` }),
       quick('check', 'הצלבה מול אשראי', { href: `#/card/${folder}` }),
-      quick('excel', 'לאקסל', { onclick: () => exportPeriod(p) })));
+      quick('excel', 'לאקסל', { onclick: () => exportPeriod(p) })),
+    h('a', { class: 'button outlined acc-open', href: `#/accountant/${folder}` }, oicon('share'), 'שתף עם רואה החשבון'));
 
   // Each document in one place: the fixed-expenses card holds the invoices of its items; read
   // invoices not yet approved wait in their own section; approved ones by expense category.
@@ -5987,6 +5988,321 @@ async function ordScan(s) {
   }
 }
 
+// --- the bimonthly report to the accountant (owner, 2026-12-21), as on the phone (AccountantUi.kt) --
+// One send: the words, the link to the report's Drive folder (the accountant may view it), the Z
+// summary's Excel the owner adds, and the latest pay picture only. The accountant's details, the
+// words' template and what was sent are kept in Drive (חשבוניות/גיבוי/accountant.json), shared
+// with the phone; the Z file stays in this browser.
+const ACC_ROLE = 'accountant';
+const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = ', סיכום Z';
+const ACC_FIRST = `היי ליאור, מצורף סיכום שכר לאלמוג${ACC_Z} ולינק לחשבוניות של חודש דיווח ${ACC_PERIOD}`;
+const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
+const ACC_VIA = { whatsapp: 'וואטסאפ', mail: 'מייל', copy: 'קישור הועתק', drive: 'שיתוף ב-Drive' };
+const acc = { shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, words: {}, busy: false };
+
+const accLabel = (folder) => { const p = parsePeriod(folder); return p ? `${p.label}/${p.year}` : folder; };
+const accClean = (s) => String(s ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
+/** The words for the report [label], from the template as last sent: the months filled in, the Z named only [withZ]. */
+const accWords = (label, withZ) => (acc.shared?.template ?? ACC_FIRST).replaceAll(ACC_PERIOD, label).replaceAll(ACC_Z, withZ ? ACC_Z_WORDS : '');
+
+/** The shared details from Drive (once per visit; again after each change). */
+async function accLoad() {
+  if (acc.loading) return;
+  acc.loading = true;
+  try {
+    const f = (await driveList(`appProperties has { key='role' and value='${ACC_ROLE}' } and trashed=false`, 'id'))[0];
+    acc.fileId = f?.id ?? null;
+    acc.shared = f ? await (await drive(`${DRIVE}/${f.id}?alt=media`)).json() : {};
+    acc.error = null;
+  } catch (e) { acc.error = e.message; acc.shared ??= {}; }
+  acc.loading = false;
+  if (accPath()) render();
+}
+const accPath = () => /^#\/accountant\//.test(location.hash);
+
+/** Reads the file again, applies [change] to it and writes it back (the phone may have written meanwhile). */
+async function accSave(change) {
+  const f = (await driveList(`appProperties has { key='role' and value='${ACC_ROLE}' } and trashed=false`, 'id'))[0];
+  const data = f ? await (await drive(`${DRIVE}/${f.id}?alt=media`)).json() : { ...(acc.shared ?? {}) };
+  change(data);
+  const body = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  let r;
+  if (f) r = await fetch(`${UPLOAD_API}/${f.id}?uploadType=media&fields=id`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token }, body });
+  else {
+    const parent = await folder('גיבוי', await folder('חשבוניות', 'root'));
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify({ name: 'accountant.json', parents: [parent], appProperties: { role: ACC_ROLE } })], { type: 'application/json' }));
+    form.append('file', body);
+    r = await fetch(`${UPLOAD_API}?uploadType=multipart&fields=id`, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
+  }
+  if (!r.ok) throw new Error(`Drive ${r.status}`);
+  acc.fileId = (await r.json()).id;
+  acc.shared = data;
+}
+
+/** Keeps the words as sent as the template (as on the phone): its months, and the Z's words when the Z went with it. */
+function accTemplate(data, text, label, withZ) {
+  if (!withZ && text === accWords(label, false)) return;
+  let t = text.replaceAll(label, ACC_PERIOD);
+  if (withZ) t = t.replaceAll(ACC_Z_WORDS, ACC_Z);
+  data.template = t;
+}
+
+function accRecord(data, folder, via, text) {
+  data.sent ??= {};
+  data.sent[folder] = [{ at: Date.now(), via, text }, ...(data.sent[folder] ?? [])].slice(0, 20);
+}
+
+const accFolderId = (folder) => state.data.periods().find((x) => x.folder_name === folder)?.drive_folder_id;
+const accFolderUrl = (folder) => `https://drive.google.com/drive/folders/${accFolderId(folder)}`;
+
+/** Lets the accountant view the folder; Drive's own email only when [notify] (or when Drive insists on it). */
+async function accShare(folder, notify) {
+  const email = accClean(acc.shared?.email);
+  const send = (n) => fetch(`https://www.googleapis.com/drive/v3/files/${accFolderId(folder)}/permissions?sendNotificationEmail=${n}`, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'reader', type: 'user', emailAddress: email }) });
+  let r = await send(notify);
+  if (r.status === 400 && !notify) r = await send(true);
+  if (r.status === 401) throw new Error(EXPIRED);
+  if (!r.ok) throw new Error(`Drive ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  acc.access[folder] = true;
+}
+
+async function accCheckAccess(folder) {
+  const email = accClean(acc.shared?.email).toLowerCase();
+  if (!email || folder in acc.access) return;
+  acc.access[folder] = null;
+  try {
+    const r = await (await drive(`https://www.googleapis.com/drive/v3/files/${accFolderId(folder)}/permissions?fields=permissions(emailAddress,role)`)).json();
+    acc.access[folder] = (r.permissions ?? []).some((p) => p.emailAddress?.toLowerCase() === email);
+  } catch { acc.access[folder] = undefined; }
+  if (accPath()) render();
+}
+
+/** The newest of the last months whose pay was sent to the employees, drawn as the accountant's picture. */
+async function accLoadPay() {
+  if (acc.pay !== undefined) return;
+  acc.pay = null;
+  const now = new Date();
+  for (let i = 0; i < 4; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    try {
+      const people = (await cashCall('payMonth', { month: ym }))?.sent?.people;
+      const cols = people ? Object.values(people) : [];
+      if (!cols.length) continue;
+      for (const p of cols) Object.assign(p, Pay.payOf(p));
+      const cv = Pay.drawPayTable(`שכר - חודש ${+ym.slice(5, 7)}`, cols);
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+      acc.pay = { ym, blob, url: URL.createObjectURL(blob) };
+      break;
+    } catch (e) { console.warn('pay', ym, e); }
+  }
+  acc.pay ??= false;
+  if (accPath()) render();
+}
+
+// The Z file of each report, kept in this browser (IndexedDB) until removed.
+const accZStore = {
+  db() {
+    return new Promise((resolve, reject) => {
+      const r = indexedDB.open('accountant', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('z');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.db();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('z', mode);
+      const req = fn(tx.objectStore('z'));
+      tx.oncomplete = () => resolve(req?.result);
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+};
+async function accLoadZ(folder) {
+  if (folder in acc.z) return;
+  acc.z[folder] = null;
+  try { acc.z[folder] = (await accZStore.run('readonly', (s) => s.get(folder))) ?? null; } catch { /* private mode */ }
+  if (acc.z[folder] && accPath()) render();
+}
+async function accSetZ(folder, file) {
+  const z = { name: file.name, type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', blob: file };
+  acc.z[folder] = z;
+  try { await accZStore.run('readwrite', (s) => s.put(z, folder)); } catch { /* kept for this visit */ }
+}
+async function accRemoveZ(folder) {
+  acc.z[folder] = null;
+  try { await accZStore.run('readwrite', (s) => s.delete(folder)); } catch { /* */ }
+}
+
+/** The accountant's details: name, email (a Google account, to view the folder) and WhatsApp number. */
+function accDetailsDialog(after) {
+  const s = acc.shared ?? {};
+  const field = (label, value, attrs = {}) => {
+    const input = h('input', { class: 'search', value: value ?? '', ...attrs });
+    return [h('label', { class: 'form-row' }, h('span', { class: 'muted small' }, label), input), input];
+  };
+  const [nameRow, name] = field('שם', s.name);
+  const [mailRow, mail] = field('מייל (חשבון Google)', s.email, { type: 'email', dir: 'ltr' });
+  const [telRow, tel] = field('מספר וואטסאפ', s.phone, { type: 'tel', dir: 'ltr' });
+  ordDialog('פרטי רואה החשבון', h('div', { class: 'mn-form' }, nameRow, mailRow, telRow),
+    [dlgButton('ביטול'), dlgButton('שמור', async () => {
+      try {
+        await accSave((d) => { d.name = accClean(name.value) || null; d.email = accClean(mail.value) || null; d.phone = accClean(tel.value) || null; });
+        acc.access = {};
+        render();
+        after?.();
+      } catch (e) { toast(e.message); }
+    }, 'text strong')]);
+}
+
+/** The pay picture, large, over the page. */
+function accPayDialog() {
+  ordDialog(`סיכום שכר · ${monthName(acc.pay.ym)}`, h('img', { class: 'acc-pay-big', src: acc.pay.url, alt: '' }),
+    [dlgButton('סגור')], 'acc-pay-dialog');
+}
+
+/** Sends by Gmail from the signed-in account: the words with the link, the pay picture and the Z file attached. */
+async function accMail(to, subject, body, files) {
+  const b64 = (bytes) => bytesToBase64(bytes).replace(/(.{76})/g, '$1\r\n');
+  const word = (t) => `=?UTF-8?B?${bytesToBase64(new TextEncoder().encode(t))}?=`;
+  const boundary = 'acc' + Math.random().toString(36).slice(2);
+  const parts = [`--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new TextEncoder().encode(body))}`];
+  for (const f of files) {
+    parts.push(`--${boundary}\r\nContent-Type: ${f.type}; name="${word(f.name)}"\r\nContent-Disposition: attachment; filename="${word(f.name)}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new Uint8Array(await f.blob.arrayBuffer()))}`);
+  }
+  const mime = `To: ${to}\r\nSubject: ${word(subject)}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n${parts.join('\r\n')}\r\n--${boundary}--`;
+  const raw = bytesToBase64(new TextEncoder().encode(mime)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
+  if (!r.ok) throw new Error(`Gmail ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+
+function accountantView(folder) {
+  const p = state.data.periods().find((x) => x.folder_name === folder);
+  if (!p) return page('invoices', 'התקופה לא נמצאה', null, null);
+  if (!state.token) return page('invoices', 'דיווח לרואה החשבון', accLabel(folder), null, card(null, h('p', {}, 'צריך להתחבר מחדש ל-Google כדי לשתף.'), h('button', { class: 'primary', onclick: () => signIn() }, 'התחבר מחדש')));
+  if (acc.shared === undefined) { accLoad(); return page('invoices', 'דיווח לרואה החשבון', accLabel(folder), null, loadingView('טוען את פרטי רואה החשבון…')); }
+  accCheckAccess(folder);
+  accLoadPay();
+  accLoadZ(folder);
+
+  const s = acc.shared;
+  const label = accLabel(folder);
+  const z = acc.z[folder] ?? null;
+  const withZ = !!z;
+  // The words: as written on this screen, else from the template; the Z added or removed, they follow unless edited.
+  const w = acc.words[folder];
+  if (!w || (w.withZ !== withZ && w.text === accWords(label, w.withZ))) acc.words[folder] = { text: accWords(label, withZ), withZ };
+  else acc.words[folder].withZ = withZ;
+  const count = p.documents.filter((d) => !['not_invoice', 'duplicate'].includes(d.status)).length;
+  const access = acc.access[folder];
+  const email = accClean(s.email);
+  const intl = S.whatsappNumber(s.phone);
+  const sent = s.sent?.[folder] ?? [];
+
+  const busy = (on) => { acc.busy = on; document.querySelectorAll('.acc-act').forEach((b) => { b.disabled = on || null; }); };
+  /** Lets the accountant view the folder, keeps the words and what was sent, then [how] with the link. */
+  const send = async (via, how) => {
+    if (!email) { accDetailsDialog(); return; }
+    const text = acc.words[folder].text.trim();
+    busy(true);
+    try {
+      await accShare(folder, false);
+      const url = accFolderUrl(folder);
+      await how(text ? `${text}\n${url}` : url, url);
+      await accSave((d) => { if (via !== 'copy') accTemplate(d, text, label, withZ); accRecord(d, folder, via, via === 'copy' ? '' : text); });
+    } catch (e) { toast(e.message); }
+    busy(false);
+    render();
+  };
+  const files = () => [acc.pay ? { name: `שכר ${monthName(acc.pay.ym)}.png`, type: 'image/png', blob: acc.pay.blob } : null, z].filter(Boolean);
+
+  const whatsapp = () => send('whatsapp', async (body) => {
+    // WhatsApp's page takes no files from a link: the picture goes on the clipboard, to paste there.
+    let note = 'רואה החשבון קיבל הרשאת צפייה בתיקייה.';
+    if (acc.pay) {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': acc.pay.blob })]); note += ' תמונת השכר הועתקה: הדבק אותה בשיחה עם Ctrl+V.'; } catch { /* no clipboard */ }
+    }
+    if (z) note += ' את קובץ ה-Z צרף מהמחשב.';
+    window.open(`https://wa.me/${intl ?? ''}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
+    ordDialog('נפתח וואטסאפ', h('p', {}, note), [dlgButton('הבנתי', null, 'text strong')]);
+  });
+  const mail = () => {
+    if (!email) { accDetailsDialog(); return; }
+    const go = () => ordDialog('לשלוח במייל?', h('div', { class: 'stack' },
+      h('p', {}, 'המייל יישלח מהחשבון שלך ב-Google אל ', ltr(email), ', עם הקישור לתיקייה' + (files().length ? ' ובצירוף:' : '.')),
+      files().length ? h('ul', {}, files().map((f) => h('li', {}, ltr(f.name)))) : null),
+    [dlgButton('ביטול'), dlgButton('שלח', () => send('mail', async (body) => {
+      await accMail(email, `חשבוניות ${label}`, body, files());
+      toast('המייל נשלח לרואה החשבון');
+    }), 'text strong')]);
+    if ((state.scopes ?? '').includes(GMAIL_SEND)) go();
+    else { state.afterSignIn = go; signIn(GMAIL_SEND); }
+  };
+  const copy = () => send('copy', async (body, url) => { await navigator.clipboard.writeText(url); toast('הקישור לתיקייה הועתק'); });
+  const driveOnly = async () => {
+    if (!email) { accDetailsDialog(); return; }
+    busy(true);
+    try {
+      await accShare(folder, true);
+      await accSave((d) => accRecord(d, folder, 'drive', ''));
+      toast('התיקייה שותפה ב-Drive, ו-Google שלח לרואה החשבון מייל עליה');
+    } catch (e) { toast(e.message); }
+    busy(false);
+    render();
+  };
+
+  const zInput = h('input', { type: 'file', accept: '.xlsx,.xls,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true,
+    onchange: async (e) => { const f = e.target.files[0]; if (f) { await accSetZ(folder, f); render(); } } });
+  const pkgRow = (icon, text, end, onclick) => h('div', { class: 'acc-row' + (onclick ? ' tappable' : ''), onclick },
+    h('span', { class: 'acc-icon' }, icon), h('span', { class: 'acc-text' }, text), h('span', { class: 'acc-end' }, end));
+  const pay = acc.pay;
+  const what = card('מה נשלח',
+    pkgRow(oicon('share', 20), count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות',
+      access === true ? pill('הרשאת צפייה ✓', 'success') : access === false ? pill('אין עדיין הרשאה', 'warning') : email ? h('span', { class: 'spinner small' }) : null),
+    pkgRow(iicon('list', 20), z ? h('span', {}, 'סיכום Z · ', ltr(z.name)) : 'סיכום Z',
+      z ? h('button', { class: 'text', type: 'button', onclick: async () => { await accRemoveZ(folder); render(); } }, 'הסר את הקובץ')
+        : h('button', { class: 'button outlined small', type: 'button', onclick: () => zInput.click() }, 'העלה אקסל'), null),
+    pkgRow(micon('cash'), 'סיכום שכר אחרון',
+      pay === null || pay === undefined ? h('span', { class: 'spinner small' }) : pay === false ? pill('לא נמצא', 'neutral')
+        : h('span', { class: 'acc-pay-link' }, h('span', { class: 'acc-month' }, monthName(pay.ym)), h('img', { class: 'acc-thumb', src: pay.url, alt: '' })),
+      pay ? accPayDialog : null),
+    zInput);
+
+  const words = h('textarea', { class: 'acc-words', rows: 4, oninput: (e) => { acc.words[folder].text = e.target.value; } });
+  words.value = acc.words[folder].text;
+  const act = (cls, content, onclick, disabled) => h('button', { class: `${cls} acc-act`, type: 'button', disabled: acc.busy || disabled || null, onclick }, content);
+  const message = card('ההודעה', words,
+    h('p', { class: 'note' }, 'חודשי הדיווח מתעדכנים לבד בכל דיווח'),
+    h('div', { class: 'acc-actions' },
+      act('primary', [debtIcon('whatsapp'), 'וואטסאפ'], whatsapp),
+      act('primary', [iicon('mail', 18), 'מייל'], mail)),
+    h('div', { class: 'acc-actions' },
+      act('button outlined', [oicon('content_copy'), 'העתק קישור'], copy),
+      act('button outlined', [oicon('share'), 'רק שתף ב-Drive'], driveOnly)));
+
+  const when = (at) => { const d = new Date(at); return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} ${hhmm(at)}`; };
+  const status = card('סטטוס',
+    sent.length ? sent.map((x) => h('div', { class: 'acc-sent' },
+      h('div', { class: 'acc-sent-head' }, h('span', { class: 'small' }, ltr(when(x.at))), pill(ACC_VIA[x.via] ?? x.via, x.via === 'whatsapp' || x.via === 'mail' ? 'success' : 'info')),
+      x.text ? h('div', { class: 'muted small acc-sent-text' }, x.text) : null))
+      : h('div', { class: 'acc-sent-head' }, h('span', {}, 'נשלח'), pill('עוד לא', 'warning')),
+    h('p', { class: 'note' }, 'נשמר כשההודעה נשלחת בוואטסאפ או במייל, גם מהטלפון'));
+
+  if (!email && !acc.asked) { acc.asked = true; queueMicrotask(() => accDetailsDialog()); }
+  return page('invoices', null, null, null,
+    h('div', { class: 'period-head' }, h('a', { class: 'text back', href: `#/period/${folder}` }, '‹ ', `תקופה ${parsePeriod(folder)?.label ?? folder}`)),
+    h('div', { class: 'stack acc' }, h('div', { class: 'title acc-title' }, h('div', {}, h('h1', {}, 'דיווח לרואה החשבון'), h('p', {}, [label, s.name ?? email].filter(Boolean).join(' · '))),
+      h('button', { class: 'text', type: 'button', onclick: () => accDetailsDialog() }, iicon('edit', 18), 'ערוך פרטים')),
+    acc.error ? card(null, h('p', { class: 'error' }, acc.error)) : null,
+      what, message, status));
+}
+
 // --- router ---------------------------------------------------------------------------------
 function render() {
   // The orders need only the shared list's key, not the backup (as on the phone).
@@ -5996,6 +6312,7 @@ function render() {
   let view;
   try {
     if (parts[0] === 'period') view = periodView(parts[1]);
+    else if (parts[0] === 'accountant') view = accountantView(parts[1]);
     else if (parts[0] === 'doc') view = docView(+parts[1]);
     else if (parts[0] === 'pending') view = pendingFileView(parts[1]);
     else if (parts[0] === 'card') view = cardView(parts[1]);
@@ -6039,11 +6356,13 @@ window.addEventListener('hashchange', (e) => {
   if (moneyPath(location.hash) && !moneyPath(new URL(e.oldURL).hash) && state.money?.book && !state.money.dev && !state.money.saving) loadMoney();
   if (!onOrders()) ord.entered = false;
   if (empPath(location.hash) && !empPath(new URL(e.oldURL).hash)) empEnter();
+  // The accountant's screen reads the shared details and the access again (the phone may have changed them).
+  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pay = undefined; }
   render(); window.scrollTo(0, 0);
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
 if (['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('dev')) {
-  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render, stock, indexStock, ord, productEditDialog }; // local testing only
+  window.__dev = { alreadyHave, periodFor, isTaxDoc, state, render, stock, indexStock, ord, productEditDialog, acc }; // local testing only
   ord.dev = S.devStock(); // the orders from made-up data, changed in this page only
   // The copy's own time (not "now"), so an old copy doesn't look up to date.
   fetch('dev.db', { cache: 'no-store' }).then(async (r) => {
