@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=134';
-import { Data } from './data.js?v=134';
-import { timeChart } from './charts.js?v=134';
-import * as M from './money.js?v=134';
-import { account, matchAll, merge, parseStatement } from './card.js?v=134';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=134';
-import * as S from './orders.js?v=134';
-import * as Pay from './pay.js?v=134';
-import * as R from './rises.js?v=134';
-import { drawOrder } from './orderpic.js?v=134';
+import { CONFIG } from './config.js?v=135';
+import { Data } from './data.js?v=135';
+import { timeChart } from './charts.js?v=135';
+import * as M from './money.js?v=135';
+import { account, matchAll, merge, parseStatement } from './card.js?v=135';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=135';
+import * as S from './orders.js?v=135';
+import * as Pay from './pay.js?v=135';
+import * as R from './rises.js?v=135';
+import { drawOrder } from './orderpic.js?v=135';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=134';
+} from './logic.js?v=135';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6000,7 +6000,7 @@ const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = '\n�
 const ACC_FIRST = `היי ליאור, חודש דיווח ${ACC_PERIOD}:\n• מצורף סיכום שכר לאלמוג${ACC_Z}\n• קישור לתיקיית החשבוניות בדרייב:`;
 const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 const ACC_VIA = { whatsapp: 'וואטסאפ', mail: 'מייל', copy: 'קישור הועתק', drive: 'שיתוף ב-Drive' };
-const acc = { shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, words: {}, busy: false };
+const acc = { me: undefined, shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, words: {}, busy: false };
 
 const accLabel = (folder) => { const p = parsePeriod(folder); return p ? `${p.label}/${p.year}` : folder; };
 const accClean = (s) => String(s ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
@@ -6057,6 +6057,17 @@ function accRecord(data, folder, via, text) {
 
 const accFolderId = (folder) => state.data.periods().find((x) => x.folder_name === folder)?.drive_folder_id;
 const accFolderUrl = (folder) => `https://drive.google.com/drive/folders/${accFolderId(folder)}`;
+/**
+ * The folder as the owner opens it: in the Google account signed in here (authuser), so Google
+ * doesn't ask which account (owner, 2026-12-21). Not the link sent to the accountant.
+ */
+const accOwnUrl = (folder) => accFolderUrl(folder) + (acc.me ? `?authuser=${encodeURIComponent(acc.me)}` : '');
+function accLoadMe() {
+  if (acc.me !== undefined || !state.token) return;
+  acc.me = null;
+  drive('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)').then((r) => r.json())
+    .then((r) => { acc.me = r.user?.emailAddress ?? null; if (acc.me) render(); }, () => { acc.me = undefined; });
+}
 
 /** Lets the accountant view the folder; Drive's own email only when [notify] (or when Drive insists on it). */
 async function accShare(folder, notify) {
@@ -6286,8 +6297,9 @@ function accountantView(folder) {
   const pkgRow = (icon, text, end, onclick) => h('div', { class: 'acc-row' + (onclick ? ' tappable' : ''), onclick },
     h('span', { class: 'acc-icon' }, icon), h('span', { class: 'acc-text' }, text), h('span', { class: 'acc-end' }, end));
   const pay = acc.pay;
+  accLoadMe();
   const folderLink = (text, title) => accFolderId(folder)
-    ? h('a', { class: 'acc-link', href: accFolderUrl(folder), target: '_blank', rel: 'noopener', title: title ?? 'פתח את התיקייה ב-Drive' }, text) : text;
+    ? h('a', { class: 'acc-link', href: accOwnUrl(folder), target: '_blank', rel: 'noopener', title: title ?? 'פתח את התיקייה ב-Drive' }, text) : text;
   const what = card('מה נשלח',
     // The link and the Z open the report's Drive folder (owner, 2026-12-21); the Z's name in a tooltip.
     pkgRow(oicon('share', 20), folderLink(count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות'),
