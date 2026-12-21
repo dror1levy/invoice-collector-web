@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=135';
-import { Data } from './data.js?v=135';
-import { timeChart } from './charts.js?v=135';
-import * as M from './money.js?v=135';
-import { account, matchAll, merge, parseStatement } from './card.js?v=135';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=135';
-import * as S from './orders.js?v=135';
-import * as Pay from './pay.js?v=135';
-import * as R from './rises.js?v=135';
-import { drawOrder } from './orderpic.js?v=135';
+import { CONFIG } from './config.js?v=136';
+import { Data } from './data.js?v=136';
+import { timeChart } from './charts.js?v=136';
+import * as M from './money.js?v=136';
+import { account, matchAll, merge, parseStatement } from './card.js?v=136';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=136';
+import * as S from './orders.js?v=136';
+import * as Pay from './pay.js?v=136';
+import * as R from './rises.js?v=136';
+import { drawOrder } from './orderpic.js?v=136';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=135';
+} from './logic.js?v=136';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6061,7 +6061,8 @@ const accFolderUrl = (folder) => `https://drive.google.com/drive/folders/${accFo
  * The folder as the owner opens it: in the Google account signed in here (authuser), so Google
  * doesn't ask which account (owner, 2026-12-21). Not the link sent to the accountant.
  */
-const accOwnUrl = (folder) => accFolderUrl(folder) + (acc.me ? `?authuser=${encodeURIComponent(acc.me)}` : '');
+const accMine = (url) => url + (acc.me ? `?authuser=${encodeURIComponent(acc.me)}` : '');
+const accOwnUrl = (folder) => accMine(accFolderUrl(folder));
 function accLoadMe() {
   if (acc.me !== undefined || !state.token) return;
   acc.me = null;
@@ -6304,7 +6305,7 @@ function accountantView(folder) {
     // The link and the Z open the report's Drive folder (owner, 2026-12-21); the Z's name in a tooltip.
     pkgRow(oicon('share', 20), folderLink(count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות'),
       access === true ? pill('הרשאת צפייה ✓', 'success') : access === false ? pill('אין עדיין הרשאה', 'warning') : email ? h('span', { class: 'spinner small' }) : null),
-    pkgRow(iicon('list', 20), z ? folderLink('סיכום Z בתיקיית החשבוניות', z.name) : 'סיכום Z בתיקיית החשבוניות',
+    pkgRow(iicon('list', 20), z ? h('a', { class: 'acc-link', href: accMine(`https://drive.google.com/file/d/${z.id}/view`), target: '_blank', rel: 'noopener', title: z.name }, 'סיכום Z בתיקיית החשבוניות') : 'סיכום Z בתיקיית החשבוניות',
       z ? h('button', { class: 'text acc-act', type: 'button', onclick: async () => { busy(true); try { await accRemoveZ(folder); } catch (x) { toast(x.message); } busy(false); render(); } }, 'הסר את הקובץ')
         : h('button', { class: 'button outlined small', type: 'button', onclick: () => zInput.click() }, 'העלה אקסל'), null),
     pkgRow(micon('cash'), 'סיכום שכר אחרון',
