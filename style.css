@@ -755,7 +755,17 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }
 /* the month's pay (owner, 2026-12-14) */
-.pay-open { margin-top: 8px; display: inline-flex; gap: 6px; align-items: center; }
+.pay-open { margin-top: 10px; display: flex; gap: 12px; align-items: center; background: var(--primary); color: var(--on-primary); border-radius: 14px; padding: 12px 16px; text-decoration: none; }
+.pay-open:hover { filter: brightness(1.06); }
+.pay-open .grow { display: flex; flex-direction: column; }
+.pay-open-title { font-weight: 700; font-size: 17px; }
+.pay-open-sub { font-size: 13px; opacity: .9; }
+.pay-open-go { font-size: 22px; }
+.pay-file { display: flex; gap: 8px; align-items: center; }
+.pay-file .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.button.pay-del, .pay-del { color: var(--danger); }
+.pay-who .button:disabled { opacity: .45; cursor: default; }
+.pay-pic { width: 100%; justify-content: center; }
 .pay-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: .5px solid var(--grid); }
 .pay-who .select { max-width: 50%; }
 .pay-full { flex-basis: 100%; }
