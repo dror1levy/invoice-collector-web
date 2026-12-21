@@ -1016,5 +1016,6 @@ img.dpick-pic { background: #fff; }
 .acc-sent + .acc-sent { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); }
 .acc-sent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .acc-sent-text { white-space: pre-wrap; }
-dialog.acc-pay-dialog { width: min(1100px, 94vw); max-height: 92vh; overflow: auto; }
-.acc-pay-big { display: block; width: 100%; height: auto; border-radius: 8px; }
+/* The picture at its own proportions, as large as the window allows and no larger than drawn. */
+dialog.acc-pay-dialog { width: fit-content; max-width: 94vw; max-height: 94vh; overflow: auto; }
+.acc-pay-big { display: block; width: auto; height: auto; max-width: min(100%, 900px); max-height: 74vh; margin: 0 auto; border-radius: 8px; }

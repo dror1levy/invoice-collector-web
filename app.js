@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=128';
-import { Data } from './data.js?v=128';
-import { timeChart } from './charts.js?v=128';
-import * as M from './money.js?v=128';
-import { account, matchAll, merge, parseStatement } from './card.js?v=128';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=128';
-import * as S from './orders.js?v=128';
-import * as Pay from './pay.js?v=128';
-import * as R from './rises.js?v=128';
-import { drawOrder } from './orderpic.js?v=128';
+import { CONFIG } from './config.js?v=129';
+import { Data } from './data.js?v=129';
+import { timeChart } from './charts.js?v=129';
+import * as M from './money.js?v=129';
+import { account, matchAll, merge, parseStatement } from './card.js?v=129';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=129';
+import * as S from './orders.js?v=129';
+import * as Pay from './pay.js?v=129';
+import * as R from './rises.js?v=129';
+import { drawOrder } from './orderpic.js?v=129';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=128';
+} from './logic.js?v=129';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6165,7 +6165,15 @@ async function accMail(to, subject, body, files) {
   const b64 = (bytes) => bytesToBase64(bytes).replace(/(.{76})/g, '$1\r\n');
   const word = (t) => `=?UTF-8?B?${bytesToBase64(new TextEncoder().encode(t))}?=`;
   const boundary = 'acc' + Math.random().toString(36).slice(2);
-  const parts = [`--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new TextEncoder().encode(body))}`];
+  // Right to left (owner, 2026-12-21: the Z, in Latin, threw the words out of order): an HTML part
+  // with dir=rtl, and in the plain part a right-to-left mark at the start of each line.
+  const enc = (t) => b64(new TextEncoder().encode(t));
+  const escHtml = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = `<div dir="rtl" style="text-align:right">${body.split('\n').map((l) => /^https?:\/\//.test(l) ? `<a href="${escHtml(l)}" dir="ltr">${escHtml(l)}</a>` : escHtml(l)).join('<br>')}</div>`;
+  const alt = 'alt' + boundary;
+  const parts = [`--${boundary}\r\nContent-Type: multipart/alternative; boundary="${alt}"\r\n\r\n`
+    + `--${alt}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${enc(body.split('\n').map((l) => '\u200F' + l).join('\n'))}\r\n`
+    + `--${alt}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${enc(html)}\r\n--${alt}--`];
   for (const f of files) {
     parts.push(`--${boundary}\r\nContent-Type: ${f.type}; name="${word(f.name)}"\r\nContent-Disposition: attachment; filename="${word(f.name)}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new Uint8Array(await f.blob.arrayBuffer()))}`);
   }
