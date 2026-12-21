@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=127';
-import { Data } from './data.js?v=127';
-import { timeChart } from './charts.js?v=127';
-import * as M from './money.js?v=127';
-import { account, matchAll, merge, parseStatement } from './card.js?v=127';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=127';
-import * as S from './orders.js?v=127';
-import * as Pay from './pay.js?v=127';
-import * as R from './rises.js?v=127';
-import { drawOrder } from './orderpic.js?v=127';
+import { CONFIG } from './config.js?v=128';
+import { Data } from './data.js?v=128';
+import { timeChart } from './charts.js?v=128';
+import * as M from './money.js?v=128';
+import { account, matchAll, merge, parseStatement } from './card.js?v=128';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=128';
+import * as S from './orders.js?v=128';
+import * as Pay from './pay.js?v=128';
+import * as R from './rises.js?v=128';
+import { drawOrder } from './orderpic.js?v=128';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=127';
+} from './logic.js?v=128';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2383,6 +2383,7 @@ async function driveList(q, fields) {
   return out;
 }
 
+const folder_ = (name, parent) => folder(name, parent);
 const esc = (s) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 async function folder(name, parent) {
   const q = `mimeType='application/vnd.google-apps.folder' and name='${esc(name)}' and '${esc(parent)}' in parents and trashed=false`;
@@ -6103,40 +6104,33 @@ async function accLoadPay() {
   if (accPath()) render();
 }
 
-// The Z file of each report, kept in this browser (IndexedDB) until removed.
-const accZStore = {
-  db() {
-    return new Promise((resolve, reject) => {
-      const r = indexedDB.open('accountant', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('z');
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    });
-  },
-  async run(mode, fn) {
-    const db = await this.db();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('z', mode);
-      const req = fn(tx.objectStore('z'));
-      tx.oncomplete = () => resolve(req?.result);
-      tx.onerror = () => reject(tx.error);
-    });
-  },
-};
+// The Z file of each report, kept in Drive (חשבוניות/גיבוי/רואה חשבון, role=accountant-z, folder=<report>),
+// shared with the phone (owner, 2026-12-21).
+const accZQuery = (folder) => `appProperties has { key='role' and value='accountant-z' } and appProperties has { key='folder' and value='${esc(folder)}' } and trashed=false`;
 async function accLoadZ(folder) {
   if (folder in acc.z) return;
   acc.z[folder] = null;
-  try { acc.z[folder] = (await accZStore.run('readonly', (s) => s.get(folder))) ?? null; } catch { /* private mode */ }
+  try {
+    const f = (await driveList(accZQuery(folder), 'id,name,mimeType'))[0];
+    if (f) acc.z[folder] = { id: f.id, name: f.name, type: f.mimeType, blob: await (await drive(`${DRIVE}/${f.id}?alt=media`)).blob() };
+  } catch (e) { console.warn('z', e); }
   if (acc.z[folder] && accPath()) render();
 }
+const accTrash = (id) => fetch(`${DRIVE}/${id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
 async function accSetZ(folder, file) {
-  const z = { name: file.name, type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', blob: file };
-  acc.z[folder] = z;
-  try { await accZStore.run('readwrite', (s) => s.put(z, folder)); } catch { /* kept for this visit */ }
+  const type = file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  for (const old of await driveList(accZQuery(folder), 'id')) await accTrash(old.id);
+  const parent = await folder_('רואה חשבון', await folder_('גיבוי', await folder_('חשבוניות', 'root')));
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify({ name: file.name, parents: [parent], appProperties: { role: 'accountant-z', folder } })], { type: 'application/json' }));
+  form.append('file', file);
+  const r = await fetch(`${UPLOAD_API}?uploadType=multipart&fields=id`, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
+  if (!r.ok) throw new Error(`Drive ${r.status}`);
+  acc.z[folder] = { id: (await r.json()).id, name: file.name, type, blob: file };
 }
 async function accRemoveZ(folder) {
+  for (const old of await driveList(accZQuery(folder), 'id')) await accTrash(old.id);
   acc.z[folder] = null;
-  try { await accZStore.run('readwrite', (s) => s.delete(folder)); } catch { /* */ }
 }
 
 /** The accountant's details: name, email (a Google account, to view the folder) and WhatsApp number. */
@@ -6258,7 +6252,7 @@ function accountantView(folder) {
   };
 
   const zInput = h('input', { type: 'file', accept: '.xlsx,.xls,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true,
-    onchange: async (e) => { const f = e.target.files[0]; if (f) { await accSetZ(folder, f); render(); } } });
+    onchange: async (e) => { const f = e.target.files[0]; if (!f) return; busy(true); try { await accSetZ(folder, f); } catch (x) { toast(x.message); } busy(false); render(); } });
   const pkgRow = (icon, text, end, onclick) => h('div', { class: 'acc-row' + (onclick ? ' tappable' : ''), onclick },
     h('span', { class: 'acc-icon' }, icon), h('span', { class: 'acc-text' }, text), h('span', { class: 'acc-end' }, end));
   const pay = acc.pay;
@@ -6266,7 +6260,7 @@ function accountantView(folder) {
     pkgRow(oicon('share', 20), count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות',
       access === true ? pill('הרשאת צפייה ✓', 'success') : access === false ? pill('אין עדיין הרשאה', 'warning') : email ? h('span', { class: 'spinner small' }) : null),
     pkgRow(iicon('list', 20), z ? h('span', {}, 'סיכום Z · ', ltr(z.name)) : 'סיכום Z',
-      z ? h('button', { class: 'text', type: 'button', onclick: async () => { await accRemoveZ(folder); render(); } }, 'הסר את הקובץ')
+      z ? h('button', { class: 'text acc-act', type: 'button', onclick: async () => { busy(true); try { await accRemoveZ(folder); } catch (x) { toast(x.message); } busy(false); render(); } }, 'הסר את הקובץ')
         : h('button', { class: 'button outlined small', type: 'button', onclick: () => zInput.click() }, 'העלה אקסל'), null),
     pkgRow(micon('cash'), 'סיכום שכר אחרון',
       pay === null || pay === undefined ? h('span', { class: 'spinner small' }) : pay === false ? pill('לא נמצא', 'neutral')
@@ -6357,7 +6351,7 @@ window.addEventListener('hashchange', (e) => {
   if (!onOrders()) ord.entered = false;
   if (empPath(location.hash) && !empPath(new URL(e.oldURL).hash)) empEnter();
   // The accountant's screen reads the shared details and the access again (the phone may have changed them).
-  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pay = undefined; }
+  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pay = undefined; acc.z = {}; }
   render(); window.scrollTo(0, 0);
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
