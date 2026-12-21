@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=130';
-import { Data } from './data.js?v=130';
-import { timeChart } from './charts.js?v=130';
-import * as M from './money.js?v=130';
-import { account, matchAll, merge, parseStatement } from './card.js?v=130';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=130';
-import * as S from './orders.js?v=130';
-import * as Pay from './pay.js?v=130';
-import * as R from './rises.js?v=130';
-import { drawOrder } from './orderpic.js?v=130';
+import { CONFIG } from './config.js?v=131';
+import { Data } from './data.js?v=131';
+import { timeChart } from './charts.js?v=131';
+import * as M from './money.js?v=131';
+import { account, matchAll, merge, parseStatement } from './card.js?v=131';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=131';
+import * as S from './orders.js?v=131';
+import * as Pay from './pay.js?v=131';
+import * as R from './rises.js?v=131';
+import { drawOrder } from './orderpic.js?v=131';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=130';
+} from './logic.js?v=131';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6236,25 +6236,37 @@ function accountantView(folder) {
   });
   /**
    * With the files (owner, 2026-12-21): the computer's share window, WhatsApp's app picked there,
-   * the pay picture and the Z attached and the words with them. The share opens at once (the
+   * the pay picture with the words, then the Z in a second share. The share opens at once (the
    * browser allows it only right on the click); the folder is shared with the accountant meanwhile.
    */
   const whatsapp = () => {
     if (!email) { accDetailsDialog(); return; }
-    const list = files().map((f) => new File([f.blob], f.name, { type: f.type }));
+    const toFile = (f) => new File([f.blob], f.name, { type: f.type });
+    const picture = acc.pay ? toFile(files()[0]) : null;
+    const zFile = z ? toFile(z) : null;
     const text = acc.words[folder].text.trim();
     const body = text ? `${text}\n${accFolderUrl(folder)}` : accFolderUrl(folder);
-    // Not every kind of file may be shared (Excel may not): then the picture alone, the Z by hand.
-    const both = list.length && navigator.canShare?.({ files: list, text: body }) ? list : null;
-    const shared = both ?? (list[0] && navigator.canShare?.({ files: [list[0]], text: body }) ? [list[0]] : null);
-    if (!shared) { whatsappLink(); return; }
+    const can = (f) => f && navigator.canShare?.({ files: [f], text: body });
+    // WhatsApp drops the picture when it comes with a file of another kind (owner, 2026-12-21: the Z
+    // came, the pay picture did not): the picture with the words first, the Z on its own after it.
+    const first = can(picture) ? picture : can(zFile) ? zFile : null;
+    if (!first) { whatsappLink(); return; }
+    const second = first === picture && zFile && navigator.canShare?.({ files: [zFile] }) ? zFile : null;
     navigator.clipboard.writeText(body).catch(() => {});
-    const sharing = navigator.share({ files: shared, text: body });
+    const sharing = navigator.share({ files: [first], text: body });
     send('whatsapp', async () => {
       try { await sharing; } catch (e) { throw e.name === 'AbortError' ? new Error('השיתוף בוטל') : e; }
-      const left = z && !shared.some((f) => f.name === z.name);
-      ordDialog('נשלח לחלון השיתוף', h('p', {}, 'רואה החשבון קיבל הרשאת צפייה בתיקייה. ההודעה הועתקה גם היא: אם וואטסאפ לא הכניס אותה, הדבק אותה עם Ctrl+V.',
-        left ? ' את קובץ ה-Z הדפדפן לא מאפשר לשתף: צרף אותו מהמחשב.' : ''), [dlgButton('הבנתי', null, 'text strong')]);
+      const note = 'רואה החשבון קיבל הרשאת צפייה בתיקייה. ההודעה הועתקה גם היא: אם וואטסאפ לא הכניס אותה, הדבק אותה עם Ctrl+V.';
+      const unshareable = zFile && first !== zFile && !second ? ' את קובץ ה-Z הדפדפן לא מאפשר לשתף: צרף אותו מהמחשב.' : '';
+      const noPicture = acc.pay && first !== picture ? ' את תמונת השכר הדפדפן לא מאפשר לשתף: צרף אותה מהמחשב.' : '';
+      if (second) {
+        ordDialog('עכשיו קובץ ה-Z', h('p', {}, 'ההודעה ותמונת השכר נשלחו לחלון השיתוף. וואטסאפ לא מקבל תמונה וקובץ אקסל יחד, אז את קובץ ה-Z שולחים לבד: בחר שוב את רואה החשבון.'),
+          [dlgButton('לא עכשיו'), dlgButton('שלח את קובץ ה-Z', () => {
+            navigator.share({ files: [second] }).catch((e) => { if (e.name !== 'AbortError') toast(e.message); });
+          }, 'text strong')]);
+      } else {
+        ordDialog('נשלח לחלון השיתוף', h('p', {}, note, unshareable, noPicture), [dlgButton('הבנתי', null, 'text strong')]);
+      }
     });
   };
   const mail = () => {

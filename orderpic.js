@@ -1,7 +1,7 @@
 // An order as a table picture (owner, 2026-12-21): the products and how many of each, in the
 // management app's blue and yellow, to copy or send on WhatsApp instead of the words. The phone
 // draws the same picture (OrderImage.kt).
-import { quantity } from './orders.js?v=130';
+import { quantity } from './orders.js?v=131';
 
 const W = 1080, PAD = 48;
 const FONT = 'Rubik, "Segoe UI", Arial, sans-serif';
