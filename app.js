@@ -1,18 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=125';
-import { Data } from './data.js?v=125';
-import { timeChart } from './charts.js?v=125';
-import * as M from './money.js?v=125';
-import { account, matchAll, merge, parseStatement } from './card.js?v=125';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=125';
-import * as S from './orders.js?v=125';
-import * as Pay from './pay.js?v=125';
-import * as R from './rises.js?v=125';
+import { CONFIG } from './config.js?v=126';
+import { Data } from './data.js?v=126';
+import { timeChart } from './charts.js?v=126';
+import * as M from './money.js?v=126';
+import { account, matchAll, merge, parseStatement } from './card.js?v=126';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=126';
+import * as S from './orders.js?v=126';
+import * as Pay from './pay.js?v=126';
+import * as R from './rises.js?v=126';
+import { drawOrder } from './orderpic.js?v=126';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=125';
+} from './logic.js?v=126';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5250,6 +5251,7 @@ function ratesCard(b) {
 // owner key. Read again each minute while the screen is open.
 const ORD_PAGE = 'https://dror1levy.github.io/invoice-collector-web/stock.html';
 const ORD_SEEN = 'orders-seen-at', ORD_COMPACT = 'orders-compact', ORD_CONTACTS = 'supplier-contacts', ORD_CACHE = 'orders-cache';
+const ORD_AS_PICTURE = 'orders-as-picture';
 const ORD_DAYS = ["ב'", "ג'", "ד'", "ה'", "ו'", "ש'", "א'"]; // Monday first, as DayOfWeek
 const ORD_NO_SUPPLIER = 'בלי ספק (נכתב ידנית)';
 const ord = {
@@ -5259,6 +5261,7 @@ const ord = {
 };
 const ORD_SVG = {
   send: 'M2.01 21L23 12 2.01 3 2 10l15 2-15 2z',
+  content_copy: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
   delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
   share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
   cart: 'M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1z',
@@ -5682,14 +5685,58 @@ function phoneDialog(sup, sends, order = null) {
   [dlgButton(sends ? 'שלח בלי מספר' : 'ביטול', sends ? () => ordSend(order) : null), save]);
 }
 
-/** Opens WhatsApp with the order (to the supplier's chat when it has a number), then asks whether it was sent. */
+/**
+ * The order to send (owner, 2026-12-21): as words or as a table picture (the choice kept), seen
+ * first, with "העתק" for either; "שלח בוואטסאפ" opens the supplier's chat (when it has a number),
+ * then asks whether it was sent.
+ */
 function ordSend(order) {
-  const text = S.orderMessage(order.lines);
+  const words = S.orderMessage(order.lines);
   const number = order.supplier ? S.whatsappNumber(order.supplier.phone) : null;
-  if (number) window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-  else ordShare(text);
-  ordDialog('ההזמנה נשלחה?', h('p', {}, `אם שלחת את ההזמנה ל${order.supplier?.title ?? ''}, המוצרים יעברו ל"הוזמנו לאחרונה".`),
+  let asPicture = localGet(ORD_AS_PICTURE) === '1', canvas = null;
+  const preview = h('div', { class: 'ord-send-preview' });
+  const msg = h('p', { class: 'muted small' });
+  const sw = h('div');
+  const show = () => {
+    msg.textContent = '';
+    sw.replaceChildren(modes(['טקסט', 'תמונה'], asPicture ? 1 : 0, (i) => { asPicture = i === 1; localSet(ORD_AS_PICTURE, asPicture ? '1' : '0'); show(); }));
+    if (asPicture) {
+      canvas ??= drawOrder(order.supplier?.title, order.lines);
+      preview.replaceChildren(h('img', { src: canvas.toDataURL('image/png'), alt: 'טבלת ההזמנה' }));
+    } else preview.replaceChildren(h('div', { class: 'ord-send-text', dir: 'rtl' }, words));
+  };
+  show();
+  const blob = () => new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+  const copyPicture = () => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob() })]);
+  const copy = h('button', { class: 'button outlined', type: 'button', onclick: async () => {
+    try {
+      if (asPicture) { await copyPicture(); msg.textContent = 'התמונה הועתקה.'; } else { await navigator.clipboard.writeText(words); msg.textContent = 'הטקסט הועתק.'; }
+    } catch (err) { msg.textContent = 'ההעתקה נכשלה: ' + (err.message ?? err); }
+  } }, oicon('content_copy'), 'העתק');
+  const asked = () => ordDialog('ההזמנה נשלחה?', h('p', {}, `אם שלחת את ההזמנה ל${order.supplier?.title ?? ''}, המוצרים יעברו ל"הוזמנו לאחרונה".`),
     [dlgButton('עדיין לא'), dlgButton('כן, נשלחה', () => ordChange('ordered', { ids: order.lines.map((l) => l.report.id) }))]);
+  const send = h('button', { class: 'primary', type: 'button', onclick: async (e) => {
+    const dlg = e.currentTarget.closest('dialog');
+    if (!asPicture) {
+      if (number) window.open(`https://wa.me/${number}?text=${encodeURIComponent(words)}`, '_blank', 'noopener');
+      else ordShare(words);
+      dlg.close(); asked(); return;
+    }
+    // On a phone, the share sheet takes the picture with a few words.
+    const file = new File([await blob()], 'order.png', { type: 'image/png' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: S.orderPictureText }); dlg.close(); asked(); } catch (err) { if (err.name !== 'AbortError') msg.textContent = 'השיתוף נכשל: ' + (err.message ?? err); }
+      return;
+    }
+    // On a computer: the picture on the clipboard, and the chat open, to paste it in.
+    try { await copyPicture(); } catch { /* the chat still opens */ }
+    window.open(`https://wa.me/${number ?? ''}?text=${encodeURIComponent(S.orderPictureText)}`, '_blank', 'noopener');
+    dlg.close();
+    ordDialog('הדבק את הטבלה', h('p', {}, 'הטבלה הועתקה: הדבק אותה בצ׳אט (Ctrl+V) ושלח.'), [dlgButton('הבנתי', asked)]);
+  } }, oicon('send'), 'שלח בוואטסאפ');
+  ordDialog(`הזמנה ל${order.supplier?.title ?? 'ספק'}`, h('div', { class: 'mn-form ord-send' }, sw, preview, msg,
+    h('p', { class: 'muted small' }, number ? 'יישלח לצ׳אט של הספק.' : 'אין מספר לספק: בוואטסאפ תבחר למי לשלוח.')),
+  [dlgButton('ביטול'), copy, send], 'ord-send-dialog');
 }
 
 /** Ordered lately (closed by default), each back to the order with a tap. */

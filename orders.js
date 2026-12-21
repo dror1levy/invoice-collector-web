@@ -277,18 +277,19 @@ export function whatsappNumber(phone) {
 export const quantity = (q) => String(q);
 
 const RLM = '‏';
-/** The message to the supplier: the names (and codes) with the quantities, each line kept right to left. */
+/** The message to the supplier: the names with the quantities, no codes (owner, 2026-12-21), each line kept right to left. */
 export function orderMessage(lines) {
   let t = RLM + 'שלום, אשמח להזמין:\n';
   for (const l of lines) {
     t += RLM + '• ' + l.title.trim() + RLM;
-    if (l.code?.trim()) t += ` (${l.code})` + RLM;
-    if (!l.product && l.report.code.trim()) t += ` (ברקוד ${l.report.code})` + RLM;
     if (l.quantity != null) t += ` – ${quantity(l.quantity)} יח'` + RLM;
     t += '\n';
   }
   return t + RLM + 'תודה!';
 }
+
+/** The words sent with the order's table picture. */
+export const orderPictureText = RLM + 'שלום, אשמח להזמין לפי הטבלה המצורפת.\n' + RLM + 'תודה!';
 
 // --- barcodes -----------------------------------------------------------------------------------
 const barcodeKey = (c) => String(c ?? '').replace(/\D/g, '').replace(/^0+/, '');

@@ -678,6 +678,12 @@ dialog.ord-alerts { width: min(480px, 92vw); max-height: 85vh; }
 dialog.ord-alerts .card + .card { margin-top: 10px; }
 .ord-dialog { max-height: 90vh; overflow-y: auto; }
 .ord-dialog .mn-form textarea { width: 100%; font: inherit; resize: vertical; }
+/* Sending an order (owner, 2026-12-21): words or a table picture, seen first. */
+.ord-send-dialog { width: min(560px, 94vw); }
+.ord-send { display: flex; flex-direction: column; gap: 12px; }
+.ord-send-preview img { display: block; width: 100%; border-radius: 12px; border: 1px solid var(--outline); background: #fff; }
+.ord-send-text { white-space: pre-wrap; background: #E7F8E1; color: #1F2333; border-radius: 12px; padding: 12px 14px; line-height: 1.6; max-height: 50vh; overflow-y: auto; }
+.ord-send-dialog .actions button { display: inline-flex; align-items: center; gap: 6px; }
 .ord-levels { display: flex; }
 .ord-levels .seg { flex: 1; }
 .ord-remove { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding-inline: 4px; }
