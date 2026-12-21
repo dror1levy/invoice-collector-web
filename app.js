@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=131';
-import { Data } from './data.js?v=131';
-import { timeChart } from './charts.js?v=131';
-import * as M from './money.js?v=131';
-import { account, matchAll, merge, parseStatement } from './card.js?v=131';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=131';
-import * as S from './orders.js?v=131';
-import * as Pay from './pay.js?v=131';
-import * as R from './rises.js?v=131';
-import { drawOrder } from './orderpic.js?v=131';
+import { CONFIG } from './config.js?v=132';
+import { Data } from './data.js?v=132';
+import { timeChart } from './charts.js?v=132';
+import * as M from './money.js?v=132';
+import { account, matchAll, merge, parseStatement } from './card.js?v=132';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=132';
+import * as S from './orders.js?v=132';
+import * as Pay from './pay.js?v=132';
+import * as R from './rises.js?v=132';
+import { drawOrder } from './orderpic.js?v=132';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=131';
+} from './logic.js?v=132';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6104,15 +6104,23 @@ async function accLoadPay() {
   if (accPath()) render();
 }
 
-// The Z file of each report, kept in Drive (חשבוניות/גיבוי/רואה חשבון, role=accountant-z, folder=<report>),
-// shared with the phone (owner, 2026-12-21).
+// The Z file of each report (role=accountant-z, folder=<report>), shared with the phone. It sits in the
+// report's own Drive folder beside the invoices, so the accountant has it through the folder's link and
+// it is not sent on WhatsApp (owner, 2026-12-21); one kept before in חשבוניות/גיבוי/רואה חשבון is moved there.
 const accZQuery = (folder) => `appProperties has { key='role' and value='accountant-z' } and appProperties has { key='folder' and value='${esc(folder)}' } and trashed=false`;
 async function accLoadZ(folder) {
   if (folder in acc.z) return;
   acc.z[folder] = null;
   try {
-    const f = (await driveList(accZQuery(folder), 'id,name,mimeType'))[0];
-    if (f) acc.z[folder] = { id: f.id, name: f.name, type: f.mimeType, blob: await (await drive(`${DRIVE}/${f.id}?alt=media`)).blob() };
+    const f = (await driveList(accZQuery(folder), 'id,name,mimeType,parents'))[0];
+    if (f) {
+      acc.z[folder] = { id: f.id, name: f.name, type: f.mimeType };
+      const target = accFolderId(folder);
+      if (target && !(f.parents ?? []).includes(target)) {
+        await fetch(`${DRIVE}/${f.id}?addParents=${target}&removeParents=${(f.parents ?? []).join(',')}&fields=id`, {
+          method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+      }
+    }
   } catch (e) { console.warn('z', e); }
   if (acc.z[folder] && accPath()) render();
 }
@@ -6120,13 +6128,13 @@ const accTrash = (id) => fetch(`${DRIVE}/${id}`, { method: 'PATCH', headers: { A
 async function accSetZ(folder, file) {
   const type = file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   for (const old of await driveList(accZQuery(folder), 'id')) await accTrash(old.id);
-  const parent = await folder_('רואה חשבון', await folder_('גיבוי', await folder_('חשבוניות', 'root')));
+  const parent = accFolderId(folder);
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify({ name: file.name, parents: [parent], appProperties: { role: 'accountant-z', folder } })], { type: 'application/json' }));
   form.append('file', file);
   const r = await fetch(`${UPLOAD_API}?uploadType=multipart&fields=id`, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
   if (!r.ok) throw new Error(`Drive ${r.status}`);
-  acc.z[folder] = { id: (await r.json()).id, name: file.name, type, blob: file };
+  acc.z[folder] = { id: (await r.json()).id, name: file.name, type };
 }
 async function accRemoveZ(folder) {
   for (const old of await driveList(accZQuery(folder), 'id')) await accTrash(old.id);
@@ -6222,51 +6230,29 @@ function accountantView(folder) {
     busy(false);
     render();
   };
-  const files = () => [acc.pay ? { name: `שכר ${monthName(acc.pay.ym)}.png`, type: 'image/png', blob: acc.pay.blob } : null, z].filter(Boolean);
+  // Only the pay picture goes with the words; the Z is in the folder (owner, 2026-12-21).
+  const files = () => (acc.pay ? [{ name: `שכר ${monthName(acc.pay.ym)}.png`, type: 'image/png', blob: acc.pay.blob }] : []);
 
-  /** WhatsApp's page takes no files from a link: the picture goes on the clipboard, to paste there. */
-  const whatsappLink = () => send('whatsapp', async (body) => {
-    let note = 'רואה החשבון קיבל הרשאת צפייה בתיקייה.';
-    if (acc.pay) {
-      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': acc.pay.blob })]); note += ' תמונת השכר הועתקה: הדבק אותה בשיחה עם Ctrl+V.'; } catch { /* no clipboard */ }
-    }
-    if (z) note += ' את קובץ ה-Z צרף מהמחשב.';
-    window.open(`https://wa.me/${intl ?? ''}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
-    ordDialog('נפתח וואטסאפ', h('p', {}, note), [dlgButton('הבנתי', null, 'text strong')]);
-  });
   /**
-   * With the files (owner, 2026-12-21): the computer's share window, WhatsApp's app picked there,
-   * the pay picture with the words, then the Z in a second share. The share opens at once (the
-   * browser allows it only right on the click); the folder is shared with the accountant meanwhile.
+   * Straight to the accountant's chat in WhatsApp (owner, 2026-12-21: no list of contacts to pick
+   * from), the words written there. A link to a chat takes no files, so the pay picture goes on the
+   * clipboard, to paste with Ctrl+V. Both on the click itself (the browser allows them only then);
+   * the folder is shared with the accountant meanwhile.
    */
   const whatsapp = () => {
     if (!email) { accDetailsDialog(); return; }
-    const toFile = (f) => new File([f.blob], f.name, { type: f.type });
-    const picture = acc.pay ? toFile(files()[0]) : null;
-    const zFile = z ? toFile(z) : null;
     const text = acc.words[folder].text.trim();
     const body = text ? `${text}\n${accFolderUrl(folder)}` : accFolderUrl(folder);
-    const can = (f) => f && navigator.canShare?.({ files: [f], text: body });
-    // WhatsApp drops the picture when it comes with a file of another kind (owner, 2026-12-21: the Z
-    // came, the pay picture did not): the picture with the words first, the Z on its own after it.
-    const first = can(picture) ? picture : can(zFile) ? zFile : null;
-    if (!first) { whatsappLink(); return; }
-    const second = first === picture && zFile && navigator.canShare?.({ files: [zFile] }) ? zFile : null;
-    navigator.clipboard.writeText(body).catch(() => {});
-    const sharing = navigator.share({ files: [first], text: body });
+    const copied = acc.pay && navigator.clipboard?.write
+      ? navigator.clipboard.write([new ClipboardItem({ 'image/png': acc.pay.blob })]).then(() => true, () => false) : Promise.resolve(false);
+    const q = `text=${encodeURIComponent(body)}`;
+    // WhatsApp's computer app opens on its own link; a phone's browser goes through wa.me.
+    if (matchMedia('(pointer: coarse)').matches) window.open(`https://wa.me/${intl ?? ''}?${q}`, '_blank', 'noopener');
+    else location.href = `whatsapp://send?${intl ? `phone=${intl}&` : ''}${q}`;
     send('whatsapp', async () => {
-      try { await sharing; } catch (e) { throw e.name === 'AbortError' ? new Error('השיתוף בוטל') : e; }
-      const note = 'רואה החשבון קיבל הרשאת צפייה בתיקייה. ההודעה הועתקה גם היא: אם וואטסאפ לא הכניס אותה, הדבק אותה עם Ctrl+V.';
-      const unshareable = zFile && first !== zFile && !second ? ' את קובץ ה-Z הדפדפן לא מאפשר לשתף: צרף אותו מהמחשב.' : '';
-      const noPicture = acc.pay && first !== picture ? ' את תמונת השכר הדפדפן לא מאפשר לשתף: צרף אותה מהמחשב.' : '';
-      if (second) {
-        ordDialog('עכשיו קובץ ה-Z', h('p', {}, 'ההודעה ותמונת השכר נשלחו לחלון השיתוף. וואטסאפ לא מקבל תמונה וקובץ אקסל יחד, אז את קובץ ה-Z שולחים לבד: בחר שוב את רואה החשבון.'),
-          [dlgButton('לא עכשיו'), dlgButton('שלח את קובץ ה-Z', () => {
-            navigator.share({ files: [second] }).catch((e) => { if (e.name !== 'AbortError') toast(e.message); });
-          }, 'text strong')]);
-      } else {
-        ordDialog('נשלח לחלון השיתוף', h('p', {}, note, unshareable, noPicture), [dlgButton('הבנתי', null, 'text strong')]);
-      }
+      const note = (await copied) ? 'תמונת השכר הועתקה: בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.'
+        : acc.pay ? 'את תמונת השכר הדפדפן לא העתיק: צרף אותה מהמחשב.' : '';
+      ordDialog('נפתח וואטסאפ', h('p', {}, 'רואה החשבון קיבל הרשאת צפייה בתיקייה. ', note), [dlgButton('הבנתי', null, 'text strong')]);
     });
   };
   const mail = () => {
@@ -6302,7 +6288,7 @@ function accountantView(folder) {
   const what = card('מה נשלח',
     pkgRow(oicon('share', 20), count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות',
       access === true ? pill('הרשאת צפייה ✓', 'success') : access === false ? pill('אין עדיין הרשאה', 'warning') : email ? h('span', { class: 'spinner small' }) : null),
-    pkgRow(iicon('list', 20), z ? h('span', {}, 'סיכום Z · ', ltr(z.name)) : 'סיכום Z',
+    pkgRow(iicon('list', 20), z ? h('span', {}, 'סיכום Z בתיקיית החשבוניות · ', ltr(z.name)) : 'סיכום Z בתיקיית החשבוניות',
       z ? h('button', { class: 'text acc-act', type: 'button', onclick: async () => { busy(true); try { await accRemoveZ(folder); } catch (x) { toast(x.message); } busy(false); render(); } }, 'הסר את הקובץ')
         : h('button', { class: 'button outlined small', type: 'button', onclick: () => zInput.click() }, 'העלה אקסל'), null),
     pkgRow(micon('cash'), 'סיכום שכר אחרון',
