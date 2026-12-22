@@ -3848,6 +3848,8 @@
      */
     function countModel(p) {
       if (!p) return null;
+      // Devices and their parts: each series is one model, all its colors and resistances (cloud COUNT_BY_SERIES).
+      if (p.series && p.cat === 'רב פעמיות') return { key: `s:${sameName(p.series)}`, name: p.series };
       const kinds = attrTypes().filter((t) => /מידה|מידת|צבע/.test(t.name));
       if (!kinds.some((t) => p.attrs?.[t.name])) return null;
       const drop = new Set(kinds.flatMap((t) => t.values.map((v) => String(v).toLowerCase())));
