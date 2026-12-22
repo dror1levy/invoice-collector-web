@@ -3848,8 +3848,23 @@
      */
     function countModel(p) {
       if (!p) return null;
-      // Devices and their parts: each series is one model, all its colors and resistances (cloud COUNT_BY_SERIES).
-      if (p.series && p.cat === 'רב פעמיות') return { key: `s:${sameName(p.series)}`, name: p.series };
+      // Devices and their parts: each series is one model, all its colors and resistances; one with no
+      // series goes with the series whose words are all in its name, else with the same words outside
+      // the parentheses. For the count only: the list keeps them apart (cloud COUNT_BY_SERIES, modelOf).
+      if (p.cat === 'רב פעמיות') {
+        if (p.series) return { key: `s:${sameName(p.series)}`, name: p.series };
+        const words = (x) => sameName(x).split(' ').filter(Boolean);
+        const has = new Set(words(p.name));
+        if (countModel.of !== s.data.products) countModel.of = s.data.products, countModel.series =
+          [...new Set(s.data.products.filter((x) => x.series && x.cat === 'רב פעמיות').map((x) => x.series))];
+        const series = countModel.series;
+        const best = series.filter((x) => words(x).every((w) => has.has(w)))
+          .sort((a, b) => words(b).length - words(a).length || b.length - a.length)[0];
+        if (best) return { key: `s:${sameName(best)}`, name: best };
+        const bare = String(p.name ?? '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+        const ws = [...new Set(words(bare))].sort();
+        return ws.length ? { key: `w:${ws.join(' ')}`, name: bare } : null;
+      }
       const kinds = attrTypes().filter((t) => /מידה|מידת|צבע/.test(t.name));
       if (!kinds.some((t) => p.attrs?.[t.name])) return null;
       const drop = new Set(kinds.flatMap((t) => t.values.map((v) => String(v).toLowerCase())));
