@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=137';
-import { Data } from './data.js?v=137';
-import { timeChart } from './charts.js?v=137';
-import * as M from './money.js?v=137';
-import { account, matchAll, merge, parseStatement } from './card.js?v=137';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=137';
-import * as S from './orders.js?v=137';
-import * as Pay from './pay.js?v=137';
-import * as R from './rises.js?v=137';
-import { drawOrder } from './orderpic.js?v=137';
+import { CONFIG } from './config.js?v=138';
+import { Data } from './data.js?v=138';
+import { timeChart } from './charts.js?v=138';
+import * as M from './money.js?v=138';
+import { account, matchAll, merge, parseStatement } from './card.js?v=138';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=138';
+import * as S from './orders.js?v=138';
+import * as Pay from './pay.js?v=138';
+import * as R from './rises.js?v=138';
+import { drawOrder } from './orderpic.js?v=138';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=137';
+} from './logic.js?v=138';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -4840,24 +4840,33 @@ function teamTab() {
   const st = cashStaff();
   const ok = st && !st.error ? st : null;
   const ym = M.todayIso().slice(0, 7);
+  const on = ord.employees.filter((e) => e.active !== false), off = ord.employees.filter((e) => e.active === false);
   return h('section', { class: 'card cc-card' },
     h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('person', 22)), h('h2', {}, 'צוות')),
     h('p', { class: 'muted' }, 'לכל עובד קישור אישי לאפליקציה של החנות: הקופה, דיווח מלאי, והמקדמות שלו. לחיצה על שם פותחת את הדף שלו: הגדרות השכר (יומי או חודשי, שכר שעתי, דמי נסיעה), המקדמות והשכר היומי.'),
     ord.error ? h('p', { class: 'error' }, ord.error) : null,
     st?.error ? h('p', { class: 'error' }, st.error) : null,
     !ord.state && ord.loading ? h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })) : null,
-    ord.employees.filter((e) => e.active !== false).map((e) => h('div', { class: 'ord-emp' },
+    on.map((e) => h('div', { class: 'ord-emp' },
       h('a', { class: 'grow strong', href: personLink(e.name, ym) }, e.name),
       // Daily or monthly, and a missing hourly rate stands out (owner, 2026-12-16); the rate itself on their page.
       e.role === 'owner' ? h('span', { class: 'emp-rate muted' }, 'בעלים') : null,
       ok && e.role !== 'owner' && !ok.rates[e.key] && ok.staff[e.key]?.kind !== 'none' ? h('a', { class: 'emp-rate missing', href: personLink(e.name, ym) }, 'חסר שכר שעתי') : null,
       e.role !== 'owner' && ok?.staff[e.key]?.kind ? h('span', { class: 'emp-rate muted' }, KIND_SEG.find(([k]) => k === ok.staff[e.key].kind)[1]) : null,
       h('button', { class: 'icon-button', type: 'button', title: 'שלח את הקישור שוב', 'aria-label': 'שלח את הקישור שוב', onclick: () => share(e.name, e.key) }, oicon('share', 20)),
-      h('button', { class: 'icon-button', type: 'button', title: 'בטל קישור', 'aria-label': 'בטל קישור', onclick: () =>
-        ordDialog(`לבטל את הקישור של ${e.name}?`, h('p', {}, 'הקישור יפסיק לעבוד. אפשר להוסיף אותו שוב ולשלוח קישור חדש.'),
-          [dlgButton('ביטול'), dlgButton('בטל קישור', () => ordChange('revoke', { key: e.key }))]) }, oicon('delete', 20)))),
-    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: hire }, oicon('add'), 'הוסף עובד'));
+      // A status, not a delete (owner, 2026-12-22): "לא פעיל" keeps the link, the pay settings and the history.
+      h('button', { class: 'emp-status on', type: 'button', title: 'שנה ללא פעיל', onclick: () =>
+        ordDialog(`לשנות את ${e.name} ללא פעיל?`, h('p', {}, 'הקישור יפסיק לעבוד ולא יהיה אפשר לשבץ במשמרות. השכר, המקדמות וההיסטוריה נשמרים, ואפשר להחזיר לפעיל בכל רגע, עם אותו קישור.'),
+          [dlgButton('ביטול'), dlgButton('שנה ללא פעיל', () => ordChange('revoke', { key: e.key }))]) }, 'פעיל'))),
+    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: hire }, oicon('add'), 'הוסף עובד'),
+    // The inactive ones, folded under the list (owner, 2026-12-22); a tap on "לא פעיל" turns them back on.
+    off.length ? h('details', { class: 'emp-off', open: teamOffOpen, ontoggle: (ev) => { teamOffOpen = ev.target.open; } },
+      h('summary', {}, h('span', { class: 'muted' }, `לא פעילים (${off.length})`)),
+      off.map((e) => h('div', { class: 'ord-emp off' },
+        h('a', { class: 'grow', href: personLink(e.name, ym) }, e.name),
+        h('button', { class: 'emp-status', type: 'button', title: 'החזר לפעיל', onclick: () => ordChange('activate', { key: e.key }) }, 'לא פעיל')))) : null);
 }
+let teamOffOpen = false;
 
 /**
  * An employee's pay settings (owner, 2026-12-16), on their page: by the day (a day's wage out of the

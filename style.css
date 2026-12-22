@@ -744,6 +744,14 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-table tfoot tr + tr td { border-top: 0; padding-top: 2px; }
 .emp-table tfoot tr:last-child td { font-size: 14px; }
 .emp-rate.missing { color: var(--warning); text-decoration: none; }
+/* An employee's status on the team list (owner, 2026-12-22): a tap changes it; the inactive folded below. */
+.emp-status { border: 0; border-radius: 12px; padding: 4px 12px; margin-inline: 4px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; background: var(--surface-2); color: var(--ink-2); }
+.emp-status.on { background: var(--success-bg); color: var(--success); }
+.emp-off { margin-top: 4px; }
+.emp-off > summary { padding: 6px 4px; font-weight: 500; }
+.emp-off[open] > summary { margin-bottom: 6px; }
+.emp-off > .ord-emp + .ord-emp { margin-top: 6px; }
+.ord-emp.off a { color: var(--ink-2); text-decoration: none; }
 /* An employee's pay settings on their page (owner, 2026-12-16). */
 .emp-pay { display: grid; gap: 6px; }
 .emp-pay-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--grid); }
