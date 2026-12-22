@@ -559,6 +559,17 @@
     .cnt-head .d { font-size: 17px; font-weight: 800; }
     .cnt-head .n, .cnt-head .note-line { color: rgba(255,246,224,.75); }
     .cnt-head .basket { width: 58px; flex: none; }
+    /* What is counted already and what is not (owner, 2026-12-22). */
+    .cnt-head .bar { height: 7px; background: rgba(255,246,224,.2); border-radius: 99px; margin-top: 8px; overflow: hidden; }
+    .cnt-head .bar i { display: block; height: 100%; background: var(--p); border-radius: 99px; }
+    .cnt-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+    .cnt-chips button { flex: none; border: 0; border-radius: 99px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: var(--fg, var(--k)); }
+    .cnt-chips button.on { outline: 2.5px solid var(--k); outline-offset: -2.5px; }
+    .cnt-chips button.all { background: var(--surface); border: 2px solid var(--k); }
+    .cnt-chips button.all.on { background: var(--k); color: var(--y); }
+    .cnt-chips button small { font-weight: 600; opacity: .8; margin-inline-start: 4px; }
+    .cnt-cat { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 10px 4px 4px; }
+    .item .add { flex: none; border: 1.5px solid var(--p); color: var(--warning); border-radius: 99px; padding: 2px 10px; font-size: 13px; font-weight: 700; }
     /* Category tiles with a round shape from the logo in the corner. */
     .tile.pastel { position: relative; overflow: hidden; min-height: 76px; justify-content: flex-end; }
     .tile.pastel::before { content: ''; position: absolute; top: -20px; inset-inline-end: -20px; width: 58px; height: 58px; border-radius: 50%; background: var(--deco); opacity: .9; }
@@ -836,7 +847,7 @@
       /** Requests and suggestions: the answer of "requests", which list is shown, the one open and its answer, others' last change (the red dot), a sheet open. */
       reqs: null, reqKind: 'orders', reqAll: false, reqId: null, req: null, reqNews: null, rs: null,
       /** The stock count: the answer of "count", the search, an unknown barcode scanned, the product being counted ({pid} | {text, code} | {lid}). */
-      cnt: null, cntQuery: '', cntLinking: null, ct: null,
+      cnt: null, cntQuery: '', cntLinking: null, ct: null, cntSeg: 'todo', cntCat: null,
     };
 
     function h(tag, attrs, ...kids) {
@@ -3859,7 +3870,10 @@
         else if ((q.op === 'countAdd' || q.op === 'countEdit') && at >= 0) { add(lines[at], b.qty - lines[at].qty); lines[at] = { ...lines[at], qty: b.qty, waiting: true }; }
         else if (q.op === 'countDelete' && at >= 0) { add(lines[at], -lines[at].qty); lines = lines.filter((l) => l.lid !== b.lid); }
       }
-      return { ...c, totals, lines, items: [...totals.values()].filter((x) => x > 0).length };
+      // Each item counted: its product or name, and who counted how many (the server's; lines waiting are this phone's).
+      const info = new Map(c.totals.map((t) => [countKey(t), t]));
+      for (const q of countQueue) if (q.op === 'countAdd' && !info.has(countKey(q.body))) info.set(countKey(q.body), { pid: q.body.pid ?? null, text: q.body.text ?? '', code: q.body.code ?? '', people: [] });
+      return { ...c, totals, info, lines, items: [...totals.values()].filter((x) => x > 0).length };
     }
 
     /** A change of the count: kept in this phone first, then sent. */
@@ -3941,10 +3955,16 @@
         oninput: (e) => { s.cntQuery = e.target.value; const at = e.target.selectionStart; render(); const el = document.getElementById('cq'); el.focus(); el.setSelectionRange(at, at); } });
       const waiting = countQueue.length;
       const found = q ? search_(q) : null;
+      // The store's products, counted or not (owner, 2026-12-22: everyone sees what is counted already).
+      const all = visible();
+      const isCounted = (p) => (v.totals.get(`p:${p.id}`) ?? 0) > 0;
+      const doneAll = all.filter(isCounted).length;
+      const extra = v.items - doneAll;
       return [
         h('div', { class: 'card cnt-head' },
           h('div', { class: 'row' }, h('div', { class: 't' }, h('div', { class: 'd' }, v.title),
-            h('div', { class: 'big' }, String(v.items)), h('div', { class: 'n' }, `מוצרים נספרו · ${v.lines.length} שורות שלך`)),
+            h('div', { class: 'big' }, String(doneAll)), h('div', { class: 'n' }, `מתוך ${all.length} מוצרים נספרו${extra > 0 ? ` · ועוד ${extra} אחרים` : ''}`),
+            h('div', { class: 'bar' }, h('i', { style: `width:${all.length ? Math.round((doneAll / all.length) * 100) : 0}%` }))),
             h('span', { class: 'basket', 'aria-hidden': 'true', html: BASKET })),
           h('div', { class: 'note-line' }, 'סורקים או מחפשים מוצר, וכותבים כמה יחידות יש על המדף. מוצר שנמצא בכמה מקומות סופרים בכל מקום, והכמויות מתחברות.')),
         waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, `${waiting === 1 ? 'שורה אחת ממתינה' : `${waiting} שורות ממתינות`} לשליחה (אין קליטה?). הן נשמרו בטלפון וישלחו לבד.`)) : null,
@@ -3964,10 +3984,58 @@
           }),
           !found.length ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת או סרוק את הברקוד.') : null,
           h('button', { class: 'link', onclick: () => { s.ct = { text: q, code: s.cntLinking ?? '' }; s.cntLinking = null; s.cntQuery = ''; render(); } }, `לא ברשימה? רשום "${q}" בשם`)) : null,
-        !q ? h('div', { class: 'card' },
-          h('h2', {}, v.lines.length ? `מה שספרת (${v.lines.length})` : 'עוד לא ספרת'),
-          v.lines.length ? v.lines.map(countLineRow) : h('p', { class: 'muted' }, 'סרוק מוצר או חפש אותו כדי להתחיל.')) : null,
+        ...(!q ? countLists(v, all, isCounted) : []),
       ].filter(Boolean);
+    }
+
+    /** Below the search: the categories, then what is not counted yet, or what is (with who counted it), and one's own lines. */
+    function countLists(v, all, isCounted) {
+      const names = [...(s.data.categories ?? []).map((c) => c.name), OTHER];
+      const inCat = new Map();
+      for (const p of all) { const c = catOf(p); if (!inCat.has(c)) inCat.set(c, { all: 0, done: 0 }); inCat.get(c).all++; if (isCounted(p)) inCat.get(c).done++; }
+      const cats = names.filter((c, i) => inCat.has(c) && names.indexOf(c) === i);
+      if (s.cntCat && !inCat.has(s.cntCat)) s.cntCat = null;
+      const cat = s.cntCat;
+      const pick = (c) => { s.cntCat = c; render(); };
+      const chips = h('div', { class: 'cnt-chips' },
+        h('button', { class: `all${cat ? '' : ' on'}`, onclick: () => pick(null) }, 'הכול'),
+        cats.map((c) => h('button', { class: cat === c ? 'on' : null, style: pastel(c), onclick: () => pick(c) }, c, h('small', {}, `${inCat.get(c).done}/${inCat.get(c).all}`))));
+      const todo = all.filter((p) => !isCounted(p) && (!cat || catOf(p) === cat));
+      // What is counted: every item with units, a product of the list or a name typed for one.
+      const done = [...v.totals].filter(([, n]) => n > 0).map(([key, qty]) => {
+        const t = v.info.get(key) ?? {};
+        const p = t.pid ? product(t.pid) : null;
+        return { key, qty, t, p, cat: p ? catOf(p) : OTHER, name: p ? shown(p) : t.text || (t.code ? `ברקוד ${t.code}` : 'מוצר') };
+      }).filter((d) => !cat || d.cat === cat);
+      const seg = h('div', { class: 'seg' },
+        h('button', { class: s.cntSeg === 'done' ? null : 'on', onclick: () => { s.cntSeg = 'todo'; render(); } }, 'עוד לא נספרו', h('b', {}, todo.length)),
+        h('button', { class: s.cntSeg === 'done' ? 'on' : null, onclick: () => { s.cntSeg = 'done'; render(); } }, 'נספרו', h('b', {}, done.length)));
+      /** [list] under its categories' names (all of them), or as one list (one category). */
+      const grouped = (list, catOfIt, row) => {
+        if (cat) return [h('div', { class: 'card' }, list.map(row))];
+        return cats.concat(list.some((x) => !cats.includes(catOfIt(x))) ? [OTHER] : []).filter((c, i, a) => a.indexOf(c) === i).flatMap((c) => {
+          const here = list.filter((x) => catOfIt(x) === c);
+          return here.length ? [h('div', { class: 'cnt-cat' }, `${c} (${here.length})`), h('div', { class: 'card' }, here.map(row))] : [];
+        });
+      };
+      const byName = (a, b) => a.localeCompare(b, 'he');
+      const mineKeys = new Set(v.lines.map(countKey));
+      const todoRow = (p) => h('button', { class: 'item', onclick: () => countPick(p) },
+        p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p)), h('div', { class: 'meta' }, [p.sub, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('span', { class: 'add' }, '+ ספור'));
+      const doneRow = (d) => h('button', { class: 'item', onclick: () => { if (d.p) countPick(d.p); else { s.ct = { text: d.t.text ?? '', code: d.t.code ?? '' }; render(); } } },
+        d.p?.image ? h('img', { class: 'thumb', src: d.p.image, alt: '', loading: 'lazy' }) : null,
+        h('div', { class: 't' }, h('div', { class: 'name' }, d.name),
+          h('div', { class: 'meta' }, [(d.t.people ?? []).map((x) => `${x.name} ${qtyText(x.qty)}`).join(' · '), mineKeys.has(d.key) ? 'יש לך שורות כאן' : null].filter(Boolean).join(' · ') || 'ממתין לשליחה')),
+        h('span', { class: 'count' }, qtyText(d.qty), h('small', {}, 'יח\'')));
+      const body = s.cntSeg === 'done'
+        ? [...(done.length ? grouped(done.sort((a, b) => byName(a.name, b.name)), (d) => d.cat, doneRow) : [h('p', { class: 'muted' }, cat ? 'עוד לא נספר כלום בקטגוריה הזו.' : 'עוד לא נספר כלום.')]),
+          h('div', { class: 'card' },
+            h('h2', {}, v.lines.length ? `השורות שלך (${v.lines.length})` : 'עוד לא ספרת'),
+            v.lines.length ? [h('p', { class: 'muted' }, 'לחץ על שורה כדי לתקן את הכמות או למחוק אותה.'), ...v.lines.map(countLineRow)] : h('p', { class: 'muted' }, 'סרוק מוצר או חפש אותו כדי להתחיל.'))]
+        : todo.length ? grouped(todo.sort((a, b) => byName(shown(a), shown(b))), catOf, todoRow) : [h('p', { class: 'muted' }, cat ? 'כל המוצרים בקטגוריה הזו נספרו.' : 'כל המוצרים נספרו.')];
+      return [chips, seg, ...body];
     }
     /** The search of the stock tab, the products only. */
     function search_(q) {
