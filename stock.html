@@ -955,7 +955,7 @@
       if (op === 'count' || op.startsWith('count')) {
         const K = await import('../cloud/stock/counts.js');
         const saved = JSON.parse(localStorage.getItem('dev-counts') ?? '{}');
-        const ops = K.countOps(K.memoryCounts(saved, () => localStorage.setItem('dev-counts', JSON.stringify(saved))), async () => devProducts);
+        const ops = K.countOps(K.memoryCounts(saved, () => localStorage.setItem('dev-counts', JSON.stringify(saved))), async () => devProducts, async () => devTypes);
         return structuredClone(await ops[op](me, body));
       }
       if (op === 'link' || op === 'unlink') return {};
@@ -3842,8 +3842,23 @@
     const keepQueue = () => { try { localStorage.setItem(QUEUE, JSON.stringify(countQueue)); } catch {} };
     const newLid = () => `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const sameName = (a) => String(a ?? '').toLowerCase().replace(/["'״׳.,()\-]/g, ' ').replace(/\s+/g, ' ').trim();
-    /** What a line counts (cloud/stock/counts.js itemKey): its product, else its barcode, else its name. */
-    const countKey = (l) => (l.pid ? `p:${l.pid}` : l.code ? `c:${l.code}` : `t:${sameName(l.text)}`);
+    /**
+     * A product counted as its model (owner, 2026-12-22: "not by color or size"), as cloud/stock/counts.js
+     * modelOf: one with a size or a color is counted with its other sizes and colors, by its name without them.
+     */
+    function countModel(p) {
+      if (!p) return null;
+      const kinds = attrTypes().filter((t) => /מידה|מידת|צבע/.test(t.name));
+      if (!kinds.some((t) => p.attrs?.[t.name])) return null;
+      const drop = new Set(kinds.flatMap((t) => t.values.map((v) => String(v).toLowerCase())));
+      const name = String(p.name ?? '').replace(/[|()]/g, ' ').split(/\s+/).filter((w) => w && !drop.has(w.toLowerCase())).join(' ')
+        .replace(/[\s\-–·,/]+$/, '').trim();
+      return name ? { key: `m:${sameName(name)}`, name } : null;
+    }
+    /** What a line counts (cloud/stock/counts.js itemKey): its product's model, else its product, else its barcode, else its name. */
+    const countKey = (l) => (l.pid ? countModel(product(l.pid))?.key ?? `p:${l.pid}` : l.code ? `c:${l.code}` : `t:${sameName(l.text)}`);
+    /** A product as counted: its model's name, else its own. */
+    const countShown = (p) => countModel(p)?.name ?? shown(p);
     const qtyText = (n) => Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 });
 
     async function loadCount() {
@@ -3910,7 +3925,7 @@
     addEventListener('online', () => flushCount());
     setInterval(() => { if (countQueue.length) flushCount(); }, 20000);
 
-    const countName = (l) => { const p = l.pid ? product(l.pid) : null; return p ? shown(p) : l.text || 'מוצר'; };
+    const countName = (l) => { const p = l.pid ? product(l.pid) : null; return l.model?.name ?? (p ? countShown(p) : l.text || 'מוצר'); };
 
     /** A barcode scanned in the count: its product, a name typed for it earlier in this count, or find it once. */
     async function countFound(code) {
@@ -3954,10 +3969,12 @@
       const search = h('input', { id: 'cq', type: 'search', placeholder: 'חפש מוצר לספירה…', value: s.cntQuery, autocomplete: 'off', enterkeyhint: 'search',
         oninput: (e) => { s.cntQuery = e.target.value; const at = e.target.selectionStart; render(); const el = document.getElementById('cq'); el.focus(); el.setSelectionRange(at, at); } });
       const waiting = countQueue.length;
-      const found = q ? search_(q) : null;
+      const found = q ? (() => { const had = new Set(); return search_(q).filter((p) => { const k = countKey({ pid: p.id }); if (had.has(k)) return false; had.add(k); return true; }); })() : null;
       // The store's products, counted or not (owner, 2026-12-22: everyone sees what is counted already).
-      const all = visible();
-      const isCounted = (p) => (v.totals.get(`p:${p.id}`) ?? 0) > 0;
+      // One of each model: a shirt in its sizes and colors is one (owner, 2026-12-22).
+      const seen = new Set();
+      const all = visible().filter((p) => { const k = countKey({ pid: p.id }); if (seen.has(k)) return false; seen.add(k); return true; });
+      const isCounted = (p) => (v.totals.get(countKey({ pid: p.id })) ?? 0) > 0;
       const doneAll = all.filter(isCounted).length;
       const extra = v.items - doneAll;
       return [
@@ -3976,10 +3993,10 @@
           h('button', { class: 'scan', onclick: () => scan(countFound), 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
         found ? h('div', { class: 'card' },
           found.map((p) => {
-            const n = v.totals.get(`p:${p.id}`);
+            const n = v.totals.get(countKey({ pid: p.id }));
             return h('button', { class: 'item', onclick: () => countPick(p) },
               p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
-              h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : p.ask ? [h('span', { class: 'cp na' }, `${shekels(p.ask.price)} לא אושר`), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+              h('div', { class: 't' }, h('div', { class: 'name' }, countShown(p), countModel(p) ? null : colorTagView(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : p.ask ? [h('span', { class: 'cp na' }, `${shekels(p.ask.price)} לא אושר`), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
               n ? h('span', { class: 'pill now' }, `נספרו ${qtyText(n)}`) : null);
           }),
           !found.length ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת או סרוק את הברקוד.') : null,
@@ -4005,7 +4022,7 @@
       const done = [...v.totals].filter(([, n]) => n > 0).map(([key, qty]) => {
         const t = v.info.get(key) ?? {};
         const p = t.pid ? product(t.pid) : null;
-        return { key, qty, t, p, cat: p ? catOf(p) : OTHER, name: p ? shown(p) : t.text || (t.code ? `ברקוד ${t.code}` : 'מוצר') };
+        return { key, qty, t, p, cat: p ? catOf(p) : OTHER, name: t.model?.name ?? (p ? countShown(p) : t.text || (t.code ? `ברקוד ${t.code}` : 'מוצר')) };
       }).filter((d) => !cat || d.cat === cat);
       const seg = h('div', { class: 'seg' },
         h('button', { class: s.cntSeg === 'done' ? null : 'on', onclick: () => { s.cntSeg = 'todo'; render(); } }, 'עוד לא נספרו', h('b', {}, todo.length)),
@@ -4022,7 +4039,7 @@
       const mineKeys = new Set(v.lines.map(countKey));
       const todoRow = (p) => h('button', { class: 'item', onclick: () => countPick(p) },
         p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p)), h('div', { class: 'meta' }, [p.sub, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('div', { class: 't' }, h('div', { class: 'name' }, countShown(p), countModel(p) ? null : colorTagView(p)), h('div', { class: 'meta' }, [countModel(p) ? 'כל המידות והצבעים יחד' : null, p.sub, supplier(p.sid)].filter(Boolean).join(' · '))),
         h('span', { class: 'add' }, '+ ספור'));
       const doneRow = (d) => h('button', { class: 'item', onclick: () => { if (d.p) countPick(d.p); else { s.ct = { text: d.t.text ?? '', code: d.t.code ?? '' }; render(); } } },
         d.p?.image ? h('img', { class: 'thumb', src: d.p.image, alt: '', loading: 'lazy' }) : null,
@@ -4073,7 +4090,7 @@
           countSend('countAdd', { lid: newLid(), text, code: code || undefined, qty: rounded });
         }
         s.ct = null;
-        toast(`נשמר: ${qtyText(rounded)} × ${line ? countName(line) : p ? shown(p) : nameIn.value.trim()}`);
+        toast(`נשמר: ${qtyText(rounded)} × ${line ? countName(line) : p ? countShown(p) : nameIn.value.trim()}`);
         render();
       }
       function remove() {
@@ -4085,7 +4102,8 @@
       return [
         h('div', { class: 'scrim', onclick: close }),
         h('div', { class: 'sheet', role: 'dialog' },
-          h('h3', {}, line ? countName(line) : p ? shown(p) : 'מוצר שלא ברשימה'),
+          h('h3', {}, line ? countName(line) : p ? countShown(p) : 'מוצר שלא ברשימה'),
+          p && countModel(p) ? h('div', { class: 'sub' }, 'סופרים את כל המידות והצבעים יחד.') : null,
           p ? h('div', { class: 'sub' }, [p.sub || p.cat, supplier(p.sid), p.nick ? p.name : null].filter(Boolean).join(' · ')) : null,
           p?.image ? h('img', { class: 'photo', src: p.image, alt: shown(p), style: 'max-height:140px' }) : null,
           // The barcode: tied on "yes" only; "another product" goes back to find it (owner, 2026-12-20).
