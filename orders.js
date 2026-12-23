@@ -188,6 +188,14 @@ const numOrNull = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null :
 /** No supplier gets catalog numbers unless the owner turns it on, but Go Tactical (owner, 2026-12-23). */
 export const codesByDefault = (title) => { const t = String(title ?? '').toLowerCase().replace(/[\s\-_]+/g, ' '); return ['go tactical', 'gotactical', 'גו טקטיקל'].some((x) => t.includes(x)); };
 
+/** Whether a supplier's catalog numbers are used: as the owner set it, else by its name (owner, 2026-12-23). */
+export const sendsCodes = (sup) => (typeof sup?.withCodes === 'boolean' ? sup.withCodes : codesByDefault(sup?.title));
+/** A product's catalog numbers to copy (owner, 2026-12-23), [{title, sku}]: at each of its [sources] ({sid, product}) whose supplier's numbers are used. */
+export const codesToCopy = (sources, suppliers) => sources.flatMap(({ sid, product }) => {
+  const sup = suppliers.find((x) => String(x.id) === String(sid)), sku = String(product?.sku ?? '').trim();
+  return sup && sku && (sup.sendsCodes ?? sendsCodes(sup)) ? [{ title: sup.title ?? '', sku }] : [];
+});
+
 /** The list as read from the cloud ("init"), as the phone's Stock.State. */
 export function stateOf(raw) {
   const types = useTypes((raw.attrTypes ?? []).map((t) => ({ name: t.name ?? '', values: strings(t.values), usual: strings(t.usual), cats: strings(t.cats) })));
@@ -204,8 +212,8 @@ export function stateOf(raw) {
   const s = {
     me: raw.me?.name ?? '', owner: !!raw.me?.owner,
     suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '',
-      // Its orders carry its catalog numbers: as the owner set it, else by its name (owner, 2026-12-23).
-      sendsCodes: typeof x.withCodes === 'boolean' ? x.withCodes : codesByDefault(x.title) })),
+      // Its orders carry its catalog numbers.
+      sendsCodes: sendsCodes(x) })),
     products: all.filter((p) => !p.sameAs), linked: all.filter((p) => p.sameAs),
     categories: (raw.categories ?? []).map((c) => ({ name: c.name ?? '', subs: strings(c.subs) })),
     attrTypes: types,

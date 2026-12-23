@@ -89,6 +89,10 @@
     .primary:disabled { opacity: .5; }
     .ghost { background: none; border: 1px solid var(--outline); border-radius: 14px; padding: 12px; font-weight: 600; }
     .danger-text { color: var(--danger); }
+    .sku { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+    .sku span { font-size: 13px; color: var(--ink-2); }
+    .sku b { overflow-wrap: anywhere; min-width: 0; }
+    .sku button { margin-inline-start: auto; flex: none; padding: 8px 14px; font-size: 14px; }
     .codes { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
     .codes .ct { font-size: 13px; color: var(--ink-2); }
     .codes .code { display: flex; align-items: center; gap: 8px; }
@@ -959,7 +963,7 @@
         return structuredClone(await ops[op](me, body));
       }
       if (op === 'link' || op === 'unlink') return {};
-      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })), attrTypes: devTypes,
+      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', withCodes: true, title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })), attrTypes: devTypes,
         reports: JSON.parse(localStorage.getItem('dev-reports') ?? '[]').map((r) => ({ ...r, mine: r.byKey === (me.key ?? 'owner') })) };
       if (!devOps) {
         const C = await import('../cloud/stock/cash.js');
@@ -1044,6 +1048,7 @@
           // Scanned codes and the invoices' catalog numbers stay apart: a catalog number is only a guess (owner, 2026-12-10).
           keep.codes = [...new Set([...(keep.codes ?? []), ...rest.flatMap((x) => x.codes ?? [])])];
           keep.invoiceCodes = [...new Set(g.flatMap(invoiceCodes))];
+          keep.skus = g.map((x) => ({ sid: x.sid, sku: x.sku }));
           keep.aliases = [...new Set([...(keep.aliases ?? []), ...rest.flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.learned ?? [])])])];
           keep.image ||= rest.find((x) => x.image)?.image ?? '';
           if (!keep.swatches?.length) keep.swatches = rest.find((x) => x.swatches?.length)?.swatches ?? [];
@@ -1123,6 +1128,20 @@
     const noZeros = (t) => t.replace(/^0+/, '');
     /** The invoices' catalog numbers that read as a barcode (6 digits or more): a guess, a scan wins over it. */
     // One taken off in the card's edit mode stays off (codesOff, owner 2026-12-20).
+    /** A supplier's catalog numbers are used: as the owner set it, else only Go Tactical's (owner, 2026-12-23; as web/orders.js sendsCodes). */
+    const usesCodes = (sup) => (typeof sup.withCodes === 'boolean' ? sup.withCodes
+      : ['go tactical', 'gotactical', 'גו טקטיקל'].some((x) => String(sup.title ?? '').toLowerCase().replace(/[\s\-_]+/g, ' ').includes(x)));
+    /** The product's catalog numbers, each with a button that copies it (owner, 2026-12-23): only of a supplier whose numbers are used. */
+    function skuRows(p) {
+      const codes = (p.skus ?? [{ sid: p.sid, sku: p.sku }]).map((x) => ({ sup: s.data.suppliers.find((y) => y.id === x.sid), sku: String(x.sku ?? '').trim() }))
+        .filter((x, i, all) => x.sup && x.sku && usesCodes(x.sup) && all.findIndex((y) => y.sku === x.sku && y.sup === x.sup) === i);
+      return codes.map(({ sup, sku }) => h('div', { class: 'sku' }, h('span', {}, codes.length > 1 ? `מק״ט · ${sup.title}` : 'מק״ט'), h('b', {}, h('bdi', { dir: 'ltr' }, sku)),
+        h('button', { class: 'ghost', type: 'button', 'aria-label': `העתק מק״ט ${sku}`, onclick: async (e) => {
+          const b = e.currentTarget;
+          try { await navigator.clipboard.writeText(sku); b.textContent = 'הועתק ✓'; } catch { b.textContent = 'ההעתקה נכשלה'; }
+          setTimeout(() => { b.textContent = 'העתק'; }, 1800);
+        } }, 'העתק')));
+    }
     function invoiceCodes(p) { return (p.invoiceCodes ?? (digits(p.sku).length >= 6 ? [digits(p.sku)] : [])).filter((x) => !(p.codesOff ?? []).includes(x)); }
 
     /** The product with this barcode: learned on the page, or its catalog number on the invoices. */
@@ -2146,6 +2165,7 @@
         editing && s.data.me.owner ? attrEditor(p) : null,
         // Its price to the customer, set by the owner (owner, 2026-12-18): the one price shown here.
         priceBox(p),
+        ...skuRows(p),
         p.facts?.items?.length ? h('div', { class: 'facts' }, h('div', { class: 'ft' }, `מפרט · ${p.facts.title}`),
           h('div', { class: 'fg' }, p.facts.items.map((f) => h('div', { class: 'fi' }, h('span', {}, f.k), h('b', {}, f.v))))) : null,
         // The owner's spec: "name: value" lines as the maker's specs' grid, the rest as text (owner, 2026-12-03).

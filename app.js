@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=139';
-import { Data } from './data.js?v=139';
-import { timeChart } from './charts.js?v=139';
-import * as M from './money.js?v=139';
-import { account, matchAll, merge, parseStatement } from './card.js?v=139';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=139';
-import * as S from './orders.js?v=139';
-import * as Pay from './pay.js?v=139';
-import * as R from './rises.js?v=139';
-import { drawOrder } from './orderpic.js?v=139';
+import { CONFIG } from './config.js?v=140';
+import { Data } from './data.js?v=140';
+import { timeChart } from './charts.js?v=140';
+import * as M from './money.js?v=140';
+import { account, matchAll, merge, parseStatement } from './card.js?v=140';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=140';
+import * as S from './orders.js?v=140';
+import * as Pay from './pay.js?v=140';
+import * as R from './rises.js?v=140';
+import { drawOrder } from './orderpic.js?v=140';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=139';
+} from './logic.js?v=140';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -1832,6 +1832,7 @@ function specTab(s, whole) {
         whole.packAsked && whole.packNow === 1 ? h('span', { class: 'pill neutral' }, whole.packNamed ? `נמכר כאריזה (${whole.packNamed} יח׳)` : 'נמכר כאריזה') : null) : null,
       // Its price to the customer (owner, 2026-12-18): the one price the employees see; the owner sets it here.
       consumerPrice(sp),
+      skuRows(sources.map((x) => ({ sid: x.sid, product: x.p })), list.suppliers),
       h('p', { class: 'muted small' }, [`בחשבונית: ${sp.name}`, supplierTitle(sp.sid)].filter(Boolean).join(' · ')),
       sp.facts?.items?.length ? factsPanel(`מפרט · ${sp.facts.title}`, sp.facts.items.map((f) => [f.k, f.v])) : null,
       sp.spec ? ownSpec(sp.spec) : null,
@@ -1862,6 +1863,18 @@ function ownSpec(spec) {
   const fields = lines.map(field).filter(Boolean);
   const notes = lines.filter((l) => !field(l)).join('\n').trim();
   return [fields.length ? factsPanel('מפרט', fields) : null, notes ? h('p', { class: 'spec-notes' }, notes) : null];
+}
+
+/** The product's catalog numbers, each with a button that copies it (owner, 2026-12-23): only of a supplier whose numbers are used in its orders. */
+function skuRows(sources, suppliers) {
+  const codes = S.codesToCopy(sources, suppliers);
+  return codes.map(({ title, sku }) => {
+    // Said on the button itself: a toast is hidden behind an open dialog.
+    const label = h('span', { role: 'status' }, 'העתק');
+    const say = (t) => { label.textContent = t; setTimeout(() => { label.textContent = 'העתק'; }, 1800); };
+    return h('div', { class: 'sku-row' }, h('span', { class: 'muted' }, codes.length > 1 ? `מק״ט · ${title}` : 'מק״ט'), h('b', {}, ltr(sku)),
+      h('button', { class: 'button outlined', type: 'button', 'aria-label': `העתק מק״ט ${sku}`, onclick: () => navigator.clipboard.writeText(sku).then(() => say('הועתק ✓'), () => say('ההעתקה נכשלה')) }, label));
+  });
 }
 
 /** A product's price to the customer, with VAT (owner, 2026-12-18): the one price the employees see. Shown when set. */
@@ -5947,6 +5960,7 @@ function productDialog(p, s) {
   ordDialog(S.shown(p), h('div', { class: 'stack tight' },
     p.image ? h('img', { class: 'spec-picture', src: p.image, alt: S.shown(p) }) : null,
     consumerPrice(p),
+    skuRows(sources, s.suppliers),
     // Right under the picture, standing out: add it to the order.
     inOrder ? h('div', { class: 'ord-in-order' }, 'כבר בהזמנה הפתוחה')
       : dlgButton([oicon('cart', 22), 'הוסף להזמנה'], () => ordChange('report', { pid: p.id, level: 'low', qty: p.lastQty }), 'button primary ord-add'),

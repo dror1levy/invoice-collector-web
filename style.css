@@ -1039,3 +1039,7 @@ img.dpick-pic { background: #fff; }
 /* The picture at its own proportions, as large as the window allows and no larger than drawn. */
 dialog.acc-pay-dialog { width: fit-content; max-width: 94vw; max-height: 94vh; overflow: auto; }
 .acc-pay-big { display: block; width: auto; height: auto; max-width: min(100%, 900px); max-height: 74vh; margin: 0 auto; border-radius: 8px; }
+/* A product's catalog number and its copy button (owner, 2026-12-23). */
+.sku-row { display: flex; align-items: center; gap: 8px; }
+.sku-row b { overflow-wrap: anywhere; min-width: 0; }
+.sku-row button { margin-inline-start: auto; flex: none; }
