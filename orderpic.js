@@ -1,7 +1,7 @@
 // An order as a table picture (owner, 2026-12-21): the products and how many of each, in the
 // management app's blue and yellow, to copy or send on WhatsApp instead of the words. The phone
 // draws the same picture (OrderImage.kt).
-import { quantity } from './orders.js?v=138';
+import { codeText, quantity } from './orders.js?v=139';
 
 const W = 1080, PAD = 48;
 const FONT = 'Rubik, "Segoe UI", Arial, sans-serif';
@@ -27,15 +27,16 @@ function wrap(ctx, text, width, max = 3) {
 
 const today = (d = new Date()) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 
-/** [lines]: {title, quantity}. The table on a canvas: a blue band (the supplier, the date), then a row per product. */
-export function drawOrder(supplier, lines, when = new Date()) {
+/** [lines]: {title, quantity, code}; [withCodes]: each one's catalog number under its name (owner, 2026-12-23). The table on a canvas: a blue band (the supplier, the date), then a row per product. */
+export function drawOrder(supplier, lines, withCodes = false, when = new Date()) {
   const canvas = document.createElement('canvas');
   const measure = canvas.getContext('2d');
   const right = W - PAD;
   const colQty = [PAD, PAD + 200], colName = [colQty[1] + 24, right - 28];
   measure.font = `bold 38px ${FONT}`;
   const names = lines.map((l) => wrap(measure, l.title.trim(), colName[1] - colName[0]));
-  const rowH = names.map((n) => Math.max(104, n.length * 48 + 52));
+  const codes = lines.map((l) => (withCodes ? codeText(l) : null)), codeH = (i) => (codes[i] ? 44 : 0);
+  const rowH = names.map((n, i) => Math.max(104, n.length * 48 + 52 + codeH(i)));
   const topH = 200, headH = 80, footH = 56;
   canvas.width = W;
   canvas.height = topH + 32 + headH + rowH.reduce((a, b) => a + b, 0) + footH;
@@ -64,7 +65,9 @@ export function drawOrder(supplier, lines, when = new Date()) {
   lines.forEach((l, i) => {
     const rh = rowH[i], m = y + rh / 2;
     if (i % 2 === 1) { c.fillStyle = '#F8F9FD'; c.fillRect(PAD, y, right - PAD, rh); }
-    names[i].forEach((line, j) => text(line, colName[1], m - (names[i].length * 48) / 2 + 37 + j * 48, 'bold 38px', INK));
+    const top = m - (names[i].length * 48 + codeH(i)) / 2;
+    names[i].forEach((line, j) => text(line, colName[1], top + 37 + j * 48, 'bold 38px', INK));
+    if (codes[i]) text(codes[i], colName[1], top + names[i].length * 48 + 34, '30px', MUTED);
     if (l.quantity != null) {
       round(mid(colQty) - 70, m - 32, 140, 64, 32, YELLOW);
       c.direction = 'ltr';

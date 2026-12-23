@@ -185,6 +185,9 @@ export const noColors = (cat) => NO_COLORS.some((w) => String(cat ?? '').include
 const strings = (a) => (Array.isArray(a) ? a.map(String).filter((x) => x.trim()) : []);
 const numOrNull = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
 
+/** No supplier gets catalog numbers unless the owner turns it on, but Go Tactical (owner, 2026-12-23). */
+export const codesByDefault = (title) => { const t = String(title ?? '').toLowerCase().replace(/[\s\-_]+/g, ' '); return ['go tactical', 'gotactical', 'גו טקטיקל'].some((x) => t.includes(x)); };
+
 /** The list as read from the cloud ("init"), as the phone's Stock.State. */
 export function stateOf(raw) {
   const types = useTypes((raw.attrTypes ?? []).map((t) => ({ name: t.name ?? '', values: strings(t.values), usual: strings(t.usual), cats: strings(t.cats) })));
@@ -200,7 +203,9 @@ export function stateOf(raw) {
   }));
   const s = {
     me: raw.me?.name ?? '', owner: !!raw.me?.owner,
-    suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '' })),
+    suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '',
+      // Its orders carry its catalog numbers: as the owner set it, else by its name (owner, 2026-12-23).
+      sendsCodes: typeof x.withCodes === 'boolean' ? x.withCodes : codesByDefault(x.title) })),
     products: all.filter((p) => !p.sameAs), linked: all.filter((p) => p.sameAs),
     categories: (raw.categories ?? []).map((c) => ({ name: c.name ?? '', subs: strings(c.subs) })),
     attrTypes: types,
@@ -277,11 +282,16 @@ export function whatsappNumber(phone) {
 export const quantity = (q) => String(q);
 
 const RLM = '‏';
-/** The message to the supplier: the names with the quantities, no codes (owner, 2026-12-21), each line kept right to left. */
-export function orderMessage(lines) {
+const LRM = '\u200E';
+/** A line's catalog number at the supplier, as sent to it: left to right whatever is around it; null for none. */
+export const codeText = (l) => { const c = String(l.code ?? '').trim(); return c ? `מק״ט ${LRM}${c}${LRM}` : null; };
+/** The message to the supplier: the names with the quantities, [withCodes] the catalog numbers too (by the supplier's setting), each line kept right to left. */
+export function orderMessage(lines, withCodes = false) {
   let t = RLM + 'שלום, אשמח להזמין:\n';
   for (const l of lines) {
     t += RLM + '• ' + l.title.trim() + RLM;
+    const code = withCodes ? codeText(l) : null;
+    if (code) t += ' · ' + code + RLM;
     if (l.quantity != null) t += ` – ${quantity(l.quantity)} יח'` + RLM;
     t += '\n';
   }
@@ -440,7 +450,7 @@ export function devStock() {
     route: (b) => { report(b.id).to = b.to; },
     link: (b) => { for (const p of data.products) p.codes = (p.codes ?? []).filter((c) => c !== b.code); (product(b.pid).codes ??= []).push(b.code); },
     edit: (b) => {
-      if (b.sid != null) { data.suppliers.find((x) => x.id === b.sid).phone = b.phone; return; }
+      if (b.sid != null) { const { sid, ...set } = b; Object.assign(data.suppliers.find((x) => x.id === sid), set); return; }
       const { pid, ...rest } = b; Object.assign(product(pid), rest);
     },
     attrTypes: (b) => { data.attrTypes = b.types; return { types: b.types }; },

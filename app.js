@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=138';
-import { Data } from './data.js?v=138';
-import { timeChart } from './charts.js?v=138';
-import * as M from './money.js?v=138';
-import { account, matchAll, merge, parseStatement } from './card.js?v=138';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=138';
-import * as S from './orders.js?v=138';
-import * as Pay from './pay.js?v=138';
-import * as R from './rises.js?v=138';
-import { drawOrder } from './orderpic.js?v=138';
+import { CONFIG } from './config.js?v=139';
+import { Data } from './data.js?v=139';
+import { timeChart } from './charts.js?v=139';
+import * as M from './money.js?v=139';
+import { account, matchAll, merge, parseStatement } from './card.js?v=139';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=139';
+import * as S from './orders.js?v=139';
+import * as Pay from './pay.js?v=139';
+import * as R from './rises.js?v=139';
+import { drawOrder } from './orderpic.js?v=139';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=138';
+} from './logic.js?v=139';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5593,7 +5593,7 @@ function orderCard(order, s, fresh) {
     h('button', { class: 'chip' + (compact ? ' on' : ''), type: 'button', 'aria-pressed': compact ? 'true' : 'false', title: 'תצוגה מקוצרת',
       onclick: (e) => { e.stopPropagation(); localSet(ORD_COMPACT, compact ? '0' : '1'); render(); } }, oicon('list', 16), 'מקוצר'),
     // The supplier's WhatsApp number, set without sending; the contact's name beside it.
-    sup ? h('button', { class: 'ord-contact' + (S.whatsappNumber(sup.phone) ? ' on' : ''), type: 'button', title: 'מספר וואטסאפ של הספק', 'aria-label': 'מספר וואטסאפ של הספק',
+    sup ? h('button', { class: 'ord-contact' + (S.whatsappNumber(sup.phone) ? ' on' : ''), type: 'button', title: 'הגדרות הספק: וואטסאפ ומק״ט', 'aria-label': 'הגדרות הספק: וואטסאפ ומק״ט',
       onclick: (e) => { e.stopPropagation(); phoneDialog(sup, false); } }, oicon('person', 20), contact ? h('span', { class: 'ord-contact-name' }, contact) : null) : null);
   const lines = compact
     ? h('div', { class: 'ord-compact' }, order.lines.map((l) => h('button', { class: 'ord-crow', type: 'button', onclick: () => lineDialog(l) },
@@ -5716,9 +5716,12 @@ function phoneDialog(sup, sends, order = null) {
     } catch { /* not picked */ }
   } }, oicon('person'), 'בחר מאנשי הקשר') : null;
   sync();
-  ordDialog(`וואטסאפ של ${sup.title}`, h('div', { class: 'mn-form' },
-    h('p', {}, "עם מספר, ההזמנה תיפתח ישר בצ'אט של הספק. בלי מספר, תבחר את איש הקשר בעצמך."), pick, input, supporting),
-  [dlgButton(sends ? 'שלח בלי מספר' : 'ביטול', sends ? () => ordSend(order) : null), save]);
+  // Its orders with its catalog numbers (owner, 2026-12-23), as on the phone's supplier card; kept at once.
+  const codes = sends ? null : h('label', { class: 'emp-check' }, h('input', { type: 'checkbox', checked: sup.sendsCodes || null,
+    onchange: (e) => ordChange('edit', { sid: sup.id, withCodes: e.target.checked }) }), 'לצרף מק״ט להזמנה (בטקסט ובתמונה)');
+  ordDialog(sends ? `וואטסאפ של ${sup.title}` : `הגדרות הספק · ${sup.title}`, h('div', { class: 'mn-form' },
+    h('p', {}, "עם מספר, ההזמנה תיפתח ישר בצ'אט של הספק. בלי מספר, תבחר את איש הקשר בעצמך."), pick, input, supporting, codes),
+  [dlgButton(sends ? 'שלח בלי מספר' : 'סגור', sends ? () => ordSend(order) : null), save]);
 }
 
 /**
@@ -5727,7 +5730,8 @@ function phoneDialog(sup, sends, order = null) {
  * then asks whether it was sent.
  */
 function ordSend(order) {
-  const words = S.orderMessage(order.lines);
+  const withCodes = !!order.supplier?.sendsCodes;
+  const words = S.orderMessage(order.lines, withCodes);
   const number = order.supplier ? S.whatsappNumber(order.supplier.phone) : null;
   let asPicture = localGet(ORD_AS_PICTURE) === '1', canvas = null;
   const preview = h('div', { class: 'ord-send-preview' });
@@ -5737,7 +5741,7 @@ function ordSend(order) {
     msg.textContent = '';
     sw.replaceChildren(modes(['טקסט', 'תמונה'], asPicture ? 1 : 0, (i) => { asPicture = i === 1; localSet(ORD_AS_PICTURE, asPicture ? '1' : '0'); show(); }));
     if (asPicture) {
-      canvas ??= drawOrder(order.supplier?.title, order.lines);
+      canvas ??= drawOrder(order.supplier?.title, order.lines, withCodes);
       preview.replaceChildren(h('img', { src: canvas.toDataURL('image/png'), alt: 'טבלת ההזמנה' }));
     } else preview.replaceChildren(h('div', { class: 'ord-send-text', dir: 'rtl' }, words));
   };
