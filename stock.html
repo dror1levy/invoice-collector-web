@@ -320,6 +320,14 @@
     .today-row .who { background: var(--surface-2); border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 700; }
     .today-row .who.me { background: var(--yt); color: var(--primary); }
     .today-row .hrs { font-size: 13px; color: var(--ink-2); unicode-bidi: plaintext; white-space: nowrap; }
+    .till-lines { padding: 0 0 8px; padding-inline-start: 82px; }
+    .till-lines .kv, .till-lines .kv + .kv { font-size: 13px; padding: 2px 0; border-top: 0; }
+    .till-lines .kv b { font-weight: 600; white-space: nowrap; }
+    .till-lines .kv span { min-width: 0; overflow-wrap: anywhere; }
+    .till-lines .kv.kv.head { padding-top: 6px; }
+    .till-lines .kv.head span { color: var(--ink); font-weight: 700; }
+    .till-lines .kv.kv.in { padding-inline-start: 12px; }
+    .till-lines + .today-row { border-top: 1px solid var(--surface-2); }
     .today-row .none { color: var(--warning); font-weight: 600; font-size: 14px; }
     .more-link { align-self: center; background: none; border: 0; color: var(--primary); font-weight: 700; padding: 6px 12px; }
     .day-top { display: flex; align-items: center; gap: 10px; }
@@ -4452,6 +4460,21 @@
       return out;
     }
 
+    /** What the register's row is made of (owner, 2026-12-23): the close's parts, then each one's money taken out. */
+    function tillLines(d) {
+      const c = d.close, byTime = [...d.entries].sort((a, b) => a.at - b.at);
+      const line = (label, n, cls) => h('div', { class: cls ? `kv ${cls}` : 'kv' }, h('span', {}, label), h('b', {}, ils(n)));
+      const entry = (cls) => (e) => { const who = e.mine ? 'אתה' : e.by; return line(`${TYPE_TEXT[e.type]} · ${e.type === 'other' ? e.note || who : who}`, e.amount, cls); };
+      const taken = byTime.filter((e) => !e.off), off = byTime.filter((e) => e.off);
+      const out = [];
+      if (c?.cash != null) out.push(line('מזומן', c.cash), line('לא במזומן', Math.round((c.register - c.cash) * 100) / 100));
+      if (c?.debts) out.push(line('חובות ששולמו', c.debts));
+      // While open, the row itself says how much was taken out; once closed it says the total, so it is said here.
+      if (taken.length) out.push(c ? line('יצא מהקופה', d.taken, 'head') : null, taken.map(entry(c ? 'in' : '')));
+      if (off.length) out.push(line('לא מהקופה', d.offTotal, 'head'), off.map(entry('in')));
+      return out.length ? h('div', { class: 'till-lines' }, out) : null;
+    }
+
     /** Today in the store: who is on each shift and when, the register, the debts. */
     function todayCard(me) {
       const w = s.shifts, d = s.day;
@@ -4468,6 +4491,7 @@
       }
       rows.push(h('div', { class: 'today-row' }, h('span', {}, 'קופה'),
         h('span', { style: 'flex:1' }, !d ? 'טוען…' : d.close ? `נסגרה על ${ils(d.close.register)}` : d.taken ? `יצאו ${ils(d.taken)} · עוד לא נסגרה` : 'עוד לא נסגרה')));
+      if (d) rows.push(tillLines(d));
       const owing = s.debts?.customers?.filter((c) => c.balance > 0);
       if (owing) rows.push(h('div', { class: 'today-row' }, h('span', {}, 'חובות'),
         h('span', { style: 'flex:1' }, owing.length ? `${owing.length === 1 ? 'לקוח אחד' : `${owing.length} לקוחות`} · ${ils(owing.reduce((n, c) => n + c.balance, 0))}` : 'אין חובות פתוחים')));
