@@ -275,8 +275,9 @@ export function openOrders(s) {
 /** Orders waiting over a day without being sent: the suppliers whose oldest open report is older than a day. */
 export const staleOrders = (s, now) => openOrders(s).filter((o) => o.lines.some((l) => l.report.orderedAt == null && (l.report.at ?? now) < now - DAY_MS));
 
-/** Ordered lately, newest first. */
-export const recentOrders = (s) => s.reports.filter((r) => r.closed && r.orderedAt != null)
+/** Ordered lately, newest first; only from the supplier of [order] when given. */
+export const recentOrders = (s, order = null) => s.reports.filter((r) => r.closed && r.orderedAt != null)
+  .filter((r) => !order || s.supplier(s.reportSupplier(r))?.id === order.supplier?.id)
   .sort((a, b) => b.orderedAt - a.orderedAt).map((r) => lineOf(r, s.product(r.pid)));
 
 /** An Israeli phone number for a WhatsApp link (972…), or null. */

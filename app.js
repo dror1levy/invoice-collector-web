@@ -1,19 +1,19 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=140';
-import { Data } from './data.js?v=140';
-import { timeChart } from './charts.js?v=140';
-import * as M from './money.js?v=140';
-import { account, matchAll, merge, parseStatement } from './card.js?v=140';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=140';
-import * as S from './orders.js?v=140';
-import * as Pay from './pay.js?v=140';
-import * as R from './rises.js?v=140';
-import { drawOrder } from './orderpic.js?v=140';
+import { CONFIG } from './config.js?v=141';
+import { Data } from './data.js?v=141';
+import { timeChart } from './charts.js?v=141';
+import * as M from './money.js?v=141';
+import { account, matchAll, merge, parseStatement } from './card.js?v=141';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=141';
+import * as S from './orders.js?v=141';
+import * as Pay from './pay.js?v=141';
+import * as R from './rises.js?v=141';
+import { drawOrder } from './orderpic.js?v=141';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=140';
+} from './logic.js?v=141';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5568,7 +5568,8 @@ function openOrdersTab(s, fresh) {
     });
     out.push(node);
   }
-  out.push(recentOrdersCard(s));
+  // Only what was ordered from the supplier on screen (owner, 2026-12-23).
+  out.push(recentOrdersCard(s, orders[ord.page] ?? null));
   return out;
 }
 
@@ -5592,7 +5593,7 @@ function orderSwitcher(orders, page, fresh, go) {
     }))) : null);
 }
 
-/** One supplier's order: its lines (detailed or short), its contact, and one send button at the bottom. */
+/** One supplier's order: its lines (detailed or short), its contact, and one send button above them (owner, 2026-12-23). */
 function orderCard(order, s, fresh) {
   const compact = localGet(ORD_COMPACT) === '1';
   const ticked = (id) => !ord.skipped.has(id);
@@ -5618,7 +5619,7 @@ function orderCard(order, s, fresh) {
     if (!chosen.lines.length) return;
     if (sup && !S.whatsappNumber(sup.phone)) phoneDialog(sup, true, chosen); else ordSend(chosen);
   } }, oicon('send', 18, 'mirror'), count === order.lines.length ? 'שלח בוואטסאפ' : `שלח ${count} מתוך ${order.lines.length}`);
-  return sectionCard({ title: sup?.title ?? ORD_NO_SUPPLIER, trailing }, lines, send);
+  return sectionCard({ title: sup?.title ?? ORD_NO_SUPPLIER, trailing }, send, lines);
 }
 
 /** A line of the order: tick, picture, name, low or out, who and when, its note; − quantity +. */
@@ -5793,8 +5794,8 @@ function ordSend(order) {
 }
 
 /** Ordered lately (closed by default), each back to the order with a tap. */
-function recentOrdersCard(s) {
-  const recent = S.recentOrders(s);
+function recentOrdersCard(s, order) {
+  const recent = S.recentOrders(s, order);
   if (!recent.length) return null;
   return sectionCard({ title: `הוזמנו לאחרונה (${recent.length})`, trailing: h('span', { class: 'chev' }, ord.recentOpen ? '▴' : '▾'),
     onclick: () => { ord.recentOpen = !ord.recentOpen; render(); } },
