@@ -460,7 +460,7 @@
     .hol { display: inline-flex; align-items: center; gap: 5px; border-radius: 9px; padding: 3px 9px; font-size: 13px; font-weight: 600; line-height: 1.3;
       background: color-mix(in srgb, var(--hk) 13%, #fff); color: color-mix(in srgb, var(--hk) 80%, #000); border-inline-start: 4px solid var(--hk); }
     .hol-store { font-size: 12.5px; font-weight: 700; border-radius: 99px; padding: 2px 9px; background: var(--surface-2); color: var(--ink-2); unicode-bidi: plaintext; }
-    .hol-store.closed { background: var(--danger-bg); color: var(--danger); } .hol-store.early { background: #FEF3C7; color: #92400E; }
+    .hol-store.closed { background: var(--danger-bg); color: var(--danger); } .hol-store.early { background: #FEF3C7; color: #92400E; } .hol-store.regular { background: #DCFCE7; color: #166534; }
     /* A day with a holiday is one frame in its color: the day's name, and beside it the holiday over its shifts (owner, 2026-12-26). */
     .hol-day { grid-column: 1 / -1; display: grid; grid-template-columns: inherit; gap: 6px; align-items: stretch; margin: 2px -7px; padding: 6px; border-radius: 16px;
       background: color-mix(in srgb, var(--hk) 8%, #fff); border: 1px solid color-mix(in srgb, var(--hk) 38%, #fff); }
@@ -470,7 +470,6 @@
     .hol-names { flex: 1 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 2px; }
     .hol-name { display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 700; line-height: 1.3; color: color-mix(in srgb, var(--hk) 80%, #000); }
     .hol-line .hol-store { flex: none; }
-    .hol-line .hol-store:not(.closed, .early) { background: none; padding: 0 2px; font-weight: 500; }
     .hol-spans { display: flex; flex-wrap: wrap; gap: 6px; }
     .hol-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); }
     .hol-key span { display: inline-flex; align-items: center; gap: 5px; } .hol-key i { width: 10px; height: 10px; border-radius: 3px; background: var(--hk); }
@@ -3381,7 +3380,7 @@
     /** A day of the shifts; one with a holiday is a frame holding the day, the holiday and what the store does, and the shifts. */
     const holDay = (d, day, cells) => {
       if (!d.events?.length) return [day, ...(d.closed ? [h('div', { class: 'cell double closed' }, 'סגור')] : cells())];
-      const store = d.closed ? holStore(d.store.status, 'סגור') : holStore(d.store.status, d.store.text);
+      const store = d.closed ? holStore('closed', 'סגור') : holStore(d.store.status, d.store.text);
       const name = (e) => h('span', { class: `hol-name hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), h('span', {}, e.name));
       return [h('div', { class: `hol-day hk ${d.events[0].kind}${d.closed ? ' shut' : ''}` }, day,
         h('div', { class: 'hol-line' }, h('div', { class: 'hol-names' }, d.events.map(name)), store), d.closed ? null : cells())];
@@ -3391,23 +3390,22 @@
       const kinds = [...new Set([...w.days.flatMap((d) => d.events ?? []), ...(w.spans ?? [])].map((e) => e.kind))];
       return kinds.length ? h('div', { class: 'hol-key' }, kinds.map((k) => h('span', { class: `hk ${k}` }, h('i', {}), HOL_KINDS[k] ?? k))) : null;
     }
-    /** Home: today's holidays with whom to greet and how, and those of the coming week. */
+    /** Home: today's holidays with whom to greet and how, and all those of the coming week. */
     function holidayCard() {
       const hol = s.shifts?.holidays;
       if (!hol) return null;
       const now = [...hol.today, ...hol.spans], away = (date) => Math.round((Date.parse(date) - Date.parse(s.shifts.today)) / 864e5);
       if (!now.length && !hol.soon.length) return null;
-      const said = new Set(); // a greeting is written once, on the first day it fits
       const row = (e, when, store) => h('div', { class: `hol-row hk ${e.kind}` }, h('span', { class: 'ic', 'aria-hidden': 'true' }, e.icon),
         h('div', { class: 't' }, h('div', { class: 'top' }, h('b', {}, e.name), store),
           when ? h('div', { class: 'when' }, when) : null,
-          e.greet && !said.has(e.greet.text) && said.add(e.greet.text) ? h('div', { class: 'greet' }, `אפשר לברך ${e.greet.to}: `, h('b', {}, `״${e.greet.text}״`)) : null,
+          e.greet ? h('div', { class: 'greet' }, `אפשר לברך ${e.greet.to}: `, h('b', {}, `״${e.greet.text}״`)) : null,
           e.note ? h('div', { class: 'when' }, e.note) : null));
       const dayOf = (e) => { const n = away(e.date); return `${n === 1 ? 'מחר' : `בעוד ${n === 2 ? 'יומיים' : `${n} ימים`}`}, יום ${DAYS[new Date(e.date + 'T12:00:00Z').getUTCDay()]} ${ddmm(e.date)}`; };
       return h('div', { class: 'card' }, h('h2', {}, now.length ? 'היום' : 'בקרוב'),
         now.length ? h('div', {}, hol.today.map((e, i) => row(e, null, i ? null : holStore(hol.status, hol.text))), hol.spans.map((e) => row(e, `עד ${ddmm(e.end)}`))) : null,
         now.length && hol.soon.length ? h('h2', {}, 'בקרוב') : null,
-        hol.soon.length ? h('div', {}, hol.soon.slice(0, 4).map((e) => row(e, dayOf(e), holStore(e.status, e.text)))) : null);
+        hol.soon.length ? h('div', {}, hol.soon.map((e) => row(e, dayOf(e), holStore(e.status, e.text)))) : null);
     }
 
     function renderShifts() {

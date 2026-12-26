@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=152';
-import { Data } from './data.js?v=152';
-import { timeChart } from './charts.js?v=152';
-import * as M from './money.js?v=152';
-import { account, matchAll, merge, parseStatement } from './card.js?v=152';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=152';
-import * as S from './orders.js?v=152';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=152';
-import * as Pay from './pay.js?v=152';
-import * as R from './rises.js?v=152';
-import { drawOrder } from './orderpic.js?v=152';
+import { CONFIG } from './config.js?v=153';
+import { Data } from './data.js?v=153';
+import { timeChart } from './charts.js?v=153';
+import * as M from './money.js?v=153';
+import { account, matchAll, merge, parseStatement } from './card.js?v=153';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=153';
+import * as S from './orders.js?v=153';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=153';
+import * as Pay from './pay.js?v=153';
+import * as R from './rises.js?v=153';
+import { drawOrder } from './orderpic.js?v=153';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=152';
+} from './logic.js?v=153';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3617,7 +3617,7 @@ const holStore = (status, text) => (text ? h('span', { class: `hol-store ${statu
 /** A day of the shifts; one with a holiday is a frame holding the day, the holiday and what the store does, and the shifts. */
 const holDay = (d, day, cells) => {
   if (!d.events?.length) return [day, ...(d.closed ? [h('div', { class: 'rs-cell double closed' }, 'סגור')] : cells())];
-  const store = d.closed ? holStore(d.store.status, 'סגור') : holStore(d.store.status, d.store.text);
+  const store = d.closed ? holStore('closed', 'סגור') : holStore(d.store.status, d.store.text);
   const name = (e) => h('span', { class: `hol-name hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), h('span', {}, e.name));
   return [h('div', { class: `hol-day hk ${d.events[0].kind}${d.closed ? ' shut' : ''}` }, day,
     h('div', { class: 'hol-line' }, h('div', { class: 'hol-names' }, d.events.map(name)), store), d.closed ? null : cells())];
@@ -3653,7 +3653,7 @@ function holidaysCard() {
     x.end ? null : x.off ? h('span', { class: 'hol-store' }, 'מוסתר') : holStore(x.status, x.status === 'early' && x.close ? `נסגר ב-${x.close}` : x.status === 'none' ? 'בלי ציון' : HOL_STATUS.find(([k]) => k === x.status)[1]));
   return h('section', { class: 'card cc-card' },
     h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, micon('calendar')), h('h2', {}, 'חגים וימים מיוחדים')),
-    h('p', { class: 'muted' }, 'מופיעים בסידור המשמרות ובמסך הבית של העובדים, שם גם עם המלצה לברכה. לחיצה על יום משנה אותו, לכל השנים.'),
+    h('p', { class: 'muted' }, 'כולם מופיעים במסך הבית של העובדים בשבוע שלפניהם, עם המלצה לברכה. בסידור המשמרות מופיעים רק חגי ישראל, ימי הזיכרון, וכל יום שהחנות סגורה בו או נסגרת מוקדם. לחיצה על יום משנה אותו, לכל השנים.'),
     field('שעת סגירה בכל ערב חג', closeSelect(d.eveClose, 'שעה לפני כניסת החג', async (v) => { if (await holidaySet({ eveClose: v })) toast('נשמר'); render(); })),
     d.eveClose ? null : h('p', { class: 'mn-small muted' }, 'השעה מחושבת לכל ערב חג לפי השקיעה בחיפה. ביום שישי לא יאוחר מ-15:30.'),
     h('div', { class: 'hol-list' }, few.map(row)),
