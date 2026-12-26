@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=146';
-import { Data } from './data.js?v=146';
-import { timeChart } from './charts.js?v=146';
-import * as M from './money.js?v=146';
-import { account, matchAll, merge, parseStatement } from './card.js?v=146';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=146';
-import * as S from './orders.js?v=146';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=146';
-import * as Pay from './pay.js?v=146';
-import * as R from './rises.js?v=146';
-import { drawOrder } from './orderpic.js?v=146';
+import { CONFIG } from './config.js?v=147';
+import { Data } from './data.js?v=147';
+import { timeChart } from './charts.js?v=147';
+import * as M from './money.js?v=147';
+import { account, matchAll, merge, parseStatement } from './card.js?v=147';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=147';
+import * as S from './orders.js?v=147';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=147';
+import * as Pay from './pay.js?v=147';
+import * as R from './rises.js?v=147';
+import { drawOrder } from './orderpic.js?v=147';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=146';
+} from './logic.js?v=147';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3011,7 +3011,9 @@ function registerParts(day, ex) {
 /** The employees' close: its total, cash and debts; corrected or taken back; into the book with a tap. */
 function closePart(d, day, ex) {
   const c = d.close;
-  const head = h('div', { class: 'mn-row' }, h('div', { class: 'mn-sub-title grow' }, micon('cash'), 'סגירת העובדים'), pill(c ? 'נסגרה' : 'עוד לא נסגרה', c ? 'success' : 'neutral'));
+  // Saturday the store is closed (owner, 2026-12-26), unless something was written in it.
+  const shut = d.weekday === 6 && !c && !d.undone && !d.entries.length;
+  const head = h('div', { class: 'mn-row' }, h('div', { class: 'mn-sub-title grow' }, micon('cash'), 'סגירת העובדים'), pill(c ? 'נסגרה' : shut ? 'החנות סגורה' : 'עוד לא נסגרה', c ? 'success' : 'neutral'));
   if (!c) {
     return h('div', { class: 'mn-sub' }, head,
       d.undone ? h('div', { class: 'mn-small muted' }, `הסגירה על ${money(d.undone.register)} בוטלה על ידי ${d.undone.name}${d.undone.at ? ` ב-${hhmm(d.undone.at)}` : ''}`) : null,

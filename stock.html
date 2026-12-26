@@ -2381,17 +2381,23 @@
         h('span', { class: 'amt' }, ils(e.amount)));
     }
 
+    /**
+     * Saturday the store is closed (owner, 2026-12-26: its register showed as open). A Saturday with
+     * something written in it, or closed, is a day like any other: someone did work.
+     */
+    const shutDay = (d) => d.weekday === 6 && !d.close && !d.undone && !d.entries.length;
+
     function renderToday() {
       const d = s.day;
       if (!d) return [s.dayError ? h('div', { class: 'error' }, s.dayError) : h('p', { class: 'muted' }, 'טוען…')];
       const out = [];
       // The ember is lit while the register is open, out once it is closed (owner, 2026-12-17).
-      const c = d.close;
+      const c = d.close, shut = shutDay(d);
       out.push(h('div', { class: 'card till' },
-        c ? null : h('span', { class: 'smoke', 'aria-hidden': 'true', html: SMOKE }),
+        c || shut ? null : h('span', { class: 'smoke', 'aria-hidden': 'true', html: SMOKE }),
         h('div', { class: 'd' }, `יום ${DAYS[d.weekday]} · ${ddmm(d.date)}`),
         h('div', {}, h('div', { class: 'lbl' }, c ? 'סה"כ קופה' : 'יצא מהקופה היום'), h('div', { class: 'big' }, ils(c ? c.register : d.taken ?? 0))),
-        h('div', { class: 'st' }, h('span', { class: 'ember' + (c ? ' out' : '') }), c ? `הקופה נסגרה ב-${hhmm(c.at)}` : 'הקופה פתוחה')));
+        h('div', { class: 'st' }, h('span', { class: 'ember' + (c || shut ? ' out' : '') }), c ? `הקופה נסגרה ב-${hhmm(c.at)}` : shut ? 'היום החנות סגורה' : 'הקופה פתוחה')));
       if (s.dayError) out.push(h('div', { class: 'error' }, s.dayError));
       const all = [...d.entries].sort((a, b) => a.at - b.at);
       const list = all.filter((e) => !e.off), off = all.filter((e) => e.off);
@@ -2422,6 +2428,10 @@
 
     function closeCard(d) {
       const c = d.close;
+      // Nothing to close on a closed day; still possible, for a Saturday the store did open.
+      if (shutDay(d)) return h('div', { class: 'card' }, h('h2', {}, 'סגירת קופה'),
+        h('p', { class: 'muted' }, 'היום החנות סגורה, ואין קופה לסגור.'),
+        h('button', { class: 'link', onclick: () => openSheet({ kind: 'close' }) }, 'עבדתם היום? סגירת קופה'));
       return h('div', { class: 'card' },
         h('div', { class: 'shift-head' }, h('h2', {}, 'סגירת קופה'), c ? h('span', { class: 'pill now' }, 'נסגרה') : null),
         c ? h('div', { class: 'closebox' },
@@ -4742,7 +4752,7 @@
     function homeTodo(me, cv) {
       const out = [];
       const d = s.day;
-      if (d && !d.close && new Date().getHours() >= 20) out.push({ icon: 'today', title: 'הקופה עוד לא נסגרה', sub: 'בסוף היום: סגירת קופה', warn: true, go: () => { if (s.day) { s.tab = 'today'; s.cs = { kind: 'close' }; render(); } else goTab('today'); } });
+      if (d && !d.close && !shutDay(d) && new Date().getHours() >= 20) out.push({ icon: 'today', title: 'הקופה עוד לא נסגרה', sub: 'בסוף היום: סגירת קופה', warn: true, go: () => { if (s.day) { s.tab = 'today'; s.cs = { kind: 'close' }; render(); } else goTab('today'); } });
       for (const r of (s.reqs?.orders ?? []).filter((x) => !x.done && x.status === 'arrived'))
         out.push({ icon: 'requests', title: `ההזמנה של ${r.name} הגיעה`, sub: 'לעדכן את הלקוח שאפשר לאסוף', warn: true, go: () => { goTab('requests'); s.reqKind = 'orders'; openReq(r.id); } });
       const goods = s.goods?.open ?? [];
@@ -4797,7 +4807,7 @@
           hrs ? h('span', { class: 'hrs' }, hrs) : null));
       }
       rows.push(h('div', { class: 'today-row' }, h('span', {}, 'קופה'),
-        h('span', { style: 'flex:1' }, !d ? 'טוען…' : d.close ? `נסגרה על ${ils(d.close.register)}` : d.taken ? `יצאו ${ils(d.taken)} · עוד לא נסגרה` : 'עוד לא נסגרה')));
+        h('span', { style: 'flex:1' }, !d ? 'טוען…' : d.close ? `נסגרה על ${ils(d.close.register)}` : d.taken ? `יצאו ${ils(d.taken)} · עוד לא נסגרה` : shutDay(d) ? 'סגורה היום' : 'עוד לא נסגרה')));
       if (d) rows.push(tillLines(d));
       const owing = s.debts?.customers?.filter((c) => c.balance > 0);
       if (owing) rows.push(h('div', { class: 'today-row' }, h('span', {}, 'חובות'),
