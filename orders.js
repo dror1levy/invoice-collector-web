@@ -456,7 +456,7 @@ export function devStock() {
       { id: 'r8', pid: '102:l1', level: 'out', by: 'נועה', at: now - 4 * 24 * H, closed: true, orderedAt: now - 3 * 24 * H },
     ],
   };
-  const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true }, { key: 'dev-key-uri', name: 'אורי', active: true }, { key: 'dev-key-old', name: 'דנה', active: false }];
+  const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true, remind: true, push: true }, { key: 'dev-key-uri', name: 'אורי', active: true, remind: false, push: false }, { key: 'dev-key-old', name: 'דנה', active: false }];
   let seq = 100;
   const report = (id) => { const r = data.reports.find((x) => x.id === id); if (!r) throw new Error('הדיווח לא נמצא'); return r; };
   const product = (id) => { const p = data.products.find((x) => x.id === id); if (!p) throw new Error('המוצר לא נמצא'); return p; };
@@ -492,9 +492,10 @@ export function devStock() {
         else if (b.was) { c.subs = c.subs.map((x) => (x === b.was ? b.name : x)); data.products.forEach((p) => { if (p.cat === b.cat && p.sub === b.was) p.sub = b.name; }); } else c.subs.push(b.name);
       }
     },
-    hire: (b) => { const key = 'dev-key-' + ++seq; employees.push({ key, name: b.name, active: true }); return { key }; },
+    hire: (b) => { const key = 'dev-key-' + ++seq; employees.push({ key, name: b.name, active: true, remind: false, push: false }); return { key }; },
     revoke: (b) => { employees.find((e) => e.key === b.key).active = false; },
     activate: (b) => { employees.find((e) => e.key === b.key).active = true; },
+    shiftReminder: (b) => { employees.find((e) => e.key === b.key).remind = b.on; },
     role: (b) => { employees.find((e) => e.key === b.key).role = b.role === 'owner' ? 'owner' : null; return { employees }; },
   };
   return {

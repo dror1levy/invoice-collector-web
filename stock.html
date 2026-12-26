@@ -196,6 +196,7 @@
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
     .banner.install { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
     .banner.install .ic img { width: 44px; height: 44px; border-radius: 10px; display: block; }
+    .banner.install .ic svg { width: 32px; height: 32px; display: block; fill: var(--ink); }
     .banner.install .t { font-size: 14px; color: var(--ink-2); }
     .banner.install .t b { color: var(--ink); }
     .banner.install button { color: var(--ink-2); font-weight: 600; text-decoration: none; }
@@ -829,7 +830,8 @@
     const app = document.getElementById('app');
 
     // The personal key: from the link, remembered for the home-screen icon.
-    const fromLink = new URLSearchParams(location.hash.slice(1)).get('k');
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const fromLink = hash.get('k');
     let key = fromLink;
     try {
       if (fromLink) {
@@ -867,6 +869,8 @@
       reqs: null, reqKind: 'orders', reqAll: false, reqId: null, req: null, reqNews: null, rs: null,
       /** The stock count: the answer of "count", the search, an unknown barcode scanned, the product being counted ({pid} | {text, code} | {lid}). */
       cnt: null, cntQuery: '', cntLinking: null, ct: null, cntSeg: 'todo', cntCat: null,
+      /** This phone's notifications ("on", "off", "blocked", "install", or null: not known or not possible). */
+      push: null,
     };
 
     function h(tag, attrs, ...kids) {
@@ -4466,6 +4470,7 @@
       return [
         search,
         installCard(),
+        pushCard(me),
         h('div', { class: 'quick' }, quick.map(([cls, icon, label, go]) => h('button', { class: cls || null, onclick: go }, h('span', { class: 'ic', html: icon }), label))),
         h('div', { class: 'card' },
           h('div', { class: 'home-head' }, h('h2', {}, 'משימות'), open ? h('span', { class: 'n' }, String(open)) : null,
@@ -4691,6 +4696,60 @@
           h('button', { onclick: hide }, s.iosHelp ? 'סגור' : 'לא עכשיו')));
     }
 
+    // Notifications on this phone (owner, 2026-12-26: each Saturday night, a reminder to prepare the
+    // shifts), also with the app closed. Offered only to those the owner chose (me.remind). The phone
+    // asks its own question, so only after a tap. An iPhone allows them only in the app on its home screen.
+    const PUSH_SENT = 'push-sent';
+    const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !DEV;
+    const pushSend = async (sub, hello) => { await call('pushOn', { sub: sub.toJSON(), hello }); try { localStorage.setItem(PUSH_SENT, sub.endpoint); } catch {} };
+    async function checkPush() {
+      const was = s.push;
+      try {
+        if (!canPush) s.push = IOS && !INSTALLED && !DEV ? 'install' : null;
+        else if (Notification.permission === 'denied') s.push = 'blocked';
+        else {
+          const sub = Notification.permission === 'granted' ? await (await navigator.serviceWorker.ready).pushManager.getSubscription() : null;
+          // The browser may change the phone's address by itself: the new one is sent.
+          if (sub && localStorage.getItem(PUSH_SENT) !== sub.endpoint) await pushSend(sub, false);
+          s.push = sub ? 'on' : 'off';
+        }
+      } catch { s.push = canPush ? 'off' : null; }
+      if (s.push !== was && s.tab === 'home' && idle()) render();
+    }
+    async function turnPushOn() {
+      if (s.busy) return;
+      s.busy = true;
+      try {
+        if (await Notification.requestPermission() === 'granted') {
+          const reg = await navigator.serviceWorker.ready;
+          const { key: pushKey } = await call('pushKey');
+          const bytes = Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+          await pushSend(await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }), true);
+        }
+      } catch (e) { alert('ההתראות לא הופעלו: ' + e.message); }
+      finally { s.busy = false; }
+      await checkPush();
+    }
+    /** The card on home, until they are on. */
+    function pushCard(me) {
+      if (!me?.remind || !['off', 'blocked', 'install'].includes(s.push)) return null;
+      return h('div', { class: 'banner install' },
+        h('span', { class: 'ic', html: TAB_ICONS.shifts }),
+        h('div', { class: 't' }, h('b', {}, 'תזכורת להכין משמרות'), h('br'),
+          s.push === 'off' ? 'התראה לטלפון בכל מוצאי שבת. צריך להפעיל פעם אחת.'
+            : s.push === 'blocked' ? 'ההתראות חסומות בטלפון הזה. צריך לאשר התראות לאפליקציה בהגדרות הטלפון.'
+              : 'כדי לקבל התראה בכל מוצאי שבת, צריך קודם להוסיף את האפליקציה למסך הבית ולפתוח אותה משם.'),
+        s.push === 'off' ? h('div', { class: 'acts' }, h('button', { class: 'go', onclick: turnPushOn }, 'הפעלה')) : null);
+    }
+    /** Opened from a notification: the shifts, on the week it speaks of. */
+    function openFromPush({ open, week }) {
+      if (open !== 'shifts' || !key) return;
+      shiftsSeen();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(week ?? '')) { s.shiftWeek = week; s.shifts = null; }
+      goTab('shifts');
+    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => openFromPush(e.data ?? {}));
+
     /** No key here (an icon added without it, or a link that lost it): the personal link pasted in signs in. */
     function noKey() {
       const input = h('input', { type: 'url', placeholder: 'הדבק כאן את הקישור האישי', autocomplete: 'off', dir: 'ltr' });
@@ -4780,8 +4839,11 @@
       syncHistory();
     }
 
+    const opened = hash.get('open');
+    if (opened) history.replaceState(null, '', location.pathname + location.search);
+    if (opened && key) openFromPush({ open: opened, week: hash.get('week') });
     loadDebts();
-    loadShifts();
+    if (s.tab !== 'shifts') loadShifts();
     loadReqs();
     loadCount();
     loadTasks();
@@ -4790,7 +4852,8 @@
     const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine';
     const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
+    document.addEventListener('visibilitychange', () => { if (idle()) { refresh(); checkPush(); } });
+    if (key) checkPush();
 
     // A new version of the page (owner, 2026-12-17): the installed app left open in the background
     // keeps the code it opened with, so on coming back, and once a minute while open, it asks the site

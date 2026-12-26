@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=142';
-import { Data } from './data.js?v=142';
-import { timeChart } from './charts.js?v=142';
-import * as M from './money.js?v=142';
-import { account, matchAll, merge, parseStatement } from './card.js?v=142';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=142';
-import * as S from './orders.js?v=142';
-import { RECEIVING_DAYS, hasExceptions, receiving } from './receiving.js?v=142';
-import * as Pay from './pay.js?v=142';
-import * as R from './rises.js?v=142';
-import { drawOrder } from './orderpic.js?v=142';
+import { CONFIG } from './config.js?v=143';
+import { Data } from './data.js?v=143';
+import { timeChart } from './charts.js?v=143';
+import * as M from './money.js?v=143';
+import { account, matchAll, merge, parseStatement } from './card.js?v=143';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=143';
+import * as S from './orders.js?v=143';
+import { RECEIVING_DAYS, hasExceptions, receiving } from './receiving.js?v=143';
+import * as Pay from './pay.js?v=143';
+import * as R from './rises.js?v=143';
+import { drawOrder } from './orderpic.js?v=143';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=142';
+} from './logic.js?v=143';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -4855,7 +4855,7 @@ function teamTab() {
   const ok = st && !st.error ? st : null;
   const ym = M.todayIso().slice(0, 7);
   const on = ord.employees.filter((e) => e.active !== false), off = ord.employees.filter((e) => e.active === false);
-  return h('section', { class: 'card cc-card' },
+  return [h('section', { class: 'card cc-card' },
     h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('person', 22)), h('h2', {}, 'צוות')),
     h('p', { class: 'muted' }, 'לכל עובד קישור אישי לאפליקציה של החנות: הקופה, דיווח מלאי, והמקדמות שלו. לחיצה על שם פותחת את הדף שלו: הגדרות השכר (יומי או חודשי, שכר שעתי, דמי נסיעה), המקדמות והשכר היומי.'),
     ord.error ? h('p', { class: 'error' }, ord.error) : null,
@@ -4878,7 +4878,20 @@ function teamTab() {
       h('summary', {}, h('span', { class: 'muted' }, `לא פעילים (${off.length})`)),
       off.map((e) => h('div', { class: 'ord-emp off' },
         h('a', { class: 'grow', href: personLink(e.name, ym) }, e.name),
-        h('button', { class: 'emp-status', type: 'button', title: 'החזר לפעיל', onclick: () => ordChange('activate', { key: e.key }) }, 'לא פעיל')))) : null);
+        h('button', { class: 'emp-status', type: 'button', title: 'החזר לפעיל', onclick: () => ordChange('activate', { key: e.key }) }, 'לא פעיל')))) : null),
+  reminderCard(on)];
+}
+/** Who gets the weekly notification to prepare the shifts (owner, 2026-12-26), and whether a phone of theirs is on for it. */
+function reminderCard(on) {
+  if (!on.some((e) => typeof e.remind === 'boolean')) return null; // an older server
+  return h('section', { class: 'card cc-card' },
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, micon('calendar')), h('h2', {}, 'תזכורת להכין משמרות')),
+    h('p', { class: 'muted' }, 'התראה לטלפון בכל מוצאי שבת ב-21:00, להכין את הסידור לשבוע שמתחיל. מי מקבל אותה:'),
+    on.map((e) => h('label', { class: 'emp-check' },
+      h('input', { type: 'checkbox', role: 'switch', checked: e.remind || null, onchange: (ev) => { e.remind = ev.target.checked; ordChange('shiftReminder', { key: e.key, on: e.remind }); } }),
+      h('span', { class: 'grow' }, e.name),
+      e.remind ? h('span', { class: 'emp-rate' + (e.push ? ' muted' : ' missing') }, e.push ? 'ההתראות פעילות' : 'עוד לא הפעיל/ה בטלפון') : null)),
+    h('p', { class: 'mn-small muted' }, 'כל עובד שנבחר מפעיל את ההתראות פעם אחת, בכרטיס שמופיע אצלו במסך הבית של אפליקציית העובדים.'));
 }
 let teamOffOpen = false;
 

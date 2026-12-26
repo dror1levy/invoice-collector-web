@@ -18,3 +18,22 @@ self.addEventListener('fetch', (e) => {
     return res;
   }).catch(() => caches.match(r, { ignoreSearch: r.mode === 'navigate' }).then((hit) => hit ?? Response.error())));
 });
+
+// A notification from the server (cloud/stock/reminders.js; owner, 2026-12-26), also with the app
+// closed: {title, body, tag, open, week}. A tap opens the app, on the week's shifts when it says so.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data?.json() ?? {}; } catch { /* no text in it */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'P&G', { body: m.body ?? '', tag: m.tag, lang: 'he', dir: 'rtl',
+    icon: 'stock-icon-192.png?v=2', data: { open: m.open, week: m.week } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { open, week } = e.notification.data ?? {};
+  e.waitUntil((async () => {
+    const page = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((c) => new URL(c.url).pathname.endsWith('/stock.html'));
+    if (!page) return self.clients.openWindow(open ? `stock.html#open=${open}&week=${week ?? ''}` : 'stock.html');
+    await page.focus();
+    if (open) page.postMessage({ open, week });
+  })());
+});
