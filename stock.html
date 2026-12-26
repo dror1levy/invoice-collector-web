@@ -454,6 +454,24 @@
     .note-line.pending { color: var(--primary); font-weight: 700; }
     .note-line.pending:empty { display: none; }
     .grid .cell.closed { background: none; border: 1px dashed var(--line); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; }
+    /* The holidays (owner, 2026-12-26): over a day's shifts, each kind its color, and what the store does that day. */
+    .hk { --hk: #64748B; } .hk.jewish { --hk: #2563EB; } .hk.ethiopian { --hk: #CA8A04; } .hk.muslim { --hk: #15803D; } .hk.druze { --hk: #EA580C; }
+    .hk.christian { --hk: #9333EA; } .hk.memorial { --hk: #334155; } .hk.general { --hk: #0891B2; }
+    .hol-band { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
+    .hol { display: inline-flex; align-items: center; gap: 5px; border-radius: 9px; padding: 3px 9px; font-size: 13px; font-weight: 600; line-height: 1.3;
+      background: color-mix(in srgb, var(--hk) 13%, #fff); color: color-mix(in srgb, var(--hk) 80%, #000); border-inline-start: 4px solid var(--hk); }
+    .hol-store { font-size: 12.5px; font-weight: 700; border-radius: 99px; padding: 2px 9px; background: var(--surface-2); color: var(--ink-2); unicode-bidi: plaintext; }
+    .hol-store.closed { background: var(--danger-bg); color: var(--danger); } .hol-store.early { background: #FEF3C7; color: #92400E; }
+    .hol-spans { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hol-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); }
+    .hol-key span { display: inline-flex; align-items: center; gap: 5px; } .hol-key i { width: 10px; height: 10px; border-radius: 3px; background: var(--hk); }
+    .hol-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; }
+    .hol-row + .hol-row { border-top: 1px solid var(--surface-2); }
+    .hol-row .ic { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 23px; background: color-mix(in srgb, var(--hk) 15%, #fff); }
+    .hol-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .hol-row .top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .hol-row .when { font-size: 13px; color: var(--ink-2); }
+    .hol-row .greet { font-size: 14px; } .hol-row .greet b { color: color-mix(in srgb, var(--hk) 80%, #000); }
     .grid .who { background: var(--surface); border-radius: 99px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
     .grid .who.me { background: var(--yt); color: var(--primary); }
     .grid .cell .nt { flex-basis: 100%; font-size: 11px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
@@ -960,9 +978,11 @@
       }
       if (op === 'shifts' || op.startsWith('shift')) {
         const S = await import('../cloud/stock/shifts.js');
+        const now = q.get('today'); // &today=2027-04-20: as on that day
         const saved = JSON.parse(localStorage.getItem('dev-shifts') ?? '{}');
         const staff = Object.values(people).filter((p) => !p.owner).map((p) => ({ key: p.key, name: p.name }));
-        const ops = S.shiftOps(S.memoryShifts(saved, staff, () => localStorage.setItem('dev-shifts', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b));
+        const ops = S.shiftOps(S.memoryShifts(saved, staff, () => localStorage.setItem('dev-shifts', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b),
+          now ? () => ({ date: now, minutes: 600 }) : undefined, async () => JSON.parse(localStorage.getItem('dev-holidays') ?? 'null'));
         return structuredClone(await ops[op](me, body));
       }
       if (op.startsWith('request')) {
@@ -1064,7 +1084,8 @@
           async updateDay(d, change) { const rec = structuredClone(saved.days[d] ?? { date: d }); const out = change(rec); saved.days[d] = { ...rec, date: d }; keep(); return out; },
           async daysBetween(a, b) { return Object.values(saved.days).filter((x) => x.date >= a && x.date <= b).map((x) => structuredClone(x)); },
           async getSchedule() { return saved.schedule && structuredClone(saved.schedule); },
-          async shiftHours(d) { const S = await import('../cloud/stock/shifts.js'); return S.hoursOn(JSON.parse(localStorage.getItem('dev-shifts') ?? '{}')[S.weekOf(d)], d); },
+          async shiftHours(d) { const S = await import('../cloud/stock/shifts.js'); return S.hoursOn(JSON.parse(localStorage.getItem('dev-shifts') ?? '{}')[S.weekOf(d)], d, JSON.parse(localStorage.getItem('dev-holidays') ?? 'null')); },
+          async shutOn(d) { const H = await import('../cloud/stock/holidays.js'); return H.calendar(JSON.parse(localStorage.getItem('dev-holidays') ?? 'null'), d, d).days[d]?.status === 'closed'; },
           async updateSchedule(change) { const rec = structuredClone(saved.schedule ?? {}); change(rec); saved.schedule = rec; keep(); },
           async getPay(m) { return saved.pay?.[m] ? structuredClone(saved.pay[m]) : null; },
           async setPay(m, rec) { saved.pay = { ...saved.pay, [m]: structuredClone(rec) }; keep(); },
@@ -1072,6 +1093,7 @@
         const at = q.get('at');
         devOps = C.cashOps(store, async (t, b) => console.log('owner told:', t, b), () => {
           const n = C.israel();
+          if (q.get('today')) n.date = q.get('today');
           if (/^\d\d:\d\d$/.test(at ?? '')) n.minutes = +at.slice(0, 2) * 60 + +at.slice(3);
           return n;
         });
@@ -1108,7 +1130,7 @@
       'bad days': 'מספר הימים לא תקין: בין 1 ל-90.', 'nothing owed': 'הלקוח לא חייב כלום, אין למה להאריך זמן.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
       'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.', 'bad time': 'השעה לא תקינה: בין 06:30 ל-21:00.',
-      'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
+      'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.', 'closed day': 'ביום הזה החנות סגורה, אז אי אפשר לשבץ.',
       'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.',
       'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
       'no count': 'הספירה כבר נסגרה.', 'count closed': 'הספירה כבר נסגרה.', 'bad qty': 'הכמות לא תקינה.', 'no product': 'צריך לבחור מוצר או לכתוב שם.',
@@ -2398,9 +2420,10 @@
 
     /**
      * Saturday the store is closed (owner, 2026-12-26: its register showed as open). A Saturday with
-     * something written in it, or closed, is a day like any other: someone did work.
+     * something written in it, or closed, is a day like any other: someone did work. A holiday the
+     * store is closed on, the same (d.shut).
      */
-    const shutDay = (d) => d.weekday === 6 && !d.close && !d.undone && !d.entries.length;
+    const shutDay = (d) => (d.weekday === 6 || d.shut) && !d.close && !d.undone && !d.entries.length;
 
     function renderToday() {
       const d = s.day;
@@ -3342,12 +3365,43 @@
     }
     const goWeek = (week) => { s.shiftWeek = week; s.shifts = null; render(); loadShifts(); };
 
+    // --- the holidays (owner, 2026-12-26; cloud/stock/holidays.js) ---------------------------------
+    const HOL_KINDS = { jewish: 'חגי ישראל', ethiopian: 'עולי אתיופיה', muslim: 'מוסלמים', druze: 'דרוזים', christian: 'נוצרים', memorial: 'ימי זיכרון', general: 'ימים נוספים' };
+    const holChip = (e, tail) => h('span', { class: `hol hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), e.name + (tail ?? ''));
+    const holStore = (status, text) => (text ? h('span', { class: `hol-store ${status}` }, text) : null);
+    /** Over a day's shifts: its holidays, and whether the store is closed, closes early or is open as usual. */
+    const holBand = (d) => (d.events?.length ? h('div', { class: 'hol-band' }, d.events.map((e) => holChip(e)), holStore(d.store.status, d.store.text)) : null);
+    /** The colors of the kinds in the week shown. */
+    function holKey(w) {
+      const kinds = [...new Set([...w.days.flatMap((d) => d.events ?? []), ...(w.spans ?? [])].map((e) => e.kind))];
+      return kinds.length ? h('div', { class: 'hol-key' }, kinds.map((k) => h('span', { class: `hk ${k}` }, h('i', {}), HOL_KINDS[k] ?? k))) : null;
+    }
+    /** Home: today's holidays with whom to greet and how, and those of the coming week. */
+    function holidayCard() {
+      const hol = s.shifts?.holidays;
+      if (!hol) return null;
+      const now = [...hol.today, ...hol.spans], away = (date) => Math.round((Date.parse(date) - Date.parse(s.shifts.today)) / 864e5);
+      if (!now.length && !hol.soon.length) return null;
+      const said = new Set(); // a greeting is written once, on the first day it fits
+      const row = (e, when, store) => h('div', { class: `hol-row hk ${e.kind}` }, h('span', { class: 'ic', 'aria-hidden': 'true' }, e.icon),
+        h('div', { class: 't' }, h('div', { class: 'top' }, h('b', {}, e.name), store),
+          when ? h('div', { class: 'when' }, when) : null,
+          e.greet && !said.has(e.greet.text) && said.add(e.greet.text) ? h('div', { class: 'greet' }, `אפשר לברך ${e.greet.to}: `, h('b', {}, `״${e.greet.text}״`)) : null,
+          e.note ? h('div', { class: 'when' }, e.note) : null));
+      const dayOf = (e) => { const n = away(e.date); return `${n === 1 ? 'מחר' : `בעוד ${n === 2 ? 'יומיים' : `${n} ימים`}`}, יום ${DAYS[new Date(e.date + 'T12:00:00Z').getUTCDay()]} ${ddmm(e.date)}`; };
+      return h('div', { class: 'card' }, h('h2', {}, now.length ? 'היום' : 'בקרוב'),
+        now.length ? h('div', {}, hol.today.map((e, i) => row(e, null, i ? null : holStore(hol.status, hol.text))), hol.spans.map((e) => row(e, `עד ${ddmm(e.end)}`))) : null,
+        now.length && hol.soon.length ? h('h2', {}, 'בקרוב') : null,
+        hol.soon.length ? h('div', {}, hol.soon.slice(0, 4).map((e) => row(e, dayOf(e), holStore(e.status, e.text)))) : null);
+    }
+
     function renderShifts() {
       const w = s.shifts;
       if (!w) return [h('p', { class: 'muted' }, 'טוען…')];
       if (w.error) return [h('div', { class: 'error' }, w.error), h('button', { class: 'ghost', onclick: () => goWeek(null) }, 'לשבוע הזה')];
       const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
       const cells = w.days.flatMap((d, i) => [
+        holBand(d),
         h('div', { class: 'day' + (d.today ? ' today' : '') }, d.name, h('span', {}, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`)),
         // Saturday the store is closed: no shifts (owner, 2026-12-16).
         ...(d.closed ? [h('div', { class: 'cell double closed' }, 'סגור')] : shiftBoxes(d).map(([slot, name, c, double]) => {
@@ -3370,7 +3424,9 @@
           h('button', { class: 'chip-btn', 'aria-label': 'שבוע הבא', onclick: () => goWeek(w.next) }, '←')),
         w.week !== w.now ? h('button', { class: 'link', onclick: () => goWeek(w.now) }, 'חזרה לשבוע הזה') : null,
         h('div', { class: 'card' },
-          h('div', { class: 'grid' }, h('div', {}), SLOTS.map(([, name]) => h('div', { class: 'hd' }, name)), cells),
+          w.spans?.length ? h('div', { class: 'hol-spans' }, w.spans.map((e) => holChip(e, ` · עד ${ddmm(e.end)}`))) : null,
+          h('div', { class: 'grid' }, h('div', {}), SLOTS.map(([, name]) => h('div', { class: 'hd' }, name)), cells.filter(Boolean)),
+          holKey(w),
           h('div', { class: 'note-line' }, w.changed ? `עודכן לאחרונה ע"י ${w.changed.mine ? 'אותך' : w.changed.name}, ${whenText(w.changed.at)}` : 'הסידור של השבוע הזה עוד ריק. לחץ על משמרת כדי לשבץ.')),
         !w.me.owner ? h('div', { class: 'note-line' }, mine.length ? `המשמרות שלך: ${mine.join(', ')}` : 'עוד לא שובצת השבוע.') : null,
         h('button', { class: 'ghost', onclick: async () => {
@@ -4787,6 +4843,7 @@
           tasks.done.length ? h('button', { class: 'done-toggle', onclick: () => { s.tasksDoneOpen = !s.tasksDoneOpen; render(); } },
             `${s.tasksDoneOpen ? '▾' : '◂'} בוצעו היום (${tasks.done.length})`) : null,
           tasks.done.length && s.tasksDoneOpen ? h('div', { class: 'todo done' }, tasks.done.map(taskRow)) : null),
+        holidayCard(),
         todayCard(me),
         h('button', { class: 'more-link', onclick: () => goTab('requests') }, 'כל הבקשות וההצעות ‹'),
       ];
@@ -4804,7 +4861,7 @@
         sub: 'כשהארגז מגיע, מסמנים מה יש בו', go: () => goTab('goods') });
       if (cv) out.push({ icon: 'count', title: 'ספירת מלאי פתוחה', sub: cv.items ? `נספרו ${cv.items} מוצרים, להמשך ספירה` : 'להתחיל לספור', go: () => goTab('count') });
       const w = s.shifts, today = w && !w.error && w.week === w.now ? w.days.find((x) => x.today) : null;
-      if (today && !today.closed) for (const [slot, name] of SLOTS) if (!today.slots[slot].people.length)
+      if (today && !today.closed) for (const [slot, name] of SLOTS) if (!today.slots[slot].people.length && !(slot === 'evening' && today.store?.short && today.slots.morning.people.length))
         out.push({ icon: 'shifts', title: `אין אף אחד במשמרת ה${name} היום`, sub: 'לשבץ בסידור', warn: true, go: () => goTab('shifts') });
       // Debts past their last day to pay (owner, 2026-12-17; it was a week with no follow-up): the latest
       // first. They stay until paid or given more days.

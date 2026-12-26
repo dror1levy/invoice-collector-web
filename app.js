@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=150';
-import { Data } from './data.js?v=150';
-import { timeChart } from './charts.js?v=150';
-import * as M from './money.js?v=150';
-import { account, matchAll, merge, parseStatement } from './card.js?v=150';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=150';
-import * as S from './orders.js?v=150';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=150';
-import * as Pay from './pay.js?v=150';
-import * as R from './rises.js?v=150';
-import { drawOrder } from './orderpic.js?v=150';
+import { CONFIG } from './config.js?v=151';
+import { Data } from './data.js?v=151';
+import { timeChart } from './charts.js?v=151';
+import * as M from './money.js?v=151';
+import { account, matchAll, merge, parseStatement } from './card.js?v=151';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=151';
+import * as S from './orders.js?v=151';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=151';
+import * as Pay from './pay.js?v=151';
+import * as R from './rises.js?v=151';
+import { drawOrder } from './orderpic.js?v=151';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=150';
+} from './logic.js?v=151';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3011,8 +3011,8 @@ function registerParts(day, ex) {
 /** The employees' close: its total, cash and debts; corrected or taken back; into the book with a tap. */
 function closePart(d, day, ex) {
   const c = d.close;
-  // Saturday the store is closed (owner, 2026-12-26), unless something was written in it.
-  const shut = d.weekday === 6 && !c && !d.undone && !d.entries.length;
+  // Saturday, or a holiday it is closed on, the store is closed (owner, 2026-12-26), unless something was written in it.
+  const shut = (d.weekday === 6 || d.shut) && !c && !d.undone && !d.entries.length;
   const head = h('div', { class: 'mn-row' }, h('div', { class: 'mn-sub-title grow' }, micon('cash'), 'סגירת העובדים'), pill(c ? 'נסגרה' : shut ? 'החנות סגורה' : 'עוד לא נסגרה', c ? 'success' : 'neutral'));
   if (!c) {
     return h('div', { class: 'mn-sub' }, head,
@@ -3536,10 +3536,18 @@ async function devShifts(op, body) {
     const SH = await import('../cloud/stock/shifts.js');
     const saved = JSON.parse(localGet('dev-shifts') ?? '{}');
     const staff = [{ key: 'dev-dana-000000000000', name: 'דנה' }, { key: 'dev-avi-0000000000000', name: 'אבי' }];
-    devShiftOps = SH.shiftOps(SH.memoryShifts(saved, staff, () => localSet('dev-shifts', JSON.stringify(saved))), async () => {});
+    devShiftOps = SH.shiftOps(SH.memoryShifts(saved, staff, () => localSet('dev-shifts', JSON.stringify(saved))), async () => {}, devClock(), async () => JSON.parse(localGet('dev-holidays') ?? 'null'));
   }
   return structuredClone(await devShiftOps[op](OWNER_ME, body));
 }
+/** &today=2027-04-20 in the address: as on that day. */
+const devClock = () => { const d = new URLSearchParams(location.search).get('today'); return d ? () => ({ date: d, minutes: 600 }) : undefined; };
+async function devHolidays(op, body) {
+  const H = await import('../cloud/stock/holidays.js');
+  const saved = JSON.parse(localGet('dev-holidays') ?? '{}');
+  return structuredClone(await H.holidayOps(H.memoryHolidays(saved, () => localSet('dev-holidays', JSON.stringify(saved))), devClock())[op](OWNER_ME, body));
+}
+const holidayApi = (op, body = {}) => (ord.dev ? devHolidays(op, body) : ordCall(op, body));
 async function devReqs(op, body) {
   // Photos stay in this browser: the address is the picture itself.
   const P = await import('../cloud/stock/photos.js');
@@ -3569,6 +3577,7 @@ const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
 const ROSTER_ERRORS = {
   'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן.', 'too many': 'במשמרת יש רק עובד אחד.',
   'bad time': 'השעה לא תקינה.', 'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
+  'closed day': 'ביום הזה החנות סגורה, אז אי אפשר לשבץ.',
 };
 const roster = { week: null, w: undefined, loading: false, busy: false };
 function rosterLoad() {
@@ -3602,6 +3611,69 @@ const shiftTags = (d, slot, double) => {
 const shiftHours = (from, to) => (from && to ? ltr(`${from}–${to}`) : from ? ['מ-', ltr(from)] : to ? ['עד ', ltr(to)] : null);
 const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>';
 
+// --- the holidays (owner, 2026-12-26; cloud/stock/holidays.js): in the shifts, and the owner's list of them ---
+const holChip = (e, tail = '') => h('span', { class: `hol hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), e.name + tail);
+const holStore = (status, text) => (text ? h('span', { class: `hol-store ${status}` }, text) : null);
+const HOL_STATUS = [['closed', 'סגור'], ['early', 'נסגר מוקדם'], ['regular', 'פתוח כרגיל'], ['none', 'בלי ציון']];
+const HOL_ERRORS = { 'bad time': 'השעה לא תקינה.', 'unknown holiday': 'החג לא נמצא. רענן.', 'bad move': 'אפשר להזיז עד יומיים.' };
+const holidays = { data: undefined, loading: false, all: false };
+function holidaysLoad() {
+  if (holidays.loading || !ordConfigured()) return;
+  holidays.loading = true;
+  // An older server has no such list: the card is not shown.
+  holidayApi('holidays').then((r) => { holidays.data = r.holidays; }, (e) => { holidays.data = { error: e.message }; })
+    .finally(() => { holidays.loading = false; empRedraw(); });
+}
+async function holidaySet(body) {
+  try { holidays.data = (await holidayApi('holidaySet', body)).holidays; rosterLoad(); return true; }
+  catch (e) { alert(HOL_ERRORS[e.message] ?? e.message); return false; }
+}
+/** The hours the store may close at, every half an hour; none: not said. */
+function closeSelect(value, none, onchange) {
+  const hours = Array.from({ length: 25 }, (_, i) => `${String(8 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+  if (value && !hours.includes(value)) hours.push(value);
+  return h('select', { class: 'search hol-hour', onchange: (e) => onchange(e.target.value) }, h('option', { value: '' }, none), hours.sort().map((x) => h('option', { value: x, selected: x === value || null }, x)));
+}
+function holidaysCard() {
+  const d = holidays.data;
+  if (d === undefined) holidaysLoad();
+  if (!d || d.error) return null;
+  const on = d.list.filter((x) => !x.off), off = d.list.filter((x) => x.off), few = holidays.all ? on : on.slice(0, 8);
+  const row = (x) => h('button', { class: `hol-item hk ${x.kind}`, type: 'button', onclick: () => holidayDialog(x) },
+    h('span', { class: 'ic', 'aria-hidden': 'true' }, x.icon),
+    h('span', { class: 'grow' }, h('b', {}, x.name), h('span', { class: 'mn-small muted' }, x.end ? `${shortDate(x.date)} עד ${shortDate(x.end)}` : shortDate(x.date), ' · ', d.kinds[x.kind], x.move && !x.exact ? ' · התאריך משוער' : '')),
+    x.end ? null : x.off ? h('span', { class: 'hol-store' }, 'מוסתר') : holStore(x.status, x.status === 'early' && x.close ? `נסגר ב-${x.close}` : x.status === 'none' ? 'בלי ציון' : HOL_STATUS.find(([k]) => k === x.status)[1]));
+  return h('section', { class: 'card cc-card' },
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, micon('calendar')), h('h2', {}, 'חגים וימים מיוחדים')),
+    h('p', { class: 'muted' }, 'מופיעים בסידור המשמרות ובמסך הבית של העובדים, שם גם עם המלצה לברכה. לחיצה על יום משנה אותו, לכל השנים.'),
+    field('שעת סגירה בכל ערב חג', closeSelect(d.eveClose, 'שעה לפני כניסת החג', async (v) => { if (await holidaySet({ eveClose: v })) toast('נשמר'); render(); })),
+    d.eveClose ? null : h('p', { class: 'mn-small muted' }, 'השעה מחושבת לכל ערב חג לפי השקיעה בחיפה. ביום שישי לא יאוחר מ-15:30.'),
+    h('div', { class: 'hol-list' }, few.map(row)),
+    on.length > 8 ? h('button', { class: 'text', type: 'button', onclick: () => { holidays.all = !holidays.all; render(); } }, holidays.all ? 'הצג פחות' : `הצג את כל ${on.length} הימים`) : null,
+    off.length ? h('details', { class: 'emp-off' }, h('summary', {}, h('span', { class: 'muted' }, `מוסתרים (${off.length})`)), h('div', { class: 'hol-list' }, off.map(row))) : null);
+}
+/** One holiday: what the store does on it, its own closing hour, whether it shows; a Muslim one is moved with the moon. */
+function holidayDialog(x) {
+  let dlg = null, status = x.status, close = x.own, by = x.moved ?? 0;
+  const show = h('input', { type: 'checkbox', role: 'switch', checked: !x.off || null });
+  const hourRow = field('שעת סגירה', closeSelect(close, 'כמו בכל ערב חג', (v) => { close = v; }));
+  const draw = () => { hourRow.style.display = status === 'early' ? '' : 'none'; };
+  const save = async () => {
+    const changed = { ...(status !== x.status ? { status } : {}), ...(close !== x.own ? { close } : {}), ...(show.checked === x.off ? { off: !show.checked } : {}) };
+    if (Object.keys(changed).length && !(await holidaySet({ id: x.id, ...changed }))) return;
+    if (by !== (x.moved ?? 0) && !(await holidaySet({ move: x.move, days: by }))) return;
+    dlg.close(); toast('נשמר'); render();
+  };
+  draw();
+  dlg = ordDialog(`${x.icon} ${x.name}`, h('div', { class: 'mn-form' },
+    h('div', { class: 'mn-small muted' }, shortDate(x.date)),
+    x.greet ? h('p', {}, `ברכה מומלצת ל${x.greet.to}: `, h('b', {}, `״${x.greet.text}״`)) : null, x.note ? h('p', { class: 'muted' }, x.note) : null,
+    x.end ? null : [h('div', { class: 'mn-small muted' }, 'החנות ביום הזה:'), segRow(HOL_STATUS, status, (v) => { status = v; draw(); }), hourRow],
+    x.move ? [h('div', { class: 'mn-small muted' }, 'התאריך לפי הירח, ואפשר להזיז אותו השנה:'), segRow([[-1, 'יום קודם'], [0, 'כמו בלוח'], [1, 'יום אחרי']], by, (v) => { by = v; })] : null,
+    h('label', { class: 'emp-check' }, show, h('span', { class: 'grow' }, 'להציג לעובדים'))),
+  [closeBtn('ביטול'), h('button', { class: 'button primary', type: 'button', onclick: save }, 'שמור')]);
+}
+
 function rosterTab() {
   const w = roster.w;
   if (w === undefined) rosterLoad();
@@ -3611,6 +3683,7 @@ function rosterTab() {
   if (w.error) return card(h('p', { class: 'error' }, ROSTER_ERRORS[w.error] ?? w.error), h('button', { class: 'text', type: 'button', onclick: () => goWeek(null) }, 'לשבוע הזה'));
   const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
   const cells = w.days.flatMap((d, i) => [
+    ...(d.events?.length ? [h('div', { class: 'hol-band' }, d.events.map((e) => holChip(e)), holStore(d.store.status, d.store.text))] : []),
     h('div', { class: 'rs-day' + (d.today ? ' today' : '') }, d.name, h('span', {}, shortDate(d.date))),
     // Saturday the store is closed: no shifts.
     ...(d.closed ? [h('div', { class: 'rs-cell double closed' }, 'סגור')] : shiftBoxes(d).map(([slot, name, c, double]) => {
@@ -3630,6 +3703,7 @@ function rosterTab() {
       h('div', { class: 'grow rs-week-t' }, h('b', {}, ltr(w.title)), h('span', { class: 'mn-small muted' }, rel)),
       h('button', { class: 'text', type: 'button', 'aria-label': 'שבוע הבא', onclick: () => goWeek(w.next) }, '←')),
     w.week !== w.now ? h('button', { class: 'text', type: 'button', onclick: () => goWeek(w.now) }, 'חזרה לשבוע הזה') : null,
+    w.spans?.length ? h('div', { class: 'hol-band' }, w.spans.map((e) => holChip(e, ` · עד ${shortDate(e.end)}`))) : null,
     h('div', { class: 'rs-grid' }, h('div', {}), SLOTS.map(([, name]) => h('div', { class: 'rs-hd' }, name)), cells),
     h('p', { class: 'mn-small muted' }, w.changed ? `עודכן לאחרונה ע"י ${w.changed.mine ? 'אותך' : w.changed.name}, ${whenText(w.changed.at)}` : 'הסידור של השבוע הזה עוד ריק. לחץ על משמרת כדי לשבץ.'),
     h('button', { class: 'button outlined ord-wide', type: 'button', onclick: async () => {
@@ -4168,7 +4242,7 @@ function employeesView(query) {
   // The customers' debts (owner, 2026-12-16): to see them and to delete one, as on the employees' page.
   const tabs = tabRow([[micon('list'), 'חודש'], [micon('person'), 'צוות'], [micon('card'), 'חובות'], [micon('calendar'), 'משמרות'], [oicon('cart'), 'בקשות']], tab, (i) => { location.hash = link(i); });
   const body = h('div', { class: 'mn' }, tab === 0 ? empMonthCard(ym, day, today, link) : tab === 1 ? teamTab(link) : tab === 2 ? debtsTab(link, query.get('c'))
-    : tab === 3 ? rosterTab() : requestsTab(link, query.get('r')));
+    : tab === 3 ? [rosterTab(), holidaysCard()] : requestsTab(link, query.get('r')));
   onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(TABS.length - 1, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
   // The debts tab has its own heading; the page's title would sit under the tabs (owner, 2026-12-17).
   return page('employees', tab === 2 ? null : 'עובדים', null, tabs, body);
