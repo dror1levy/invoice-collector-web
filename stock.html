@@ -4559,7 +4559,7 @@
         h('div', { class: 'gd-top' }, h('h2', {}, goodsName(d)), h('span', {}, `הוזמן ב-${ddmm(d.day)}`)),
         h('div', {}, d.bill ? (n === 1 ? 'מוצר אחד אמור להגיע' : `${n} מוצרים אמורים להגיע`) : n === 1 ? 'הוזמן מוצר אחד' : `הוזמנו ${n} מוצרים`),
         // A supplier whose invoices list no products is always counted by the order: nothing to say of the invoice.
-        !d.compares ? null : d.bill ? h('span', { class: 'gd-tag in' }, 'החשבונית כבר כאן') : h('span', { class: 'gd-tag' }, d.photo ? 'החשבונית צולמה, אבל לא נקראה' : 'עוד אין חשבונית'),
+        !d.compares ? null : d.bill ? h('span', { class: 'gd-tag in' }, d.bill.photo ? 'החשבונית כבר צולמה' : 'החשבונית במערכת, לא צריך לצלם') : h('span', { class: 'gd-tag' }, d.photo ? 'החשבונית צולמה ולא נקראה, סופרים לפי ההזמנה' : 'אין חשבונית. אם יש בארגז, מצלמים'),
         h('div', { class: 'gd-acts' },
           // "All of it came" is only inside, after the products were seen (owner, 2026-12-26).
           d.bill || d.photo ? h('button', { class: 'dark', onclick: () => goodsCount(d) }, 'לבדוק מוצרים')

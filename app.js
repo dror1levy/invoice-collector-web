@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=147';
-import { Data } from './data.js?v=147';
-import { timeChart } from './charts.js?v=147';
-import * as M from './money.js?v=147';
-import { account, matchAll, merge, parseStatement } from './card.js?v=147';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=147';
-import * as S from './orders.js?v=147';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=147';
-import * as Pay from './pay.js?v=147';
-import * as R from './rises.js?v=147';
-import { drawOrder } from './orderpic.js?v=147';
+import { CONFIG } from './config.js?v=148';
+import { Data } from './data.js?v=148';
+import { timeChart } from './charts.js?v=148';
+import * as M from './money.js?v=148';
+import { account, matchAll, merge, parseStatement } from './card.js?v=148';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=148';
+import * as S from './orders.js?v=148';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=148';
+import * as Pay from './pay.js?v=148';
+import * as R from './rises.js?v=148';
+import { drawOrder } from './orderpic.js?v=148';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=147';
+} from './logic.js?v=148';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5869,8 +5869,8 @@ function deliverySub(d) {
   const n = d.rows.filter((x) => x.problem).length;
   if (d.state === 'problem') return `${n === 1 ? 'מוצר אחד לא תואם' : `${n} מוצרים לא תואמים`}, הוזמן ${dayText(d.day)}`;
   if (d.closed) return `הוזמן ${dayText(d.day)}, טופל`;
-  if (d.came) return d.compares && !isBilled(d) ? 'סומן מה הגיע, עוד אין חשבונית' : `הוזמן ${dayText(d.day)}, הגיע`;
-  return `הוזמן ${dayText(d.day)}, ${!d.compares ? 'בדרך' : isBilled(d) ? 'החשבונית כבר כאן' : d.unread ? 'החשבונית לא נקראה' : 'עוד אין חשבונית'}`;
+  if (d.came) return d.compares && !isBilled(d) ? 'סומן מה הגיע, החשבונית עוד לא התקבלה' : `הוזמן ${dayText(d.day)}, הגיע`;
+  return `הוזמן ${dayText(d.day)}, ${!d.compares ? 'בדרך' : isBilled(d) ? 'החשבונית התקבלה' : d.unread ? 'החשבונית התקבלה, המוצרים לא נקראו' : 'החשבונית עוד לא התקבלה'}`;
 }
 /** Its stages, as small dots: ordered, on the invoice, came; red where something doesn't match. */
 function deliveryDots(d) {
@@ -5897,7 +5897,7 @@ function deliveryView(d, r) {
     d.photo?.failed && !isBilled(d) ? h('p', { class: 'rcv-note' }, `${d.photo.by} העלה חשבונית שלא נקראה. היא תיקלט בטלפון שלך כרגיל.`) : null,
     h('div', { class: 'rcv-head' }, h('span'), h('div', { class: 'rcv-cols' },
       col('הזמנתי', dayText(d.day)),
-      d.compares ? col('בחשבונית', !inv ? 'עוד אין' : inv.photo ? `${invText} (צילום של ${d.photo.by})` : inv.documentId != null
+      d.compares ? col('בחשבונית', !inv ? 'עוד לא התקבלה' : inv.photo ? `${invText} (צילום של ${d.photo.by})` : inv.documentId != null
         ? h('a', { href: `#/doc/${inv.documentId}` }, invText || 'לחשבונית', d.invoices.length > 1 ? ` ועוד ${d.invoices.length - 1}` : null) : invText) : null,
       col('הגיע', d.came ? `${d.came.by}, ${dayText(dayOf(d.came.at))} ${new Date(d.came.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'עוד לא סומן')), h('span')),
     h('ul', {}, d.rows.map((x) => deliveryRow(d, x))),
@@ -5948,7 +5948,7 @@ function deliveryChain(d, x) {
   if (d.compares) step(x.billed, x.unsure);
   // The employee marked it came, without a number.
   if (d.came && x.arrived == null && x.line && x.verdict.kind !== 'waiting') step(last, true); else step(x.arrived, false);
-  const label = [x.line ? `הזמנתי ${unkept ? 'כמות לא ידועה' : q(x.ordered)}` : 'לא הוזמן', d.compares ? (x.billed == null ? 'עוד אין חשבונית' : `בחשבונית ${x.unsure ? 'כמות לא ברורה' : q(x.billed)}`) : null,
+  const label = [x.line ? `הזמנתי ${unkept ? 'כמות לא ידועה' : q(x.ordered)}` : 'לא הוזמן', d.compares ? (x.billed == null ? 'החשבונית עוד לא התקבלה' : `בחשבונית ${x.unsure ? 'כמות לא ברורה' : q(x.billed)}`) : null,
     x.arrived == null ? 'עוד לא סומן שהגיע' : `הגיע ${q(x.arrived)}`].filter(Boolean).join(', ');
   return h('div', { class: 'rcv-chain', role: 'img', 'aria-label': label }, out);
 }
