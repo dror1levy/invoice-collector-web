@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compares, stateOf } from './orders.js';
-import { billsToSend, receiving, verdictOf } from './receiving.js';
+import { billsToSend, markOf, receiving, verdictOf } from './receiving.js';
 
 const at = (day, hour = '10:00') => Date.parse(`${day}T${hour}:00+02:00`);
 const NOW = at('2026-12-26');
@@ -197,4 +197,18 @@ test('the comparison is on for the suppliers who list their products, unless set
   for (const title of ['גואה', 'לוחמים ישראל בע"מ', 'צרפתי מעלות בע"מ', 'קלאסיג וייפ', 'אילן - מחסנית', '']) assert.ok(!compares({ title }), title);
   assert.ok(!compares({ title: 'VAPE STATION', compare: false }));
   assert.ok(compares({ title: 'גואה', compare: true }));
+});
+
+test('the label of a row: short, exact or over, and by how many', () => {
+  const m = (ordered, billed, arrived, more = {}) => { const row = { line: true, ordered, billed, arrived, ...more }; const x = markOf({ ...row, verdict: verdictOf(row) }); return x && x.kind + (x.n ?? ''); };
+  assert.deepEqual([m(8, 8, 8), m(8, 8, null), m(8, null, 8)], ['exact', 'exact', 'exact']);
+  assert.deepEqual([m(8, 8, 6), m(8, 6, null), m(8, 0, null), m(8, 0, 0), m(8, null, 0), m(8, null, 5)], ['short2', 'short2', 'short8', 'short8', 'short8', 'short3']);
+  assert.deepEqual([m(8, 8, 9), m(8, 10, null), m(8, 0, 8), m(null, 3, 3, { line: false }), m(null, 0, 1, { line: false })], ['over1', 'over2', 'over8', 'over3', 'over1']);
+  // Not known: no label.
+  assert.deepEqual([m(8, null, null), m(8, 8, null, { unsure: true }), m(null, 3, 3), m(null, 0, 0, { line: false })], [null, null, null, null]);
+});
+
+test('a row leads to its product, one off the invoice too', () => {
+  const [d] = run([ordered('m', '1:mango', 10, '2026-12-20')], supplier([['2026-12-22', { mango: 10, berry: 5 }]])).deliveries;
+  assert.deepEqual(d.rows.map((r) => [r.key, r.pid]).sort(), [['m', '1:mango'], ['u:1:berry', '1:berry']]);
 });

@@ -4,7 +4,7 @@
 // An order is the reports sent to a supplier together (web/orders.js); an invoice's products come from
 // the invoices' catalog (logic.js). The two are matched by the product: the shared list's id is the
 // supplier's group and the catalog's key.
-import { normalize, root, shown, shortName } from './orders.js?v=144';
+import { normalize, root, shown, shortName } from './orders.js?v=146';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
@@ -161,6 +161,17 @@ export function verdictOf({ line, ordered, billed, arrived, unsure }) {
   return got < ordered ? say(both ? 'sentLess' : arrived != null ? 'missing' : 'billLess', n) : say(both ? 'sentMore' : arrived != null ? 'cameMore' : 'billMore', n);
 }
 
+/**
+ * A row's label: {kind: 'short' | 'exact' | 'over', n}, as [verdictOf] tells it (against the invoice when
+ * what came differs from it, else against the order). Null: nothing to say yet, or a number is not known.
+ */
+export function markOf(row) {
+  const { kind, n, good } = row.verdict, got = row.arrived ?? (row.unsure ? null : row.billed);
+  if (good) return row.line && row.ordered != null && got === row.ordered ? { kind: 'exact', n: null } : null;
+  if (['charged', 'notSent', 'sentLess', 'notOnInvoice', 'billLess', 'notCame', 'missing'].includes(kind)) return { kind: 'short', n: n ?? row.ordered };
+  return { kind: 'over', n: n ?? row.arrived ?? row.billed };
+}
+
 /** A delivery's products, those to look at first: what was ordered, what the invoices say and what came. */
 function rowsOf(x, s, all, today) {
   const came = x.receipt?.came ?? null, bill = x.fallback;
@@ -171,6 +182,8 @@ function rowsOf(x, s, all, today) {
     const b = billed.get(d.id);
     const row = {
       key: d.id, line: true, title: d.title, ordered: d.qty,
+      // Its page: the product's, or that of the one the invoices name so.
+      pid: d.unnamed || d.unit?.startsWith('text:') ? d.product?.id ?? null : d.unit,
       billed: bill ? (b ? b.qty ?? d.qty ?? 0 : 0) : d.billed, unsure: bill ? !!b && b.qty == null : d.unsure,
       // Not among what was counted: not on the invoice and nobody said it came; ordered after the count: not known.
       arrived: !came ? null : arrived.has(d.id) ? arrived.get(d.id).qty : came.at >= d.at ? 0 : null,
@@ -194,7 +207,9 @@ function rowsOf(x, s, all, today) {
   for (const row of out) {
     const p = row.line ? null : s.product(row.key.slice(2));
     if (p) row.title = shown(p);
+    if (!row.line) row.pid = row.key.startsWith('u:') ? row.key.slice(2) : null;
     row.verdict = verdictOf(row);
+    row.mark = markOf(row);
     const got = row.arrived ?? (row.unsure ? null : row.billed);
     row.short = row.line && row.ordered != null && got != null && got < row.ordered ? Math.round((row.ordered - got) * 100) / 100 : 0;
     // Dealt with: called off, ordered again, or the owner says it came.

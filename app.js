@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=144';
-import { Data } from './data.js?v=144';
-import { timeChart } from './charts.js?v=144';
-import * as M from './money.js?v=144';
-import { account, matchAll, merge, parseStatement } from './card.js?v=144';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=144';
-import * as S from './orders.js?v=144';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=144';
-import * as Pay from './pay.js?v=144';
-import * as R from './rises.js?v=144';
-import { drawOrder } from './orderpic.js?v=144';
+import { CONFIG } from './config.js?v=146';
+import { Data } from './data.js?v=146';
+import { timeChart } from './charts.js?v=146';
+import * as M from './money.js?v=146';
+import { account, matchAll, merge, parseStatement } from './card.js?v=146';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=146';
+import * as S from './orders.js?v=146';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=146';
+import * as Pay from './pay.js?v=146';
+import * as R from './rises.js?v=146';
+import { drawOrder } from './orderpic.js?v=146';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=144';
+} from './logic.js?v=146';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5838,7 +5838,11 @@ const VERDICT = {
   notOnInvoice: () => 'הוזמן ולא מופיע בחשבונית', billLess: (n) => `בחשבונית ${n} פחות`, billMore: (n) => `בחשבונית ${n} יותר`,
   notCame: () => 'לא הגיע', missing: (n) => (n === '1' ? 'חסר אחד' : `חסרים ${n}`), cameMore: (n) => (n === '1' ? 'הגיע אחד יותר' : `הגיעו ${n} יותר`),
 };
-const verdictText = (v) => VERDICT[v.kind](v.n == null ? null : S.quantity(v.n));
+// What the label says already is not said again.
+const verdictText = (v) => (['ok', 'missing', 'cameMore'].includes(v.kind) ? null : VERDICT[v.kind](v.n == null ? null : S.quantity(v.n)));
+/** Short, exact or over (owner, 2026-12-26): a color of its own for each. */
+const MARK = { short: 'חוסר', exact: 'מדויק', over: 'עודף' };
+const markView = (m) => (m ? h('em', { class: `mk ${m.kind}` }, m.n == null ? MARK[m.kind] : `${MARK[m.kind]} ${S.quantity(m.n)}`) : null);
 
 function receivingTab(s) {
   if (!state.data) return [sectionCard({ tone: 'info' }, h('p', {}, 'החשבוניות עוד לא נטענו.'))];
@@ -5896,9 +5900,29 @@ function deliveryView(d, r) {
       col('הגיע', d.came ? `${d.came.by}, ${dayText(dayOf(d.came.at))} ${new Date(d.came.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'עוד לא סומן')), h('span')),
     h('ul', {}, d.rows.map((x) => deliveryRow(d, x))),
     h('div', { class: 'rcv-foot' },
-      !d.came && !d.closed && d.day >= dayOf(Date.now() - 45 * 864e5) ? h('button', { class: 'text', type: 'button', onclick: () => ordChange('arrived', { id: d.id, all: true }) }, 'סמן שהכול הגיע') : null,
+      !d.came && !d.closed && d.day >= dayOf(Date.now() - 45 * 864e5) ? h('button', { class: 'text', type: 'button', onclick: () => allCame(d) }, 'סמן שהכול הגיע') : null,
       d.state === 'problem' ? h('button', { class: 'text', type: 'button', onclick: () => ordChange('deliveryClose', { id: d.id, done: true }) }, 'טיפלתי בהבדלים') : null,
       d.closed ? h('button', { class: 'text', type: 'button', onclick: () => ordChange('deliveryClose', { id: d.id, done: false }) }, 'פתח שוב') : null));
+}
+
+/** All of it came: asked first, with how many that is (owner, 2026-12-26: marked by mistake, a shortage is never found). */
+function allCame(d) {
+  const due = d.rows.map((x) => (x.unsure ? null : x.billed ?? x.ordered)).filter((q) => q !== 0);
+  const units = due.reduce((t, q) => t + (q ?? 0), 0), blind = due.filter((q) => q == null).length;
+  ordDialog('הכול הגיע?', h('p', {}, `${units === 1 ? 'יחידה אחת' : `${S.quantity(units)} יחידות`}, ${due.length === 1 ? 'מוצר אחד' : `${due.length} מוצרים`}.`,
+    blind ? (blind === 1 ? ' למוצר אחד אין כמות.' : ` ל-${blind} מוצרים אין כמות.`) : '', ' לסמן רק אחרי שספרו.'),
+  [dlgButton('ביטול'), dlgButton('כן, הכול הגיע', () => ordChange('arrived', { id: d.id, all: true }), 'primary')]);
+}
+
+/** Opens a row's product: its page among the suppliers, or what the shared list has of it. Null when neither knows it. */
+function productOpener(pid) {
+  if (!pid) return null;
+  const s = ord.state, ids = [pid, s.product(pid)?.id];
+  for (const sup of state.data?.catalog() ?? []) for (const p of [...sup.products, ...(sup.pending ?? [])]) {
+    if ([p.key, ...(p.formerKeys ?? [])].some((k) => ids.includes(`${sup.groupId}:${k.slice(0, 100)}`))) return () => { location.hash = `#/product/${sup.groupId}/${encodeURIComponent(p.key)}`; };
+  }
+  const p = s.product(pid);
+  return p ? () => productDialog(p, s) : null;
 }
 
 /** A product's three numbers, joined where they are the same and parted by the difference where they aren't. */
@@ -5908,7 +5932,7 @@ function deliveryChain(d, x) {
   const node = (v, cls) => h('span', { class: `n ${cls}` }, v);
   const link = (a, b, known) => {
     const n = known ? diff(a, b) : 0;
-    return h('span', { class: known ? (n ? 'gap' : 'same') : 'open', dir: 'ltr' }, n ? `${n > 0 ? '+' : '−'}${q(Math.abs(n))}` : null);
+    return h('span', { class: known ? (n ? `gap${n > 0 ? ' over' : ''}` : 'same') : 'open', dir: 'ltr' }, n ? `${n > 0 ? '+' : '−'}${q(Math.abs(n))}` : null);
   };
   const unkept = x.line && x.ordered == null;
   const out = [node(unkept ? '?' : q(x.ordered ?? 0), x.line ? 'on' : 'ring')];
@@ -5916,7 +5940,7 @@ function deliveryChain(d, x) {
   const step = (v, unsure) => {
     if (v == null) { out.push(link(0, 0, false), node('', 'none')); return; }
     const known = sure && !unsure;
-    out.push(known || unkept ? link(last, unkept ? last : v, true) : link(0, 0, true), node(unsure ? '?' : q(v), known && diff(last, v) ? 'bad' : v ? 'on' : 'ring'));
+    out.push(known || unkept ? link(last, unkept ? last : v, true) : link(0, 0, true), node(unsure ? '?' : q(v), known && diff(last, v) ? (v > last ? 'bad over' : 'bad') : v ? 'on' : 'ring'));
     last = v; sure = !unsure;
   };
   if (d.compares) step(x.billed, x.unsure);
@@ -5930,11 +5954,12 @@ function deliveryChain(d, x) {
 function deliveryRow(d, x) {
   const settle = (how) => ordChange('settle', { id: x.key, how, qty: x.short });
   const acts = x.settled ? pill(RCV_SETTLED[x.settled], 'neutral')
-    : x.problem && x.short > 0 ? [x.again ? pill('כבר בהזמנה הבאה', 'info') : h('button', { class: 'primary', type: 'button', onclick: () => settle('again') }, `הזמן שוב ${S.quantity(x.short)}`),
+    : x.problem && x.short > 0 ? [x.again ? pill('כבר בהזמנה הבאה', 'neutral') : h('button', { class: 'primary', type: 'button', onclick: () => settle('again') }, `הזמן שוב ${S.quantity(x.short)}`),
       h('button', { class: 'text', type: 'button', onclick: () => settle('cancelled') }, 'לא צריך')] : null;
-  const says = verdictText(x.verdict);
+  const says = verdictText(x.verdict), open = productOpener(x.pid);
   return h('li', { class: x.verdict.good || x.settled ? 'good' : null },
-    h('div', { class: 'what' }, h('b', {}, x.title), says ? h('span', {}, says) : null,
+    h('div', { class: 'what' }, h('b', {}, open ? h('button', { type: 'button', onclick: open }, x.title) : x.title),
+      x.mark || says ? h('div', { class: 'says' }, markView(x.mark), says ? h('span', {}, says) : null) : null,
       x.handwritten ? h('small', {}, 'נכתב ידנית, לא מזוהה בחשבוניות') : null, x.unnamed && x.billed != null ? h('small', {}, 'הסוג לא כתוב בחשבונית') : null),
     deliveryChain(d, x), h('div', { class: 'acts' }, acts));
 }
