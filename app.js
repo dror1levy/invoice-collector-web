@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=149';
-import { Data } from './data.js?v=149';
-import { timeChart } from './charts.js?v=149';
-import * as M from './money.js?v=149';
-import { account, matchAll, merge, parseStatement } from './card.js?v=149';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=149';
-import * as S from './orders.js?v=149';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=149';
-import * as Pay from './pay.js?v=149';
-import * as R from './rises.js?v=149';
-import { drawOrder } from './orderpic.js?v=149';
+import { CONFIG } from './config.js?v=150';
+import { Data } from './data.js?v=150';
+import { timeChart } from './charts.js?v=150';
+import * as M from './money.js?v=150';
+import { account, matchAll, merge, parseStatement } from './card.js?v=150';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=150';
+import * as S from './orders.js?v=150';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=150';
+import * as Pay from './pay.js?v=150';
+import * as R from './rises.js?v=150';
+import { drawOrder } from './orderpic.js?v=150';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=149';
+} from './logic.js?v=150';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6017,11 +6017,11 @@ function deliveryRow(d, x) {
   const acts = x.settled ? pill(RCV_SETTLED[x.settled], 'neutral')
     : x.problem && x.short > 0 ? [x.again ? pill('כבר בהזמנה הבאה', 'neutral') : h('button', { class: 'primary', type: 'button', onclick: () => settle('again') }, `הזמן שוב ${S.quantity(x.short)}`),
       h('button', { class: 'text', type: 'button', onclick: () => settle('cancelled') }, 'לא צריך')] : null;
-  const says = verdictText(x.verdict), open = productOpener(x.pid);
+  const says = verdictText(x.verdict), open = productOpener(x.pid), image = ord.state.product(x.pid)?.image;
   return h('li', { class: x.verdict.good || x.settled ? 'good' : null },
-    h('div', { class: 'what' }, h('b', {}, open ? h('button', { type: 'button', onclick: open }, x.title) : x.title),
+    h('div', { class: 'what' }, image ? h('img', { class: 'thumb', src: image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }), h('div', {}, h('b', {}, open ? h('button', { type: 'button', onclick: open }, x.title) : x.title),
       x.mark || says ? h('div', { class: 'says' }, markView(x.mark), says ? h('span', {}, says) : null) : null,
-      x.handwritten ? h('small', {}, 'נכתב ידנית, לא מזוהה בחשבוניות') : null, x.unnamed && x.billed != null ? h('small', {}, 'הסוג לא כתוב בחשבונית') : null),
+      x.handwritten ? h('small', {}, 'נכתב ידנית, לא מזוהה בחשבוניות') : null, x.unnamed && x.billed != null ? h('small', {}, 'הסוג לא כתוב בחשבונית') : null)),
     deliveryChain(d, x), h('div', { class: 'acts' }, acts));
 }
 

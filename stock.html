@@ -810,8 +810,10 @@
     .gd-list { list-style: none; margin: 0; padding: 0; }
     .gd-list li { display: flex; align-items: center; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--line); min-height: 80px; box-sizing: border-box; }
     .gd-list .t, .gd-absent .t { flex: 1; min-width: 0; } .gd-list .t b, .gd-absent .t b { display: block; font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; } .gd-list .t span, .gd-absent .t span { color: var(--ink-2); font-size: 14px; }
-    .gd-list li > button { width: 46px; height: 46px; flex: none; border-radius: 50%; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: 24px; line-height: 1; padding: 0; }
-    .gd-list input { width: 54px; flex: none; text-align: center; font: inherit; font-size: 24px; font-weight: 800; padding: 6px 0; border: 0; border-radius: 10px; background: none; color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .gd-list input::-webkit-inner-spin-button { appearance: none; } .gd-list input:focus { background: var(--surface-2); }
+    .gd-list .ph, .gd-absent .ph { background: var(--surface-2); } .gd-absent .ph { background: var(--line); }
+    .gd-list li > button { width: 42px; height: 42px; flex: none; border-radius: 50%; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: 24px; line-height: 1; padding: 0; }
+    .gd-list input { width: 44px; flex: none; text-align: center; font: inherit; font-size: 24px; font-weight: 800; padding: 6px 0; border: 0; border-radius: 10px; background: none; color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .gd-list input::-webkit-inner-spin-button { appearance: none; } .gd-list input:focus { background: var(--surface-2); }
+    @media (max-width: 359px) { .gd-list li { flex-wrap: wrap; justify-content: flex-end; } .gd-list .t { flex: 1 0 calc(100% - 60px); } }
     .gd-list .says { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; } .gd-name { border: 0; background: none; padding: 4px 0; margin: -4px 0; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-decoration-color: var(--outline); text-underline-offset: 4px; }
     .mk { font-style: normal; font-weight: 700; font-size: 14px; padding: 2px 12px; border-radius: 99px; white-space: nowrap; } .mk.short { background: #C62828; color: #fff; } .mk.exact { background: var(--success-bg); color: var(--success); } .mk.over { background: #1F5FBF; color: #fff; }
     .gd-list .short input { color: #C62828; } .gd-list .over input { color: #1F5FBF; } html.dark .gd-list .short input { color: #F4A59E; } html.dark .gd-list .over input { color: #B9D6F2; }
@@ -1040,7 +1042,7 @@
       if (['deliveries', 'arrived', 'billPhoto', 'bills'].includes(op)) {
         const G = await import('../cloud/stock/deliveries.js');
         const saved = JSON.parse(localStorage.getItem('dev-goods') ?? '{}');
-        const sent = (id, pid, sid, sentQty, days) => ({ id, pid, sid, sentTo: sid, sentQty, text: '', orderedAt: Date.now() - days * 864e5 });
+        const sent = (id, pid, sid, sentQty, days) => ({ id, pid, sid, sentTo: sid, sentQty, text: '', orderedAt: Math.round(performance.timeOrigin) - days * 864e5 });
         const reports = [sent('g1', 'd4', 's1', 8, 0), sent('g2', 'd5', 's1', 10, 0), sent('g3', 'd6', 's1', 5, 0), sent('g4', 'd3', 's2', 24, 0), sent('g5', 'd7', 's2', 10, 0), sent('g6', 'd2', 's2', 2, 0)];
         const cat = { suppliers: [{ id: 's1', title: 'VAPE STATION', compare: true }, { id: 's2', title: 'המרכז הקמעונאי', compare: !localStorage.getItem('dev-goods-off') }], products: devProducts };
         const disk = { async save() { return `f${Math.random()}`; }, async load() { return new Uint8Array(); }, async remove() {} };
@@ -4556,6 +4558,8 @@
     const goodsTitle = (x) => { const p = x.pid ? s.data?.products.find((y) => y.id === x.pid || y.same?.includes(x.pid)) : null; return p ? shown(p) : x.title; };
     /** Its name, tapped to its card, over the count; the numbers stay as they are. */
     const goodsLink = (x, title) => (x.pid && s.data && product(x.pid) ? h('button', { class: 'gd-name', onclick: () => { s.open = { pid: x.pid }; render(); } }, title) : title);
+    /** Its picture beside it (owner, 2026-12-26), a blank one when it has none, so that the names stay in line. */
+    const goodsPic = (x) => { const p = x.pid && s.data ? product(x.pid) : null; return p?.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy', onclick: () => { s.open = { pid: x.pid }; render(); } }) : h('span', { class: 'thumb ph' }); };
     async function loadGoods() {
       try { s.goods = await call('deliveries'); } catch (e) { if (!s.goods?.open) s.goods = { error: e.message }; }
       if ((s.tab === 'home' && !s.ts) || (s.tab === 'goods' && !s.gd)) render();
@@ -4570,14 +4574,16 @@
         return d;
       } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, לא נשמר. נסה שוב' : e.message); return null; }
     }
-    /** Opens a delivery to count: as it was marked before, else all of it as expected. */
+    /** The invoice may come after the count was saved (owner, 2026-12-26): it can still be photographed. */
+    const goodsLate = (d) => d.done && !d.bill && (!d.photo || (d.photo.failed && d.photo.more));
+    /** Opens a delivery to count: as it was marked before (what only the invoice added since is not known), else all of it as expected. */
     function goodsCount(d) {
       const was = new Map((d.came?.items ?? []).map((i) => [i.key, i.qty]));
       const known = new Set([...d.expected, ...d.absent].map((x) => x.key));
       s.gd = {
         // [d] as it is now: a reading that ends meanwhile doesn't change the numbers under one's hands.
         id: d.id, step: 'count', d,
-        counts: Object.fromEntries([...d.expected.map((x) => [x.key, was.has(x.key) ? was.get(x.key) : x.qty]), ...d.absent.filter((x) => was.has(x.key)).map((x) => [x.key, was.get(x.key)])]),
+        counts: Object.fromEntries([...d.expected.map((x) => [x.key, was.has(x.key) ? was.get(x.key) : d.came ? null : x.qty]), ...d.absent.filter((x) => was.has(x.key)).map((x) => [x.key, was.get(x.key)])]),
         others: (d.came?.items ?? []).filter((i) => !known.has(i.key)).map((i) => ({ title: i.title, pid: i.key.startsWith('u:') ? i.key.slice(2) : null, qty: i.qty })),
       };
       render(); scrollTo(0, 0);
@@ -4611,10 +4617,11 @@
       }
       return [
         ...(g.open.length ? g.open.map(goodsCard) : [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, 'אין סחורה בדרך'), h('p', {}, 'כל הזמנה שנשלחת לספק תופיע כאן. כשהארגז מגיע, מצלמים את החשבונית ומסמנים מה הגיע.'))]),
-        ...(g.done.length ? [h('h2', { class: 'gd-h' }, 'הגיע לאחרונה'), ...g.done.map((d) => h('button', { class: 'gd-done', onclick: () => goodsCount(d) },
+        ...(g.done.length ? [h('h2', { class: 'gd-h' }, 'הגיע לאחרונה'), ...g.done.flatMap((d) => [h('button', { class: 'gd-done', onclick: () => goodsCount(d) },
           h('i', {}, '✓'), h('span', {}, h('b', {}, goodsName(d)),
             h('span', {}, `${!d.came.differences ? 'הכול הגיע' : d.came.differences === 1 ? 'הבדל אחד' : `${d.came.differences} הבדלים`}, ${d.came.mine ? 'סימנת' : `סימן ${d.came.by}`}, ${when(d.came.at)}`)),
-          h('span', { class: 'go' }, 'תיקון')))] : []),
+          h('span', { class: 'go' }, 'תיקון')),
+          goodsLate(d) ? h('button', { class: 'gd-link start', onclick: () => { s.gd = { id: d.id, step: 'bill' }; render(); scrollTo(0, 0); } }, 'הגיעה חשבונית? לצלם אותה') : null].filter(Boolean))] : []),
       ];
     }
 
@@ -4655,14 +4662,14 @@
     }
     function goodsBill(d) {
       const pick = billPickers(d, false);
-      return [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, 'יש חשבונית בארגז?'), h('p', {}, d.compares ? 'מצלמים אותה קודם, ואז סופרים לפי מה שכתוב בה.' : 'מצלמים אותה קודם, ואז סופרים לפי ההזמנה.')),
+      return [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, d.done ? 'הגיעה חשבונית?' : 'יש חשבונית בארגז?'), h('p', {}, d.done ? (d.compares ? 'מצלמים אותה, והספירה ששמרת מושווית אליה.' : 'מצלמים אותה, והיא נשמרת עם ההזמנה.') : d.compares ? 'מצלמים אותה קודם, ואז סופרים לפי מה שכתוב בה.' : 'מצלמים אותה קודם, ואז סופרים לפי ההזמנה.')),
         h('div', { class: 'gd-col' }, pick(true, 'צלם חשבונית', 'gd-big dark'), pick(false, 'בחר תמונה או קובץ', 'gd-big'),
-          h('button', { class: 'gd-link', onclick: () => goodsCount(d) }, 'אין חשבונית, לספור לפי ההזמנה'))];
+          h('button', { class: 'gd-link', onclick: () => goodsCount(d) }, d.done ? 'לספירה ששמרת' : 'אין חשבונית, לספור לפי ההזמנה'))];
     }
     function goodsReading(d) {
       const { before } = s.gd;
       return [h('div', { class: 'gd-mid busy' }, BILL_ART(), h('h2', { role: 'status' }, d.compares ? 'קורא את החשבונית' : 'שולח את החשבונית'), h('p', {}, 'כשהיא מוכנה, הספירה נפתחת לבד.')),
-        h('div', { class: 'gd-col' }, h('button', { class: 'gd-link', onclick: () => { if (before) { s.gd = before; render(); } else goodsCount(d); } }, before ? 'לא לחכות, לחזור לספירה' : 'לא לחכות, לספור לפי ההזמנה'))];
+        h('div', { class: 'gd-col' }, h('button', { class: 'gd-link', onclick: () => { if (before) { s.gd = before; render(); } else goodsCount(d); } }, before || d.done ? 'לא לחכות, לחזור לספירה' : 'לא לחכות, לספור לפי ההזמנה'))];
     }
     /** Counting: each product by the number expected of it, changed only where it differs. */
     function goodsCounting() {
@@ -4671,7 +4678,7 @@
       // [due]: how many of it are expected; null when that is not known.
       const row = (x, title, qty, due, note, set) => { const by = qty == null || due == null ? null : Math.round((qty - due) * 100) / 100;
         return h('li', { class: by ? (by < 0 ? 'short' : 'over') : null },
-        h('div', { class: 't' }, h('b', {}, goodsLink(x, title)), h('div', { class: 'says' }, by == null || (!by && !due) ? null : h('em', { class: `mk ${by < 0 ? 'short' : by ? 'over' : 'exact'}` }, by < 0 ? `חוסר ${-by}` : by ? `עודף ${by}` : 'מדויק'), h('span', {}, note))),
+        goodsPic(x), h('div', { class: 't' }, h('b', {}, goodsLink(x, title)), h('div', { class: 'says' }, by == null || (!by && !due) ? null : h('em', { class: `mk ${by < 0 ? 'short' : by ? 'over' : 'exact'}` }, by < 0 ? `חוסר ${-by}` : by ? `עודף ${by}` : 'מדויק'), h('span', {}, note))),
         h('button', { 'aria-label': `פחות ${title}`, onclick: () => { set(step(qty, -1)); render(); } }, '−'),
         // A long way to go is typed: 40 presses for a box of 48 are too many.
         h('input', { type: 'number', inputmode: 'decimal', min: '0', 'aria-label': `כמה הגיעו: ${title}`, value: qty ?? '', placeholder: '?', onfocus: (e) => e.target.select(),
@@ -4700,15 +4707,16 @@
       return [
         gd.ready ? h('div', { class: 'banner' }, h('div', { class: 't' }, 'החשבונית נקראה. אפשר לספור לפיה.'),
           h('div', { class: 'acts' }, h('button', { onclick: () => goodsCount(goodsOf(d.id)) }, 'לספור לפי החשבונית'), h('button', { onclick: () => { gd.ready = false; render(); } }, 'להמשיך כך'))) : null,
-        h('p', { class: 'gd-say' }, `${d.bill ? (d.bill.photo ? 'המספרים לפי החשבונית שצולמה' : 'המספרים לפי החשבונית') : d.photo?.failed ? 'החשבונית לא נקראה, אז המספרים לפי ההזמנה' : 'המספרים לפי ההזמנה'}. מתקנים רק מה ששונה.`),
+        h('p', { class: 'gd-say' }, `${d.done && d.bill ? 'הספירה ששמרת, מול החשבונית' : d.bill ? (d.bill.photo ? 'המספרים לפי החשבונית שצולמה' : 'המספרים לפי החשבונית') : d.photo?.failed ? 'החשבונית לא נקראה, אז המספרים לפי ההזמנה' : 'המספרים לפי ההזמנה'}. מתקנים רק מה ששונה.`),
         h('ul', { class: 'gd-list' },
           d.expected.map((x) => row(x, goodsTitle(x), gd.counts[x.key], x.qty, noteOf(x), (v) => { gd.counts[x.key] = v; })),
           came.map((x) => row(x, goodsTitle(x), gd.counts[x.key], 0, 'לא בחשבונית', (v) => { gd.counts[x.key] = v; })),
           gd.others.map((o, i) => row(o, o.pid ? goodsTitle(o) : o.title, o.qty, 0, 'לא הוזמן', (v) => { if (v === 0) gd.others.splice(i, 1); else o.qty = v; }))),
         absent.length ? h('div', { class: 'gd-absent' }, h('h2', {}, 'לא אמור להגיע'), absent.map((x) => h('div', {},
-          h('div', { class: 't' }, h('b', {}, goodsLink(x, goodsTitle(x))), h('span', {}, x.qty != null ? `הוזמנו ${x.qty}, לא בחשבונית` : 'הוזמן, לא בחשבונית')),
+          goodsPic(x), h('div', { class: 't' }, h('b', {}, goodsLink(x, goodsTitle(x))), h('span', {}, x.qty != null ? `הוזמנו ${x.qty}, לא בחשבונית` : 'הוזמן, לא בחשבונית')),
           h('button', { onclick: () => { gd.counts[x.key] = x.qty ?? 1; render(); } }, 'בכל זאת הגיע')))) : null,
         gd.adding ? goodsOther(gd) : h('button', { class: 'gd-link start', onclick: () => { gd.adding = true; render(); document.getElementById('gq')?.focus(); } }, '+ הגיע מוצר אחר'),
+        goodsLate(d) ? pick(true, 'הגיעה חשבונית? לצלם אותה', 'gd-link start') : null,
         d.photo?.more && !d.done ? pick(true, 'יש עוד עמוד לחשבונית? צלם אותו', 'gd-link start') : null,
         h('button', { class: 'gd-big dark', onclick: save }, off ? `שמור, ${off === 1 ? 'הבדל אחד' : `${off} הבדלים`}` : unknown ? 'שמור' : 'הכול הגיע'),
         d.done ? h('button', { class: 'gd-link', onclick: async () => {
