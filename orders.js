@@ -457,6 +457,7 @@ export function devStock() {
     ],
   };
   const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true, remind: true, push: true }, { key: 'dev-key-uri', name: 'אורי', active: true, remind: false, push: false }, { key: 'dev-key-old', name: 'דנה', active: false }];
+  const messages = [{ id: 'dev-message-1', text: 'מחר בבוקר מגיע משלוח גדול, צריך לפנות מקום במחסן.', at: now - 26 * H, to: [{ key: 'dev-key-uri', name: 'אורי', sent: false, seen: null }, { key: 'dev-key-noa', name: 'נועה', sent: true, seen: now - 25 * H }] }];
   let seq = 100;
   const receipts = {}, moves = {};
   const receiptOf = (id) => (receipts[id] ??= { id, day: id.slice(-10) });
@@ -469,7 +470,9 @@ export function devStock() {
     deliveryClose: (b) => { receiptOf(b.id).closed = b.done ? Date.now() : null; },
     billMove: (b) => { if (b.id) moves[b.invoice] = b.id; else delete moves[b.invoice]; },
     bills: (b) => { for (const x of b.bills) receiptOf(x.id).bill = x.rows ? x : null; },
-    employees: () => ({ employees }),
+    employees: () => ({ employees, messages: messages.slice(0, 10) }),
+    // The owner's messages (cloud/stock/messages.js).
+    message: (b) => { if (messages.some((m) => m.id === b.id)) return; messages.unshift({ id: b.id, text: b.text, at: Date.now(), to: employees.filter((e) => b.to.includes(e.key)).map((e) => ({ key: e.key, name: e.name, sent: !!e.push, seen: null })) }); },
     report: (b) => { data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
     qty: (b) => { report(b.id).qty = b.qty; },
     cancel: (b) => { data.reports = data.reports.filter((r) => r.id !== b.id); },

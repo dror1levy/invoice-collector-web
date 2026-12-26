@@ -759,6 +759,9 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-seg { display: flex; }
 .emp-seg .seg { flex: 1; }
 .emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.msg-sent { border-top: 1px solid var(--grid); padding-top: 10px; display: grid; gap: 4px; }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-to { display: flex; gap: 8px; }
 .emp-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }

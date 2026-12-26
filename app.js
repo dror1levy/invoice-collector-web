@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=148';
-import { Data } from './data.js?v=148';
-import { timeChart } from './charts.js?v=148';
-import * as M from './money.js?v=148';
-import { account, matchAll, merge, parseStatement } from './card.js?v=148';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=148';
-import * as S from './orders.js?v=148';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=148';
-import * as Pay from './pay.js?v=148';
-import * as R from './rises.js?v=148';
-import { drawOrder } from './orderpic.js?v=148';
+import { CONFIG } from './config.js?v=149';
+import { Data } from './data.js?v=149';
+import { timeChart } from './charts.js?v=149';
+import * as M from './money.js?v=149';
+import { account, matchAll, merge, parseStatement } from './card.js?v=149';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=149';
+import * as S from './orders.js?v=149';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=149';
+import * as Pay from './pay.js?v=149';
+import * as R from './rises.js?v=149';
+import { drawOrder } from './orderpic.js?v=149';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=148';
+} from './logic.js?v=149';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -4881,7 +4881,64 @@ function teamTab() {
       off.map((e) => h('div', { class: 'ord-emp off' },
         h('a', { class: 'grow', href: personLink(e.name, ym) }, e.name),
         h('button', { class: 'emp-status', type: 'button', title: 'החזר לפעיל', onclick: () => ordChange('activate', { key: e.key }) }, 'לא פעיל')))) : null),
-  reminderCard(on)];
+  messageCard(on), reminderCard(on)];
+}
+/** What the owner is writing: kept while the screen is drawn again. [off]: those not to get it; null until touched. */
+const msgNew = () => ({ id: null, text: '', off: null, sending: false, error: null, done: null });
+let msgDraft = msgNew();
+let msgAllOpen = false;
+const MSG_MAX = 500; // cloud/stock/messages.js
+/** A message the owner sends to the employees, as a notification (owner, 2026-12-26), and the last ones: who got it, who read it. */
+function messageCard(on) {
+  if (!ord.messages || !on.length) return null; // an older server
+  const d = msgDraft;
+  // Everyone, but the shop's owner's own link.
+  const off = d.off ?? new Set(on.filter((e) => e.role === 'owner').map((e) => e.key));
+  const to = () => on.filter((e) => !off.has(e.key));
+  // Another message has another id: the server sends one id once, also when the answer was lost.
+  const changed = () => { d.id = null; d.done = null; d.error = null; sync(); };
+  const send = h('button', { class: 'button primary ord-wide', type: 'button', onclick: async () => {
+    const people = to();
+    d.id ??= 'm' + crypto.randomUUID();
+    d.sending = true; d.error = null; render();
+    try {
+      await ordCall('message', { id: d.id, text: d.text.trim(), to: people.map((e) => e.key) });
+      msgDraft = { ...msgNew(), off: d.off, done: 'ההודעה נשלחה' };
+    } catch (e) { d.sending = false; d.error = 'ההודעה לא נשלחה: ' + (e.message || e); render(); return; }
+    render();
+    await ordLoading;
+    await ordLoad(false);
+  } }, oicon('send'), h('span', {}));
+  const sync = () => {
+    const n = to().length;
+    send.disabled = d.sending || !d.text.trim() || !n;
+    send.lastChild.textContent = d.sending ? 'שולח…' : !n ? 'לא נבחרו עובדים' : n === 1 ? `שלח ל${to()[0].name}` : n === on.length ? `שלח לכולם (${n})` : `שלח ל-${n} עובדים`;
+  };
+  const text = h('textarea', { class: 'search', rows: 3, maxlength: MSG_MAX, placeholder: 'למשל: מחר פותחים ב-8:00', 'aria-label': 'ההודעה', disabled: d.sending || null,
+    oninput: (ev) => { d.text = ev.target.value; changed(); } });
+  text.value = d.text;
+  sync();
+  const shown = msgAllOpen ? ord.messages : ord.messages.slice(0, 2);
+  const day = (at) => { const x = new Date(at); return x.toDateString() === new Date().toDateString() ? 'היום' : `${x.getDate()}.${x.getMonth() + 1}`; };
+  return h('section', { class: 'card cc-card' },
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('send', 22)), h('h2', {}, 'הודעה לעובדים')),
+    h('p', { class: 'muted' }, 'קופצת מיד כהתראה בטלפון, ונשארת במסך הבית של אפליקציית העובדים עד שמסמנים שקראו.'),
+    text,
+    on.map((e) => h('label', { class: 'emp-check' },
+      h('input', { type: 'checkbox', checked: !off.has(e.key) || null, disabled: d.sending || null, onchange: (ev) => { if (ev.target.checked) off.delete(e.key); else off.add(e.key); d.off = off; changed(); } }),
+      h('span', { class: 'grow' }, e.name),
+      h('span', { class: 'emp-rate' + (e.push ? ' muted' : ' missing') }, e.push ? 'ההתראות פעילות' : 'בלי התראה בטלפון'))),
+    on.some((e) => !e.push) ? h('p', { class: 'mn-small muted' }, 'מי שבלי התראה יראה את ההודעה רק כשיפתח את האפליקציה. כדי לקבל התראות לוחצים ״הפעלה״ פעם אחת, בכרטיס שמופיע אצלו במסך הבית.') : null,
+    d.error ? h('p', { class: 'error' }, d.error) : null,
+    d.done ? h('p', { class: 'mn-ok' }, '✓ ', d.done) : null,
+    send,
+    shown.map((m) => h('div', { class: 'msg-sent' },
+      h('div', { class: 'mn-small muted' }, `${day(m.at)} ${hhmm(m.at)}`),
+      h('div', { class: 'msg-text' }, m.text),
+      m.to.map((p) => h('div', { class: 'msg-to mn-small' }, h('span', { class: 'grow' }, p.name),
+        p.seen ? h('span', { class: 'mn-ok' }, `✓ נקראה ${day(p.seen)} ${hhmm(p.seen)}`)
+          : h('span', { class: p.sent ? 'muted' : 'emp-rate missing' }, p.sent ? 'נשלחה התראה, עוד לא נקראה' : p.sent === null ? 'לא ידוע אם נשלחה התראה' : 'בלי התראה, עוד לא נקראה'))))),
+    ord.messages.length > 2 ? h('button', { class: 'text', type: 'button', onclick: () => { msgAllOpen = !msgAllOpen; render(); } }, msgAllOpen ? 'הצג פחות' : `הודעות קודמות (${ord.messages.length - 2})`) : null);
 }
 /** Who gets the weekly notification to prepare the shifts (owner, 2026-12-26), and whether a phone of theirs is on for it. */
 function reminderCard(on) {
@@ -5320,7 +5377,7 @@ const ORD_AS_PICTURE = 'orders-as-picture';
 const ORD_DAYS = ["ב'", "ג'", "ד'", "ה'", "ו'", "ש'", "א'"]; // Monday first, as DayOfWeek
 const ORD_NO_SUPPLIER = 'בלי ספק (נכתב ידנית)';
 const ord = {
-  dev: null, started: false, entered: false, state: null, employees: [], loading: false, error: null, loadedAt: null, timer: null,
+  dev: null, started: false, entered: false, state: null, employees: [], messages: null, loading: false, error: null, loadedAt: null, timer: null,
   tab: 0, since: null, page: null, skipped: new Set(), recentOpen: false,
   query: '', cat: null, sub: null, model: null, family: null, pendingCode: null,
 };
@@ -5377,7 +5434,9 @@ function ordLoad(quiet = true) {
       ord.state = S.stateOf(raw);
       ordReceipts(raw);
       if (!ord.dev) localSet(ORD_CACHE, JSON.stringify(raw));
-      ord.employees = (await ordCall('employees')).employees ?? [];
+      const team = await ordCall('employees');
+      ord.employees = team.employees ?? [];
+      ord.messages = team.messages ?? null; // null: an older server
       ord.loadedAt = Date.now();
       ord.error = null;
     } catch (e) {

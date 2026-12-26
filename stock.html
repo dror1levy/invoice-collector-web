@@ -193,6 +193,10 @@
     .ctag i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
     .ctag i.mix { background: conic-gradient(#E24B4A, #EF9F27, #639922, #378ADD, #7F77DD, #E24B4A); }
     .banner .acts { display: flex; flex-direction: column; gap: 6px; }
+    /* The owner's message, until it is marked read (owner, 2026-12-26). */
+    .card.owner-msg { border: 2.5px solid var(--p, var(--primary)); }
+    .owner-msg .home-head h2 { flex: 1; }
+    .owner-msg p { margin: 6px 0 12px; font-size: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
     .banner.install { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
     .banner.install .ic img { width: 44px; height: 44px; border-radius: 10px; display: block; }
@@ -911,6 +915,8 @@
       reqs: null, reqKind: 'orders', reqAll: false, reqId: null, req: null, reqNews: null, rs: null,
       /** The stock count: the answer of "count", the search, an unknown barcode scanned, the product being counted ({pid} | {text, code} | {lid}). */
       cnt: null, cntQuery: '', cntLinking: null, ct: null, cntSeg: 'todo', cntCat: null,
+      /** The owner's messages not marked read yet, the newest first. */
+      msgs: [],
       /** This phone's notifications ("on", "off", "blocked", "install", or null: not known or not possible). */
       push: null,
     };
@@ -969,6 +975,13 @@
         const saved = JSON.parse(localStorage.getItem('dev-tasks') ?? '{}');
         const staff = Object.values(people).map((p) => ({ key: p.key ?? 'owner', name: p.name }));
         const ops = T.taskOps(T.memoryTasks(saved, staff, () => localStorage.setItem('dev-tasks', JSON.stringify(saved))));
+        return structuredClone(await ops[op](me, body));
+      }
+      if (op === 'myMessages' || op.startsWith('message')) {
+        const M = await import('../cloud/stock/messages.js');
+        const saved = JSON.parse(localStorage.getItem('dev-messages') ?? '{}');
+        const staff = Object.values(people).filter((p) => !p.owner).map((p) => ({ key: p.key, name: p.name }));
+        const ops = M.messageOps(M.memoryMessages(saved, staff, () => localStorage.setItem('dev-messages', JSON.stringify(saved))), async () => 0);
         return structuredClone(await ops[op](me, body));
       }
       if (op.startsWith('debt')) {
@@ -4340,7 +4353,7 @@
     function goTab(t) {
       if (s.tab === 'goods') s.open = null;
       s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null;
-      if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); loadGoods(); }
+      if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); loadGoods(); loadMsgs(); }
       if (t === 'goods') loadGoods();
       if (t === 'count') { s.cntQuery = ''; s.cntLinking = null; loadCount(); }
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
@@ -4402,6 +4415,28 @@
             h('span', { class: 'sw', 'aria-hidden': 'true', html: [y, p, k].map((x) => `<i style="background:#${x}"></i>`).join('') }), l[0]);
         })),
         h('button', { class: 'ghost', onclick: close }, 'סגירה'))];
+    }
+
+    // --- the owner's messages (owner, 2026-12-26) ------------------------------------------------
+    // They come as a notification, and wait here, first on home, until marked read.
+    async function loadMsgs() {
+      try { s.msgs = (await call('myMessages')).messages; } catch { return; } // the next reading, in a minute
+      if (s.tab === 'home' && idle()) render();
+    }
+    function msgCards() {
+      const read = async (m) => {
+        if (s.busy) return;
+        s.busy = true;
+        try { await call('messageSeen', { id: m.id }); s.msgs = s.msgs.filter((x) => x.id !== m.id); }
+        catch (e) { alert(e.message); }
+        finally { s.busy = false; }
+        render();
+      };
+      const day = (at) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? 'היום' : `${d.getDate()}.${d.getMonth() + 1}`; };
+      return s.msgs.map((m) => h('div', { class: 'card owner-msg' },
+        h('div', { class: 'home-head' }, h('h2', {}, 'הודעה מהבעלים'), h('span', { class: 'muted' }, `${day(m.at)} ${hhmm(m.at)}`)),
+        h('p', {}, m.text),
+        h('button', { class: 'primary', onclick: () => read(m) }, 'קראתי')));
     }
 
     // --- tasks (owner, 2026-12-17) -------------------------------------------------------------
@@ -4727,6 +4762,7 @@
       const tasks = taskList();
       const open = todo.length + tasks.open.length;
       return [
+        ...msgCards(),
         search,
         installCard(),
         pushCard(me),
@@ -4960,8 +4996,8 @@
           h('button', { onclick: hide }, s.iosHelp ? 'סגור' : 'לא עכשיו')));
     }
 
-    // Notifications on this phone (owner, 2026-12-26: each Saturday night, a reminder to prepare the
-    // shifts), also with the app closed. Offered only to those the owner chose (me.remind). The phone
+    // Notifications on this phone (owner, 2026-12-26: the owner's messages, and each Saturday night a
+    // reminder to prepare the shifts to those chosen, me.remind), also with the app closed. The phone
     // asks its own question, so only after a tap. An iPhone allows them only in the app on its home screen.
     const PUSH_SENT = 'push-sent';
     const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !DEV;
@@ -4994,19 +5030,21 @@
       finally { s.busy = false; }
       await checkPush();
     }
+    const BELL = '<svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>';
     /** The card on home, until they are on. */
     function pushCard(me) {
-      if (!me?.remind || !['off', 'blocked', 'install'].includes(s.push)) return null;
+      if (!me || me.owner || !['off', 'blocked', 'install'].includes(s.push)) return null;
       return h('div', { class: 'banner install' },
-        h('span', { class: 'ic', html: TAB_ICONS.shifts }),
-        h('div', { class: 't' }, h('b', {}, 'תזכורת להכין משמרות'), h('br'),
-          s.push === 'off' ? 'התראה לטלפון בכל מוצאי שבת. צריך להפעיל פעם אחת.'
+        h('span', { class: 'ic', html: BELL }),
+        h('div', { class: 't' }, h('b', {}, 'התראות לטלפון'), h('br'),
+          s.push === 'off' ? (me.remind ? 'הודעות מהבעלים, ותזכורת במוצאי שבת להכין משמרות. מפעילים פעם אחת.' : 'הודעות מהבעלים, גם כשהאפליקציה סגורה. מפעילים פעם אחת.')
             : s.push === 'blocked' ? 'ההתראות חסומות בטלפון הזה. צריך לאשר התראות לאפליקציה בהגדרות הטלפון.'
-              : 'כדי לקבל התראה בכל מוצאי שבת, צריך קודם להוסיף את האפליקציה למסך הבית ולפתוח אותה משם.'),
+              : 'כדי לקבל התראות באייפון, צריך קודם להוסיף את האפליקציה למסך הבית ולפתוח אותה משם.'),
         s.push === 'off' ? h('div', { class: 'acts' }, h('button', { class: 'go', onclick: turnPushOn }, 'הפעלה')) : null);
     }
-    /** Opened from a notification: the shifts, on the week it speaks of. */
+    /** Opened from a notification: a message, on home; or the shifts, on the week it speaks of. */
     function openFromPush({ open, week }) {
+      if (open === 'message' && key) { goTab('home'); return; }
       if (open !== 'shifts' || !key) return;
       shiftsSeen();
       if (/^\d{4}-\d{2}-\d{2}$/.test(week ?? '')) { s.shiftWeek = week; s.shifts = null; }
@@ -5113,10 +5151,11 @@
     loadCount();
     loadTasks();
     loadGoods();
+    loadMsgs();
     load();
     // Others' reports and what they took out of the register, while the page is open.
     const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine';
-    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); if (['home', 'goods'].includes(s.tab)) loadGoods(); };
+    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') { loadTasks(); loadMsgs(); } if (['home', 'goods'].includes(s.tab)) loadGoods(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) { refresh(); checkPush(); } });
     if (key) checkPush();
