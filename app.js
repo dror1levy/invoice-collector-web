@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=151';
-import { Data } from './data.js?v=151';
-import { timeChart } from './charts.js?v=151';
-import * as M from './money.js?v=151';
-import { account, matchAll, merge, parseStatement } from './card.js?v=151';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=151';
-import * as S from './orders.js?v=151';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=151';
-import * as Pay from './pay.js?v=151';
-import * as R from './rises.js?v=151';
-import { drawOrder } from './orderpic.js?v=151';
+import { CONFIG } from './config.js?v=152';
+import { Data } from './data.js?v=152';
+import { timeChart } from './charts.js?v=152';
+import * as M from './money.js?v=152';
+import { account, matchAll, merge, parseStatement } from './card.js?v=152';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=152';
+import * as S from './orders.js?v=152';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=152';
+import * as Pay from './pay.js?v=152';
+import * as R from './rises.js?v=152';
+import { drawOrder } from './orderpic.js?v=152';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=151';
+} from './logic.js?v=152';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3614,6 +3614,14 @@ const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="curren
 // --- the holidays (owner, 2026-12-26; cloud/stock/holidays.js): in the shifts, and the owner's list of them ---
 const holChip = (e, tail = '') => h('span', { class: `hol hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), e.name + tail);
 const holStore = (status, text) => (text ? h('span', { class: `hol-store ${status}` }, text) : null);
+/** A day of the shifts; one with a holiday is a frame holding the day, the holiday and what the store does, and the shifts. */
+const holDay = (d, day, cells) => {
+  if (!d.events?.length) return [day, ...(d.closed ? [h('div', { class: 'rs-cell double closed' }, 'סגור')] : cells())];
+  const store = d.closed ? holStore(d.store.status, 'סגור') : holStore(d.store.status, d.store.text);
+  const name = (e) => h('span', { class: `hol-name hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), h('span', {}, e.name));
+  return [h('div', { class: `hol-day hk ${d.events[0].kind}${d.closed ? ' shut' : ''}` }, day,
+    h('div', { class: 'hol-line' }, h('div', { class: 'hol-names' }, d.events.map(name)), store), d.closed ? null : cells())];
+};
 const HOL_STATUS = [['closed', 'סגור'], ['early', 'נסגר מוקדם'], ['regular', 'פתוח כרגיל'], ['none', 'בלי ציון']];
 const HOL_ERRORS = { 'bad time': 'השעה לא תקינה.', 'unknown holiday': 'החג לא נמצא. רענן.', 'bad move': 'אפשר להזיז עד יומיים.' };
 const holidays = { data: undefined, loading: false, all: false };
@@ -3682,11 +3690,10 @@ function rosterTab() {
   if (!w) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
   if (w.error) return card(h('p', { class: 'error' }, ROSTER_ERRORS[w.error] ?? w.error), h('button', { class: 'text', type: 'button', onclick: () => goWeek(null) }, 'לשבוע הזה'));
   const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
-  const cells = w.days.flatMap((d, i) => [
-    ...(d.events?.length ? [h('div', { class: 'hol-band' }, d.events.map((e) => holChip(e)), holStore(d.store.status, d.store.text))] : []),
+  // Saturday, or a holiday it is closed on, the store is closed: no shifts.
+  const cells = w.days.flatMap((d, i) => holDay(d,
     h('div', { class: 'rs-day' + (d.today ? ' today' : '') }, d.name, h('span', {}, shortDate(d.date))),
-    // Saturday the store is closed: no shifts.
-    ...(d.closed ? [h('div', { class: 'rs-cell double closed' }, 'סגור')] : shiftBoxes(d).map(([slot, name, c, double]) => {
+    () => shiftBoxes(d).map(([slot, name, c, double]) => {
       const hrs = shiftHours(c.from, c.to);
       const ic = c.note ? h('span', { class: 'rs-note', title: c.note, 'aria-label': c.note }) : null;
       if (ic) ic.innerHTML = NOTE_SVG;
@@ -3695,8 +3702,7 @@ function rosterTab() {
         c.people.map((p) => h('span', { class: 'rs-who' + (p.mine ? ' me' : '') }, p.name)),
         shiftTags(d, slot, double).map((t) => h('span', { class: 'rs-tag' }, h('span', {}, t))),
         hrs || ic ? h('span', { class: 'rs-nt' }, hrs ? h('span', {}, hrs) : null, ic) : null);
-    })),
-  ]);
+    })));
   return card(
     h('div', { class: 'rs-week' },
       h('button', { class: 'text', type: 'button', 'aria-label': 'שבוע קודם', onclick: () => goWeek(w.prev) }, '→'),
