@@ -1,19 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=141';
-import { Data } from './data.js?v=141';
-import { timeChart } from './charts.js?v=141';
-import * as M from './money.js?v=141';
-import { account, matchAll, merge, parseStatement } from './card.js?v=141';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=141';
-import * as S from './orders.js?v=141';
-import * as Pay from './pay.js?v=141';
-import * as R from './rises.js?v=141';
-import { drawOrder } from './orderpic.js?v=141';
+import { CONFIG } from './config.js?v=142';
+import { Data } from './data.js?v=142';
+import { timeChart } from './charts.js?v=142';
+import * as M from './money.js?v=142';
+import { account, matchAll, merge, parseStatement } from './card.js?v=142';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=142';
+import * as S from './orders.js?v=142';
+import { RECEIVING_DAYS, hasExceptions, receiving } from './receiving.js?v=142';
+import * as Pay from './pay.js?v=142';
+import * as R from './rises.js?v=142';
+import { drawOrder } from './orderpic.js?v=142';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=141';
+} from './logic.js?v=142';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5355,7 +5356,7 @@ function ordLoad(quiet = true) {
   ord.loading = true;
   ordLoading = (async () => {
     try {
-      const raw = await ordCall('init');
+      const raw = await ordCall('init', { days: RECEIVING_DAYS });
       ord.state = S.stateOf(raw);
       if (!ord.dev) localSet(ORD_CACHE, JSON.stringify(raw));
       ord.employees = (await ordCall('employees')).employees ?? [];
@@ -5499,7 +5500,8 @@ function ordersView() {
   const tabs = tabRow([
     [oicon('store'), 'פתוחות', fresh.size ? h('span', { class: 'tab-badge' }, String(fresh.size)) : null],
     [oicon('list'), 'מוצרים'],
-  ], Math.min(ord.tab, 1), (i) => { ord.tab = i; render(); window.scrollTo(0, 0); });
+    [oicon('cart'), 'קבלת סחורה'],
+  ], Math.min(ord.tab, 2), (i) => { ord.tab = i; render(); window.scrollTo(0, 0); });
   const body = [];
   const signInButton = () => h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => signIn() }, signInExpired() ? 'התחבר מחדש' : 'התחבר עם Google'));
   if (!ordConfigured()) {
@@ -5510,6 +5512,7 @@ function ordersView() {
     if (ord.error) body.push(sectionCard({ tone: 'danger' }, h('p', {}, `לא הצלחתי להתחבר לרשימה המשותפת: ${ord.error}`), signInExpired() ? signInButton() : null));
     if (!s) { if (ord.loading) body.push(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' }))); }
     else if (ord.tab === 0) body.push(...openOrdersTab(s, fresh));
+    else if (ord.tab === 2) body.push(...receivingTab(s));
     else body.push(...ordProductsTab(s));
   }
   return page('orders', 'הזמנות', ord.loadedAt ? `עודכן ${whenText(ord.loadedAt)}` : null, tabs, h('div', { class: 'ord stack' }, body));
@@ -5803,6 +5806,72 @@ function recentOrdersCard(s, order) {
     h('div', { class: 'row-main grow' }, h('div', { class: 'row-title cc-ellipsis' }, l.title),
       h('div', { class: 'muted' }, [s.supplier(s.reportSupplier(l.report))?.title, l.quantity != null ? `× ${S.quantity(l.quantity)}` : null, whenText(l.report.orderedAt)].filter(Boolean).join(' · '))),
     h('button', { class: 'text', type: 'button', onclick: () => ordChange('reopen', { id: l.report.id }) }, 'החזר להזמנה'))) : null);
+}
+
+// --- goods receipt (receiving.js): each invoice against the order, and what hasn't arrived ---
+const units = (q) => (q == null ? 'כמות לא ידועה' : `${S.quantity(q)} יח׳`);
+const dayText = (iso) => (iso ? `${+iso.slice(8, 10)}.${+iso.slice(5, 7)}` : '');
+const SETTLED_TEXT = { cancelled: 'בוטל', again: 'הוזמן שוב', arrived: 'סומן שהגיע' };
+
+function receivingTab(s) {
+  if (!state.data) return [sectionCard({ tone: 'info' }, h('p', {}, 'החשבוניות עוד לא נטענו.'))];
+  const r = receiving(s, state.data.catalog(), state.data.mergeTargets());
+  const out = [waitingCard(r)];
+  if (r.blind.length) out.push(sectionCard({ tone: 'neutral' }, h('p', {}, `אין השוואה ל${r.blind.map((b) => b.title).join(', ')}: החשבוניות לא מפרטות מוצרים.`)));
+  if (r.invoices.length) out.push(...r.invoices.map(receivedCard));
+  else out.push(sectionCard({}, h('p', { class: 'muted' }, 'כשתיקרא חשבונית של ספק שהזמנת ממנו, ההשוואה להזמנה תופיע כאן.')));
+  out.push(comparedCard(s));
+  return out;
+}
+
+/** Which suppliers are compared (owner, 2026-12-26: only those whose invoices list their products): a switch for each. */
+function comparedCard(s) {
+  const all = [...s.suppliers].sort((a, b) => a.title.localeCompare(b.title, 'he'));
+  return sectionCard({}, h('details', { class: 'rcv-sups', open: ord.rcvSups || null, ontoggle: (e) => { ord.rcvSups = e.target.open; } },
+    h('summary', {}, `ספקים להשוואה (${all.filter((x) => x.compares).length} מתוך ${all.length})`),
+    h('p', { class: 'muted small' }, 'להדליק רק ספקים שמפרטים מוצרים בחשבונית. ספק כבוי לא נבדק.'),
+    all.map((sup) => h('label', { class: 'emp-check' }, h('input', { type: 'checkbox', role: 'switch', checked: sup.compares || null,
+      onchange: (e) => ordChange('edit', { sid: sup.id, compare: e.target.checked }) }), sup.title))));
+}
+
+/** Ordered and not here yet, by supplier; each may be ordered again, called off, or marked as arrived. */
+function waitingCard(r) {
+  const n = r.waiting.reduce((t, g) => t + g.lines.length, 0);
+  if (!n) return sectionCard({ tone: 'success' }, h('p', {}, 'אין מוצרים שהוזמנו ומחכים להגעה.'));
+  const settle = (l, how) => ordChange('settle', { id: l.id, how, qty: l.left });
+  const line = (l) => h('div', { class: 'rcv-wait' },
+    h('div', { class: 'row-title' }, l.title),
+    h('div', { class: 'muted small' }, [
+      l.partly ? `חסרים ${S.quantity(l.left)} מתוך ${S.quantity(l.ordered)}` : l.ordered != null ? units(l.ordered) : null,
+      `הוזמן ${whenText(l.at)}`,
+      l.missedDate ? `${l.partly ? 'לא הושלם' : 'לא היה'} בחשבונית ${l.missedNumber ?? ''} מ-${dayText(l.missedDate)}`.replace('  ', ' ') : 'עוד לא הגיעה חשבונית',
+    ].filter(Boolean).join(' · ')),
+    l.handwritten ? h('div', { class: 'muted small' }, 'נכתב ידנית, לא מזוהה בחשבוניות') : null,
+    l.unnamed ? h('div', { class: 'muted small' }, 'הסוג לא מופיע בחשבונית, ייתכן שחסר סוג אחר') : null,
+    h('div', { class: 'rcv-acts' },
+      l.again ? pill('כבר בהזמנה הבאה', 'info') : h('button', { class: 'text', type: 'button', onclick: () => settle(l, 'again') }, 'הזמן שוב'),
+      h('button', { class: 'text', type: 'button', onclick: () => settle(l, 'arrived') }, 'הגיע'),
+      h('button', { class: 'text', type: 'button', onclick: () => settle(l, 'cancelled') }, 'כבר לא צריך')));
+  return sectionCard({ title: `הוזמן ועוד לא הגיע (${n})` },
+    r.waiting.map((g) => h('div', { class: 'rcv-group' }, h('h3', {}, g.title ?? ORD_NO_SUPPLIER), g.lines.map(line))));
+}
+
+/** One invoice against the order: what is wrong first, what matches as a count (opened by a tap). */
+function receivedCard(c) {
+  const row = (x, sub, mark) => h('div', { class: 'row' }, h('div', { class: 'row-main grow' }, h('div', { class: 'row-title' }, x.title),
+    sub ? h('div', { class: 'muted' }, sub) : null,
+    x.unnamed ? h('div', { class: 'muted' }, `הסוג לא מופיע בחשבונית. הוזמנו: ${x.versions.map((v) => v.title + (v.quantity != null ? ` × ${S.quantity(v.quantity)}` : '')).join(', ')}`) : null), mark);
+  const part = (title, list, view) => (list.length ? h('div', { class: 'rcv-group' }, h('h3', {}, title), list.map(view)) : null);
+  const sub = [c.number ? `חשבונית ${c.number}` : 'חשבונית', `מ-${dayText(c.date)}`, c.orderDays.length ? `הזמנה מ-${c.orderDays.map(dayText).join(', ')}` : null].filter(Boolean).join(' · ');
+  const said = (x) => `הוזמנו ${S.quantity(x.ordered)} · בחשבונית ${S.quantity(x.got)}`;
+  return sectionCard({ title: c.supplier, trailing: c.unread ? pill('לא נקראו מוצרים', 'neutral') : hasExceptions(c) ? pill('יש הבדלים', 'warning') : pill('תואם להזמנה', 'success') },
+    h('a', { class: 'muted small', href: `#/doc/${c.documentId}` }, sub),
+    c.unread ? h('p', { class: 'muted' }, 'המוצרים בחשבונית הזו לא נקראו, אז אי אפשר להשוות אותה.') : null,
+    part('בחשבונית ולא הוזמן', c.extra, (x) => row(x, `${units(x.got)} בחשבונית`, pill('לא הוזמן', 'danger'))),
+    part('כמות שונה', c.differs, (x) => row(x, said(x), pill(x.got < x.ordered ? `חסרים ${S.quantity(x.ordered - x.got)}` : `עודף ${S.quantity(x.got - x.ordered)}`, 'warning'))),
+    part('הוזמן ולא בחשבונית', c.missing, (x) => row(x, x.ordered != null ? `הוזמנו ${S.quantity(x.ordered)}` : null, pill(SETTLED_TEXT[x.settled] ?? 'לא בחשבונית', x.settled ? 'neutral' : 'warning'))),
+    c.ok.length ? h('details', { class: 'rcv-ok' }, h('summary', {}, c.ok.length === 1 ? 'מוצר אחד תואם' : `${c.ok.length} מוצרים תואמים`, h('span', { class: 'chev' }, ' ▾')),
+      c.ok.map((x) => row(x, x.ordered == null ? `${units(x.got)} בחשבונית · הכמות שהוזמנה לא נשמרה` : units(x.got), null))) : null);
 }
 
 // --- the products ---

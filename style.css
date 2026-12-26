@@ -1043,3 +1043,14 @@ dialog.acc-pay-dialog { width: fit-content; max-width: 94vw; max-height: 94vh; o
 .sku-row { display: flex; align-items: center; gap: 8px; }
 .sku-row b { overflow-wrap: anywhere; min-width: 0; }
 .sku-row button { margin-inline-start: auto; flex: none; }
+
+/* Goods receipt (the orders' third tab) */
+.rcv-group { margin-top: 10px; }
+.rcv-group h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.rcv-wait { padding: 8px 4px; }
+.rcv-wait + .rcv-wait { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); }
+.rcv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-inline-start: -12px; }
+.rcv-acts .pill { margin-inline-start: 12px; }
+.rcv-sups summary { cursor: pointer; padding: 4px; font-weight: 600; }
+.rcv-sups .emp-check { padding: 8px 4px; }
+.rcv-ok summary { cursor: pointer; padding: 8px 4px; font-size: 14px; color: var(--success); }

@@ -5,6 +5,7 @@
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // Kotlin's String order (by UTF-16 units)
 const SPACES = /\s+/;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const RECENT_DAYS = 30;
 
 // --- names --------------------------------------------------------------------------------------
 const KIT_ONLY = /\b(full kit|vape kit|kit)\b/gi;
@@ -190,6 +191,12 @@ export const codesByDefault = (title) => { const t = String(title ?? '').toLower
 
 /** Whether a supplier's catalog numbers are used: as the owner set it, else by its name (owner, 2026-12-23). */
 export const sendsCodes = (sup) => (typeof sup?.withCodes === 'boolean' ? sup.withCodes : codesByDefault(sup?.title));
+/** The suppliers whose invoices list their products, by name without spaces and marks (owner, 2026-12-26). */
+const COMPARED = ['חיילמצטיין', 'טקטיקלזון', 'tacticalzone', 'עומרזינגר', 'vapestation', 'וייפסטיישן', 'גיקסיג', 'geekcig', 'machsanit', 'מחסנית2020', 'צפניהברזילי', 'גיאסיף', 'גוטקטיקל', 'gotactical', 'הודוהדר'];
+/** Whether a supplier's invoices are compared to its orders before the owner set it: only those of [COMPARED]. */
+export const comparesByDefault = (title) => { const t = String(title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); return COMPARED.some((x) => t.includes(x)); };
+/** Whether a supplier's invoices are compared to its orders: as the owner set it, else by its name. */
+export const compares = (sup) => (typeof sup?.compare === 'boolean' ? sup.compare : comparesByDefault(sup?.title));
 /** A product's catalog numbers to copy (owner, 2026-12-23), [{title, sku}]: at each of its [sources] ({sid, product}) whose supplier's numbers are used. */
 export const codesToCopy = (sources, suppliers) => sources.flatMap(({ sid, product }) => {
   const sup = suppliers.find((x) => String(x.id) === String(sid)), sku = String(product?.sku ?? '').trim();
@@ -203,7 +210,7 @@ export function stateOf(raw) {
     attrs: x.attrs && typeof x.attrs === 'object' ? { ...x.attrs } : {}, attrVals: attrValues(x.attrs, types),
     id: String(x.id), sid: String(x.sid ?? ''), name: x.name ?? '', nick: x.nick ?? '', sku: x.sku ?? '', last: x.last ?? '',
     lastQty: numOrNull(x.lastQty), count: x.count ?? 0, hidden: !!x.hidden, byVariants: !!x.byVariants,
-    manual: !!x.manual || String(x.id).startsWith('m:'), cat: x.cat ?? '', sub: x.sub ?? '',
+    manual: !!x.manual || String(x.id).startsWith('m:'), ignored: !!x.ignored, cat: x.cat ?? '', sub: x.sub ?? '',
     aliases: [...strings(x.aliases), ...strings(x.learned)], codes: strings(x.codes), spec: x.spec ?? '', image: x.image ?? '', series: x.series ?? '',
     facts: x.facts?.items?.length ? { title: x.facts.title ?? '', items: x.facts.items.map((f) => [f.k ?? '', f.v ?? '']) } : null,
     swatches: strings(x.swatches).map((s) => parseInt(s.replace(/^#/, ''), 16)).filter(Number.isFinite),
@@ -213,7 +220,9 @@ export function stateOf(raw) {
     me: raw.me?.name ?? '', owner: !!raw.me?.owner,
     suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '',
       // Its orders carry its catalog numbers.
-      sendsCodes: sendsCodes(x) })),
+      sendsCodes: sendsCodes(x),
+      // Its invoices are compared to its orders.
+      compares: compares(x) })),
     products: all.filter((p) => !p.sameAs), linked: all.filter((p) => p.sameAs),
     categories: (raw.categories ?? []).map((c) => ({ name: c.name ?? '', subs: strings(c.subs) })),
     attrTypes: types,
@@ -221,6 +230,8 @@ export function stateOf(raw) {
       id: String(r.id), pid: r.pid || null, sid: r.sid || null, text: r.text ?? '', level: r.level === 'out' ? 'out' : 'low',
       left: numOrNull(r.left), note: r.note ?? '', by: r.by ?? '', at: numOrNull(r.at), qty: numOrNull(r.qty),
       orderedAt: numOrNull(r.orderedAt), closed: !!r.closed, code: r.code ?? '', to: r.to || null,
+      // What was sent to the supplier, and how a product that didn't arrive was settled (receiving.js).
+      sentQty: numOrNull(r.sentQty), sentTo: r.sentTo || null, settled: r.settled || null, settledAt: numOrNull(r.settledAt),
     })),
   };
   const byId = new Map(all.map((p) => [p.id, p]));
@@ -276,7 +287,9 @@ export function openOrders(s) {
 export const staleOrders = (s, now) => openOrders(s).filter((o) => o.lines.some((l) => l.report.orderedAt == null && (l.report.at ?? now) < now - DAY_MS));
 
 /** Ordered lately, newest first; only from the supplier of [order] when given. */
-export const recentOrders = (s, order = null) => s.reports.filter((r) => r.closed && r.orderedAt != null)
+export const recentOrders = (s, order = null, now = Date.now()) => s.reports.filter((r) => r.closed && r.orderedAt != null)
+  // The list goes further back, for the goods receipt.
+  .filter((r) => r.orderedAt >= now - RECENT_DAYS * DAY_MS)
   .filter((r) => !order || s.supplier(s.reportSupplier(r))?.id === order.supplier?.id)
   .sort((a, b) => b.orderedAt - a.orderedAt).map((r) => lineOf(r, s.product(r.pid)));
 
@@ -453,7 +466,12 @@ export function devStock() {
     report: (b) => { data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
     qty: (b) => { report(b.id).qty = b.qty; },
     cancel: (b) => { data.reports = data.reports.filter((r) => r.id !== b.id); },
-    ordered: (b) => { for (const id of b.ids) Object.assign(report(id), { closed: true, orderedAt: Date.now() }); },
+    ordered: (b) => { for (const id of b.ids) { const r = report(id); Object.assign(r, { closed: true, orderedAt: Date.now(), sentQty: r.qty ?? (r.pid ? product(r.pid).lastQty : null) ?? null }); } },
+    settle: (b) => {
+      const r = report(b.id);
+      if (b.how === 'again') data.reports.push({ id: 'r' + ++seq, pid: r.pid, sid: r.sid, text: r.text, level: 'out', qty: b.qty ?? null, by: data.me.name, at: Date.now() });
+      Object.assign(r, { settled: b.how ?? null, settledAt: b.how ? Date.now() : null });
+    },
     reopen: (b) => { Object.assign(report(b.id), { closed: false, orderedAt: null }); },
     note: (b) => { Object.assign(report(b.id), { left: b.left, note: b.note }, b.level ? { level: b.level } : {}); },
     route: (b) => { report(b.id).to = b.to; },

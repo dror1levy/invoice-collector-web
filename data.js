@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=141';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=142';
 
 const SEPARATOR = '\n';
 
@@ -241,6 +241,17 @@ export class Data {
     for (const r of rows(this.db, 'SELECT group_id, product_key, pack FROM product_packs')) {
       if (!out.has(r.group_id)) out.set(r.group_id, new Map());
       out.get(r.group_id).set(r.product_key, r.pack);
+    }
+    return out;
+  }
+
+  /** The keys merged into a product: group id -> merged key -> the product's key. */
+  mergeTargets() {
+    const out = new Map();
+    if (!rows(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name='product_merges'").length) return out;
+    for (const r of rows(this.db, 'SELECT group_id, alias_key, target_key FROM product_merges WHERE alias_key != target_key')) {
+      if (!out.has(r.group_id)) out.set(r.group_id, new Map());
+      out.get(r.group_id).set(r.alias_key, r.target_key);
     }
     return out;
   }
