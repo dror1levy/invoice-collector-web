@@ -4,7 +4,7 @@
 // An order is the reports sent to a supplier together (web/orders.js); an invoice's products come from
 // the invoices' catalog (logic.js). The two are matched by the product: the shared list's id is the
 // supplier's group and the catalog's key.
-import { normalize, root, shown, shortName } from './orders.js?v=143';
+import { normalize, root, shown, shortName } from './orders.js?v=144';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
@@ -64,6 +64,8 @@ function demandsOf(s) {
       sid: r.sentTo && s.supplier(r.sentTo) ? r.sentTo : s.reportSupplier(r),
       settled: r.settled ?? null, settledDay: r.settled ? dayOf(r.settledAt ?? r.orderedAt) : null,
       unit: null, unnamed: false, done: false, missed: null,
+      // On the invoices: null until one answers its order; unsure: it is there, the number wasn't read.
+      billed: null, unsure: false,
     };
   }).sort((a, b) => a.at - b.at || cmp(a.id, b.id));
 }
@@ -86,103 +88,207 @@ function findUnit(d, s, names) {
 const orderedAgain = (d, all, today) => all.some((x) => x !== d && x.at > d.at && x.day <= today && x.product?.id != null && x.product.id === d.product?.id
   && (x.sid !== d.sid || (d.missed != null && d.missed <= x.day)));
 
-/** [inv] came without [d], or without all of it: the first such invoice counts for ordering again, the last is told. */
-function miss(d, inv) { d.missed ??= inv.date; d.missedDate = inv.date; d.missedNumber = inv.number; }
+/** [inv] came without [d], or without all of it: the first such invoice counts for ordering again. */
+function miss(d, inv) { d.missed ??= inv.date; }
 
-/** One invoice against the lines still waiting for [sid]; null when it answers no order. Marks what came. */
-function compareInvoice(sup, inv, items, mine, all) {
-  const before = mine.filter((d) => d.day <= inv.date && !d.done && !(d.settled && d.settledDay < inv.date));
-  if (!before.length) return null;
-  const base = { documentId: inv.documentId, number: inv.number, date: inv.date, sid: String(sup.groupId), supplier: sup.title };
+/** One invoice against the lines still waiting for its supplier ([mine]); [forced]: the owner said it is of these. Marks what is on it. */
+function applyInvoice(inv, items, mine, all, forced) {
+  const before = mine.filter((d) => !d.done && (forced || (d.day <= inv.date && !(d.settled && d.settledDay < inv.date))));
+  if (!before.length) return;
   // Its lines were not read (or it lists none): nothing is told by it.
-  if (!items?.size) return { ...base, unread: true, orderDays: [], ok: [], extra: [], differs: [], missing: [] };
+  if (!items?.size) {
+    const of = before.findLast((d) => !d.shipment.invoices.length);
+    if (of) of.shipment.unread = { documentId: inv.documentId, number: inv.number, date: inv.date };
+    return;
+  }
   // An order sent on the invoice's own day is this invoice's only when something of it is there.
   const sameDay = new Set(before.filter((d) => d.day === inv.date && items.has(d.unit)).map((d) => d.at));
-  const open = before.filter((d) => d.day < inv.date || sameDay.has(d.at));
+  const open = forced ? before : before.filter((d) => d.day < inv.date || sameDay.has(d.at));
   const matched = open.filter((d) => items.has(d.unit));
   // Nothing of it was ordered, and every order here was already answered by another invoice: it was
   // ordered some other way (a call to the supplier).
-  if (!matched.length && !open.some((d) => d.missed == null)) return null;
+  if (!matched.length && !(forced ? open.length : open.some((d) => d.missed == null))) return;
 
-  const ok = [], extra = [], differs = [];
+  // The orders it answers: those that got something of it, else the oldest not answered yet.
+  const shipments = new Set(), extra = [];
   for (const item of items.values()) {
     const lines = matched.filter((d) => d.unit === item.unit);
-    if (!lines.length) { extra.push({ title: item.title, got: item.quantity, ordered: null }); continue; }
+    if (!lines.length) { extra.push(item); continue; }
     // What was ordered again since is not expected from the first order, but may still come by it.
     const [late, due] = [[], []];
     for (const d of lines) (orderedAgain(d, all, inv.date) ? late : due).push(d);
     const need = (list) => (list.some((d) => d.left == null) ? null : list.reduce((n, d) => n + d.left, 0));
     const expected = need(due.length ? due : late);
     const got = countAs(item, expected);
-    const most = due.length && late.length && expected != null ? need(lines) : expected;
-    const row = {
-      title: item.title, got, ordered: expected, unnamed: lines.some((d) => d.unnamed),
-      versions: lines.filter((d) => d.unnamed).map((d) => ({ title: d.title, quantity: d.left })),
-    };
-    if (got == null || expected == null || (got >= expected && got <= (most ?? got))) ok.push(row);
-    else differs.push(row);
     let rest = got == null || expected == null ? Infinity : got;
     for (const d of [...due, ...late]) {
       if (rest <= 0) { miss(d, inv); continue; }
+      shipments.add(d.shipment);
+      if (got == null) { d.unsure = true; d.billed += d.left ?? 0; } else d.billed += d.left == null ? got : Math.min(rest, d.left);
       if (d.left == null || rest >= d.left) { rest -= d.left ?? 0; d.left = 0; d.done = true; } else {
         d.left -= rest; rest = 0; miss(d, inv);
       }
     }
+    // More than was ordered.
+    if (rest > 0 && rest !== Infinity) (due.at(-1) ?? late.at(-1)).billed += rest;
   }
-  const missing = open.filter((d) => !items.has(d.unit) && !orderedAgain(d, all, inv.date)).map((d) => ({ title: d.title, ordered: d.left, settled: d.settled, handwritten: !d.product }));
-  for (const d of open) if (!items.has(d.unit)) { miss(d, inv); }
-  const byTitle = (a, b) => cmp(a.title, b.title);
-  return {
-    ...base, unread: false, orderDays: [...new Set(open.map((d) => d.day))].sort(),
-    ok: ok.sort(byTitle), extra: extra.sort(byTitle), differs: differs.sort(byTitle), missing: missing.sort(byTitle),
-  };
+  if (!shipments.size) shipments.add((open.find((d) => d.missed == null) ?? open[0]).shipment);
+  for (const x of shipments) x.invoices.push({ documentId: inv.documentId, number: inv.number, date: inv.date });
+  for (const d of open) if (shipments.has(d.shipment)) d.billed ??= 0;
+  const last = [...shipments].sort((a, b) => cmp(a.day, b.day)).at(-1);
+  for (const item of extra) {
+    const was = last.extra.get(item.unit);
+    last.extra.set(item.unit, { title: item.title, billed: was ? (was.billed == null || item.quantity == null ? null : was.billed + item.quantity) : item.quantity });
+  }
+  for (const d of open) if (!items.has(d.unit)) miss(d, inv);
 }
+
+/** What a product's three numbers say: {kind, n}; good: nothing to look at. [ordered] null: not ordered, or ([line]) its quantity wasn't kept. */
+export function verdictOf({ line, ordered, billed, arrived, unsure }) {
+  const say = (kind, n = null) => ({ kind, n, good: false }), good = (kind) => ({ kind, n: null, good: true });
+  const diff = (a, b) => Math.round((a - b) * 100) / 100;
+  if (billed == null && arrived == null) return good('waiting');
+  if (billed != null && arrived != null && !unsure && arrived !== billed) {
+    if (arrived < billed) return say('charged', diff(billed, arrived));
+    return billed ? say('moreThanBill', diff(arrived, billed)) : say(line ? 'notOnBill' : 'neither');
+  }
+  // From here one number is enough: what came, else what the invoice says.
+  const got = arrived ?? billed, both = arrived != null && billed != null;
+  if (!line) return got ? say(both ? 'extraBoth' : arrived != null ? 'extraCame' : 'extraBill') : good('ok');
+  if (ordered == null || (arrived == null && unsure) || got === ordered) return good(arrived != null ? 'ok' : 'asOrdered');
+  if (!got) return say(both ? 'notSent' : arrived != null ? 'notCame' : 'notOnInvoice');
+  const n = Math.abs(diff(ordered, got));
+  return got < ordered ? say(both ? 'sentLess' : arrived != null ? 'missing' : 'billLess', n) : say(both ? 'sentMore' : arrived != null ? 'cameMore' : 'billMore', n);
+}
+
+/** A delivery's products, those to look at first: what was ordered, what the invoices say and what came. */
+function rowsOf(x, s, all, today) {
+  const came = x.receipt?.came ?? null, bill = x.fallback;
+  const arrived = new Map((came?.items ?? []).map((i) => [i.key, i]));
+  // An invoice was read, by this side or by the server: a product not on it is 0 there.
+  const billed = new Map((bill?.rows ?? []).map((r) => [r.key, r]));
+  const out = x.lines.map((d) => {
+    const b = billed.get(d.id);
+    const row = {
+      key: d.id, line: true, title: d.title, ordered: d.qty,
+      billed: bill ? (b ? b.qty ?? d.qty ?? 0 : 0) : d.billed, unsure: bill ? !!b && b.qty == null : d.unsure,
+      // Not among what was counted: not on the invoice and nobody said it came; ordered after the count: not known.
+      arrived: !came ? null : arrived.has(d.id) ? arrived.get(d.id).qty : came.at >= d.at ? 0 : null,
+      unnamed: d.unnamed, handwritten: !d.product, settled: d.settled ?? (orderedAgain(d, all, today) ? 'again' : null),
+      again: s.reports.some((r) => !r.closed && (d.product ? s.product(r.pid)?.id === d.product.id : !r.pid && r.text === d.report.text)),
+    };
+    arrived.delete(d.id); billed.delete(d.id);
+    return row;
+  });
+  const extra = new Map([...x.extra].map(([unit, e]) => [`u:${unit}`, { key: `u:${unit}`, title: e.title, billed: e.billed ?? 0, unsure: e.billed == null }]));
+  for (const r of billed.values()) extra.set(r.key, { key: r.key, title: r.title, billed: r.qty ?? 0, unsure: r.qty == null });
+  const isBilled = x.invoices.length > 0 || !!bill;
+  const read = came ? 0 : null;
+  for (const e of extra.values()) {
+    // Read off a photo by its name, then off the invoice as a product: the same one.
+    const i = arrived.get(e.key) ?? [...arrived.values()].find((a) => normalize(a.title) === normalize(e.title));
+    if (i) arrived.delete(i.key);
+    out.push({ key: e.key, line: false, title: e.title, ordered: null, billed: e.billed, unsure: e.unsure, arrived: i ? i.qty : read });
+  }
+  for (const i of arrived.values()) if (i.qty) out.push({ key: i.key, line: false, title: i.title, ordered: null, billed: isBilled ? 0 : null, unsure: false, arrived: i.qty });
+  for (const row of out) {
+    const p = row.line ? null : s.product(row.key.slice(2));
+    if (p) row.title = shown(p);
+    row.verdict = verdictOf(row);
+    const got = row.arrived ?? (row.unsure ? null : row.billed);
+    row.short = row.line && row.ordered != null && got != null && got < row.ordered ? Math.round((row.ordered - got) * 100) / 100 : 0;
+    // Dealt with: called off, ordered again, or the owner says it came.
+    row.problem = !row.verdict.good && !row.settled;
+  }
+  return out.sort((a, b) => b.problem - a.problem || a.verdict.good - b.verdict.good || cmp(a.title, b.title));
+}
+
+/** An order is asked about this long: one that matched its invoice came; more on the invoice than ordered is old news. */
+const RECENT = 14;
 
 /**
- * The goods receipt, of the suppliers whose comparison is on (orders.js compares): [s] the shared list (orders.js stateOf), [catalog] the invoices' suppliers and
- * products (data.js catalog), [aliases] the keys merged into products (group id -> key -> its product's).
- *   invoices: the invoices that answer an order, newest first (compareInvoice);
- *   waiting:  what was ordered and hasn't come, by supplier, the oldest order first;
- *   blind:    suppliers with orders whose invoices never list products: nothing to compare.
+ * The goods receipt: each order sent (all that was sent to a supplier in one day) with what the invoices
+ * say and what the employees marked. [s] the shared list (orders.js stateOf), [catalog] the invoices'
+ * suppliers and products (data.js catalog), [aliases] the keys merged into products (group id -> key ->
+ * its product's); [receipts], [moves]: what the employees marked and the invoices the owner moved to
+ * another order (cloud/stock/deliveries.js). Each delivery:
+ *   {id, sid, supplier, day, compares (its supplier's invoices list products), invoices, unread, photo, came,
+ *    rows (rowsOf), state: 'problem' | 'waiting' | 'done'}; those with something to look at first.
  */
-export function receiving(s, catalog, aliases = new Map(), now = Date.now()) {
+export function receiving(s, catalog, aliases = new Map(), now = Date.now(), receipts = [], moves = {}) {
   const all = demandsOf(s);
-  const today = dayOf(now), since = dayOf(now - RECEIVING_DAYS * 864e5);
-  const invoices = [], blind = [];
-  const blindIds = new Set();
-  const on = new Set(s.suppliers.filter((x) => x.compares).map((x) => x.id));
+  const today = dayOf(now), since = dayOf(now - RECEIVING_DAYS * 864e5), recent = dayOf(now - RECENT * 864e5);
+  const shipments = new Map(), records = new Map(receipts.map((r) => [r.id, r]));
+  for (const d of all) {
+    const id = `${d.sid ?? ''}_${d.day}`;
+    if (!shipments.has(id)) {
+      const sup = s.supplier(d.sid);
+      shipments.set(id, { id, sid: d.sid, supplier: sup?.title ?? null, day: d.day, compares: !!sup?.compares, lines: [], invoices: [], extra: new Map(), unread: null, receipt: records.get(id) ?? null, fallback: null });
+    }
+    d.shipment = shipments.get(id);
+    d.shipment.lines.push(d);
+  }
+  const known = new Set();
   for (const sup of catalog) {
-    const sid = String(sup.groupId);
-    if (!on.has(sid)) continue;
-    const mine = all.filter((d) => d.sid === sid);
+    for (const inv of sup.invoices) known.add(inv.documentId);
+    const mine = all.filter((d) => d.sid === String(sup.groupId) && d.shipment.compares);
     if (!mine.length) continue;
     const { byDocument, names } = arrivalsOf(sup, s, aliases.get(sup.groupId));
-    if (!byDocument.size && sup.invoices.length) { blind.push({ sid, title: sup.title }); blindIds.add(sid); continue; }
+    // Its invoices never list products: nothing to compare to.
+    if (!byDocument.size && sup.invoices.length) { for (const d of mine) d.shipment.compares = false; continue; }
     for (const d of mine) findUnit(d, s, names);
-    for (const inv of sup.invoices.filter((x) => x.date && x.date >= since && !(x.total < 0)).sort((a, b) => cmp(a.date, b.date) || a.documentId - b.documentId)) {
-      const r = compareInvoice(sup, inv, byDocument.get(inv.documentId), mine, all);
-      if (r) invoices.push(r);
-    }
+    const invoices = sup.invoices.filter((x) => x.date && x.date >= since && !(x.total < 0)).sort((a, b) => cmp(a.date, b.date) || a.documentId - b.documentId);
+    const target = (inv) => shipments.get(moves[inv.documentId]);
+    // Those the owner placed come first: the others share what is left.
+    for (const inv of invoices.filter(target)) applyInvoice(inv, byDocument.get(inv.documentId), target(inv).lines, all, true);
+    for (const inv of invoices.filter((x) => !target(x))) applyInvoice(inv, byDocument.get(inv.documentId), mine, all, false);
   }
-  const groups = new Map();
-  for (const d of all) {
-    if (d.done || d.settled || !on.has(d.sid) || blindIds.has(d.sid) || orderedAgain(d, all, today)) continue;
-    if (!groups.has(d.sid)) groups.set(d.sid, { sid: d.sid, title: s.supplier(d.sid)?.title ?? null, lines: [] });
-    groups.get(d.sid).lines.push({
-      id: d.id, title: d.title, ordered: d.qty, left: d.left, at: d.at, unnamed: d.unnamed, handwritten: !d.product,
-      // An invoice came since without it (or without all of it); null: none came yet.
-      missedDate: d.missedDate ?? null, missedNumber: d.missedNumber ?? null,
-      // Some of it already came.
-      partly: d.qty != null && d.left < d.qty,
-      again: s.reports.some((r) => !r.closed && (d.product ? s.product(r.pid)?.id === d.product.id : !r.pid && r.text === d.report.text)),
+  const order = { problem: 0, waiting: 1, done: 2 };
+  const out = [];
+  for (const x of shipments.values()) {
+    const { bill, photo, came, closed } = x.receipt ?? {};
+    // Read elsewhere and not here yet: by the phone (this page's copy is older), or off an employee's photo.
+    if (x.compares && !x.invoices.length) {
+      if (bill?.rows?.length && bill.docs?.length && !bill.docs.some((id) => known.has(id))) x.fallback = bill;
+      else if (photo?.read?.rows?.length) x.fallback = { ...photo.read, photo: true };
+    }
+    const rows = rowsOf(x, s, all, today);
+    const billed = x.invoices.length > 0 || !!x.fallback, old = x.day < recent;
+    const problem = rows.some((r) => r.problem && (r.short > 0 || !old));
+    // Off the list: nothing will be known of it any more.
+    if (!came && !x.compares && old) continue;
+    const state = closed ? 'done' : problem ? 'problem' : (came && (billed || !x.compares)) || (billed && old) || rows.every((r) => r.settled) ? 'done' : 'waiting';
+    out.push({
+      id: x.id, sid: x.sid, supplier: x.supplier, day: x.day, compares: x.compares, unread: x.unread, state, closed: !!closed, rows,
+      invoices: x.fallback ? [{ documentId: null, number: x.fallback.number ?? null, date: x.fallback.date ?? null, photo: !!x.fallback.photo }] : x.invoices,
+      photo: photo ? { by: photo.by, at: photo.at, failed: !!photo.failed } : null, came: came ? { by: came.by, at: came.at } : null,
+      bill: x.fallback || !x.invoices.length ? null : billRows(x),
     });
   }
-  return {
-    invoices: invoices.sort((a, b) => cmp(b.date, a.date) || b.documentId - a.documentId),
-    waiting: [...groups.values()].sort((a, b) => ((a.title == null) - (b.title == null)) || cmp(a.title ?? '', b.title ?? '')),
-    blind: blind.sort((a, b) => cmp(a.title, b.title)),
-  };
+  return { deliveries: out.sort((a, b) => order[a.state] - order[b.state] || cmp(b.day, a.day) || cmp(a.supplier ?? '', b.supplier ?? '')), known };
 }
 
-/** Whether an invoice's comparison has something to look at. */
-export const hasExceptions = (c) => c.extra.length + c.differs.length + c.missing.length > 0;
+/** What the employees count by, from the invoices of a delivery: quantities, no prices. */
+function billRows(x) {
+  return [
+    // Sent later that day than the order the invoice answers: still expected.
+    ...x.lines.filter((d) => d.billed !== 0 || d.unsure).map((d) => ({ key: d.id, title: d.title, qty: d.unsure ? null : d.billed ?? d.qty })),
+    ...[...x.extra].map(([unit, e]) => ({ key: `u:${unit}`, title: e.title, qty: e.billed })),
+  ];
+}
+
+/** What the server has to be told ("bills"): the deliveries whose invoice says otherwise than it knows. [r]: what [receiving] returned. */
+export function billsToSend(r, receipts) {
+  const had = new Map(receipts.map((x) => [x.id, x.bill ?? null]));
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x.key === b[i].key && x.title === b[i].title && (x.qty ?? null) === (b[i].qty ?? null));
+  const out = [];
+  for (const d of r.deliveries) {
+    const was = had.get(d.id), inv = d.invoices.at(-1);
+    if (d.bill?.length) {
+      const docs = d.invoices.map((x) => x.documentId);
+      if (!was || !same(was.rows, d.bill) || docs.join() !== (was.docs ?? []).join()) out.push({ id: d.id, number: inv.number ?? null, date: inv.date, docs, rows: d.bill });
+      // Its invoice went to another order. One not known here is only newer than this copy.
+    } else if (was && !d.bill && was.docs?.some((id) => r.known.has(id))) out.push({ id: d.id, rows: null });
+  }
+  return out;
+}

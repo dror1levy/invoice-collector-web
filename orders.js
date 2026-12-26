@@ -458,10 +458,17 @@ export function devStock() {
   };
   const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true, remind: true, push: true }, { key: 'dev-key-uri', name: 'אורי', active: true, remind: false, push: false }, { key: 'dev-key-old', name: 'דנה', active: false }];
   let seq = 100;
+  const receipts = {}, moves = {};
+  const receiptOf = (id) => (receipts[id] ??= { id, day: id.slice(-10) });
   const report = (id) => { const r = data.reports.find((x) => x.id === id); if (!r) throw new Error('הדיווח לא נמצא'); return r; };
   const product = (id) => { const p = data.products.find((x) => x.id === id); if (!p) throw new Error('המוצר לא נמצא'); return p; };
   const ops = {
-    init: () => data,
+    init: () => ({ ...data, receipts: Object.values(receipts), moves }),
+    // Goods receipt (cloud/stock/deliveries.js), the little of it this page asks for.
+    arrived: (b) => { const day = b.id.slice(-10); receiptOf(b.id).came = { by: data.me.name, at: Date.now(), items: data.reports.filter((r) => r.closed && r.orderedAt && new Date(r.orderedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) === day).map((r) => ({ key: r.id, title: r.text ?? '', qty: r.sentQty ?? r.qty ?? null })) }; },
+    deliveryClose: (b) => { receiptOf(b.id).closed = b.done ? Date.now() : null; },
+    billMove: (b) => { if (b.id) moves[b.invoice] = b.id; else delete moves[b.invoice]; },
+    bills: (b) => { for (const x of b.bills) receiptOf(x.id).bill = x.rows ? x : null; },
     employees: () => ({ employees }),
     report: (b) => { data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
     qty: (b) => { report(b.id).qty = b.qty; },
