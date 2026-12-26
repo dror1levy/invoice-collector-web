@@ -927,7 +927,7 @@ img.dpick-pic { background: #fff; }
 .rs-cell.closed { background: none; border: 1px dashed var(--grid); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; cursor: default; }
 /* The holidays (owner, 2026-12-26): each kind its color, as on the employees' page. */
 .hk { --hk: #64748B; } .hk.jewish { --hk: #2563EB; } .hk.ethiopian { --hk: #CA8A04; } .hk.muslim { --hk: #15803D; } .hk.druze { --hk: #EA580C; }
-.hk.christian { --hk: #9333EA; } .hk.memorial { --hk: #334155; } .hk.general { --hk: #0891B2; }
+.hk.christian { --hk: #9333EA; } .hk.memorial { --hk: #334155; } .hk.general { --hk: #0891B2; } .hk.birthday { --hk: #DB2777; }
 .hol-band { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
 .hol { display: inline-flex; align-items: center; gap: 5px; border-radius: 9px; padding: 3px 9px; font-size: 13px; font-weight: 600; line-height: 1.3;
   background: color-mix(in srgb, var(--hk) 14%, var(--surface)); color: color-mix(in srgb, var(--hk) 70%, var(--ink)); border-inline-start: 4px solid var(--hk); }

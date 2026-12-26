@@ -4,7 +4,7 @@
 // An order is the reports sent to a supplier together (web/orders.js); an invoice's products come from
 // the invoices' catalog (logic.js). The two are matched by the product: the shared list's id is the
 // supplier's group and the catalog's key.
-import { normalize, root, shown, shortName } from './orders.js?v=153';
+import { normalize, root, shown, shortName } from './orders.js?v=154';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;

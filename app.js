@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=153';
-import { Data } from './data.js?v=153';
-import { timeChart } from './charts.js?v=153';
-import * as M from './money.js?v=153';
-import { account, matchAll, merge, parseStatement } from './card.js?v=153';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=153';
-import * as S from './orders.js?v=153';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=153';
-import * as Pay from './pay.js?v=153';
-import * as R from './rises.js?v=153';
-import { drawOrder } from './orderpic.js?v=153';
+import { CONFIG } from './config.js?v=154';
+import { Data } from './data.js?v=154';
+import { timeChart } from './charts.js?v=154';
+import * as M from './money.js?v=154';
+import { account, matchAll, merge, parseStatement } from './card.js?v=154';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=154';
+import * as S from './orders.js?v=154';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=154';
+import * as Pay from './pay.js?v=154';
+import * as R from './rises.js?v=154';
+import { drawOrder } from './orderpic.js?v=154';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=153';
+} from './logic.js?v=154';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3535,7 +3535,8 @@ async function devShifts(op, body) {
   if (!devShiftOps) {
     const SH = await import('../cloud/stock/shifts.js');
     const saved = JSON.parse(localGet('dev-shifts') ?? '{}');
-    const staff = [{ key: 'dev-dana-000000000000', name: 'דנה' }, { key: 'dev-avi-0000000000000', name: 'אבי' }];
+    const born = JSON.parse(localGet('dev-birthdays') ?? '{}'); // {key: "1999-04-19"}
+    const staff = [{ key: 'dev-dana-000000000000', name: 'דנה' }, { key: 'dev-avi-0000000000000', name: 'אבי' }].map((p) => ({ ...p, birthday: born[p.key] ?? null }));
     devShiftOps = SH.shiftOps(SH.memoryShifts(saved, staff, () => localSet('dev-shifts', JSON.stringify(saved))), async () => {}, devClock(), async () => JSON.parse(localGet('dev-holidays') ?? 'null'));
   }
   return structuredClone(await devShiftOps[op](OWNER_ME, body));
@@ -4605,6 +4606,7 @@ function personView(name, ym, today, link) {
   return page('employees', name, 'הגדרות שכר, מקדמות ושכר יומי', null, back, h('div', { class: 'mn' },
     // How they are paid, on top (owner, 2026-12-16: not on the team's list).
     roleCard(who ? { key: who.key, name: who.name } : null),
+    birthdayCard(who ? { key: who.key, name: who.name } : null),
     staffCard(who ? { key: who.key, name: who.name } : null),
     h('section', { class: 'mn-card mn-stack' },
       h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('person'), 'החודש'), pick),
@@ -4947,6 +4949,7 @@ function teamTab() {
       h('a', { class: 'grow strong', href: personLink(e.name, ym) }, e.name),
       // Daily or monthly, and a missing hourly rate stands out (owner, 2026-12-16); the rate itself on their page.
       e.role === 'owner' ? h('span', { class: 'emp-rate muted' }, 'בעלים') : null,
+      e.birthday ? h('span', { class: 'emp-rate muted', title: 'יום הולדת' }, `🎂 ${shortDate(e.birthday)}`) : null,
       ok && e.role !== 'owner' && !ok.rates[e.key] && ok.staff[e.key]?.kind !== 'none' ? h('a', { class: 'emp-rate missing', href: personLink(e.name, ym) }, 'חסר שכר שעתי') : null,
       e.role !== 'owner' && ok?.staff[e.key]?.kind ? h('span', { class: 'emp-rate muted' }, KIND_SEG.find(([k]) => k === ok.staff[e.key].kind)[1]) : null,
       h('button', { class: 'icon-button', type: 'button', title: 'שלח את הקישור שוב', 'aria-label': 'שלח את הקישור שוב', onclick: () => share(e.name, e.key) }, oicon('share', 20)),
@@ -5112,6 +5115,34 @@ function roleCard(who) {
     h('div', { class: 'emp-pay' }, h('div', { class: 'emp-pay-row' }, h('span', { class: 'muted' }, 'תפקיד'), h('b', {}, boss ? 'בעלים' : 'עובד'))),
     boss ? h('div', { class: 'mn-small muted' }, 'ללא שכר. בקופה רושם רק "אחר", בלי מקדמה ובלי שכר יומי.') : null);
 }
+
+/** The date of birth card on an employee's page (owner, 2026-12-26): the employees see the day itself, never the year. */
+function birthdayCard(who) {
+  const e = who && ord.employees.find((x) => x.key === who.key);
+  if (!e || e.birthday === undefined) return null; // an older server
+  const set = async (birthday) => {
+    try { ord.employees = (await ordCall('birthday', { key: e.key, birthday })).employees ?? ord.employees; ord.error = null; toast('נשמר'); roster.w = undefined; }
+    catch (err) { ordDialog('לא נשמר', h('p', {}, err.message === 'bad birthday' ? 'התאריך לא תקין.' : err.message), [dlgButton('סגור')]); }
+    render();
+  };
+  const edit = () => {
+    const input = h('input', { class: 'search', type: 'date', min: '1920-01-01', max: M.todayIso(), value: e.birthday ?? '' });
+    const save = dlgButton('שמור', () => set(input.value));
+    const sync = () => { save.disabled = !input.value || !input.validity.valid; };
+    input.addEventListener('input', sync);
+    sync();
+    ordDialog(`תאריך הלידה של ${e.name}`, h('div', { class: 'mn-form' }, field('תאריך לידה', input), h('div', { class: 'mn-small muted' }, BIRTHDAY_HINT)),
+      [e.birthday ? dlgButton('מחק', () => set(null), 'text danger') : null, dlgButton('ביטול'), save]);
+    input.focus();
+  };
+  return h('section', { class: 'mn-card mn-stack' },
+    h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, '🎂 יום הולדת'),
+      h('button', { class: 'button outlined', type: 'button', onclick: edit }, oicon(e.birthday ? 'edit' : 'add'), e.birthday ? 'עריכה' : 'הוסף תאריך')),
+    h('div', { class: 'emp-pay' }, h('div', { class: 'emp-pay-row' }, h('span', { class: 'muted' }, 'תאריך לידה'), h('b', {}, e.birthday ? ltr(e.birthday.split('-').reverse().map(Number).join('.')) : 'לא הוגדר')),
+      e.hebrew ? h('div', { class: 'emp-pay-row' }, h('span', { class: 'muted' }, 'תאריך עברי'), h('b', {}, e.hebrew)) : null),
+    h('div', { class: 'mn-small muted' }, BIRTHDAY_HINT));
+}
+const BIRTHDAY_HINT = 'יום ההולדת, הלועזי והעברי, מופיע לכל העובדים בסידור המשמרות ובמסך הבית. שנת הלידה לא מוצגת להם.';
 
 /** The pay settings card on an employee's page (owner, 2026-12-16): daily or monthly, the hourly rate, travel. */
 function staffCard(who) {
