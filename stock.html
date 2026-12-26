@@ -277,10 +277,11 @@
     .mine-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
     .mine-pill .new-dot { position: absolute; top: -3px; inset-inline-end: -3px; width: 12px; height: 12px; border-radius: 50%; background: #d93025; border: 2px solid var(--bg); }
     /* Home (owner, 2026-12-17): what one does most, what needs handling now, and today in the store. */
-    .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
     .quick button { background: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); min-width: 0; }
     .quick .ic { width: 100%; max-width: 76px; height: 64px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
       color: var(--primary); display: flex; align-items: center; justify-content: center; transition: transform .1s; }
+    .quick button { position: relative; line-height: 1.2; } .quick .n { position: absolute; top: -4px; inset-inline-start: calc(50% + 14px); min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; border-radius: 99px; background: var(--k); color: var(--c); border: 2px solid var(--c); font-size: 13px; font-weight: 800; display: grid; place-items: center; }
     .quick button:active .ic { transform: scale(.94); }
     .quick .first .ic { background: var(--primary); border-color: var(--primary); color: #fff; }
     .quick svg { width: 28px; height: 28px; }
@@ -4323,7 +4324,7 @@
       return hr >= 5 && hr < 12 ? 'בוקר טוב' : hr >= 12 && hr < 17 ? 'צהריים טובים' : hr >= 17 && hr < 22 ? 'ערב טוב' : 'לילה טוב';
     }
     const WALLET = '<svg viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
-    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', goods: 'סחורה בדרך', mine: 'המקדמות והשכר שלי' };
+    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', goods: 'קבלת סחורה', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
       s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null;
       if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); loadGoods(); }
@@ -4563,7 +4564,7 @@
         return s.gd.step === 'bill' ? goodsBill(d) : s.gd.step === 'reading' ? goodsReading(d) : s.gd.step === 'saved' ? goodsSaved(d) : goodsCounting();
       }
       return [
-        ...(g.open.length ? g.open.map(goodsCard) : [h('div', { class: 'card' }, h('div', { class: 'all-done' }, h('i', {}, '✓'), 'אין סחורה בדרך'))]),
+        ...(g.open.length ? g.open.map(goodsCard) : [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, 'אין סחורה בדרך'), h('p', {}, 'כל הזמנה שנשלחת לספק תופיע כאן. כשהארגז מגיע, מצלמים את החשבונית ומסמנים מה הגיע.'))]),
         ...(g.done.length ? [h('h2', { class: 'gd-h' }, 'הגיע לאחרונה'), ...g.done.map((d) => h('button', { class: 'gd-done', onclick: () => goodsCount(d) },
           h('i', {}, '✓'), h('span', {}, h('b', {}, goodsName(d)),
             h('span', {}, `${!d.came.differences ? 'הכול הגיע' : d.came.differences === 1 ? 'הבדל אחד' : `${d.came.differences} הבדלים`}, ${d.came.mine ? 'סימנת' : `סימן ${d.came.by}`}, ${when(d.came.at)}`)),
@@ -4680,7 +4681,7 @@
       const n = d.came?.differences ?? 0;
       return [h('div', { class: 'gd-mid' }, h('div', { class: 'gd-ok', html: tabler('M5 12.5l4.5 4.5l9.5 -9.5') }), h('h2', { role: 'status' }, 'נשמר'),
         h('p', {}, n === 0 ? 'כל המוצרים הגיעו.' : n === 1 ? 'מוצר אחד סומן עם הבדל.' : `${n} מוצרים סומנו עם הבדל.`)),
-        h('div', { class: 'gd-col' }, h('button', { class: 'gd-big dark', onclick: () => { s.gd = null; render(); } }, 'לסחורה בדרך'), h('button', { class: 'gd-link', onclick: () => goodsCount(d) }, 'תיקון'))];
+        h('div', { class: 'gd-col' }, h('button', { class: 'gd-big dark', onclick: () => { s.gd = null; render(); } }, 'לכל ההזמנות'), h('button', { class: 'gd-link', onclick: () => goodsCount(d) }, 'תיקון'))];
     }
 
     /** Home (owner, 2026-12-17): quick actions, what needs handling now, and today in the store. */
@@ -4703,6 +4704,8 @@
         ['', TAB_ICONS.today, 'כסף מהקופה', () => { if (!s.day) { goTab('today'); return; } s.tab = 'today'; s.cs = { kind: 'entry' }; render(); scrollTo(0, 0); }],
         ['', TAB_ICONS.debts, 'חוב ללקוח', () => { s.debtQuery = ''; goTab('debts'); document.getElementById('dq')?.focus(); }],
         ['', TAB_ICONS.requests, 'הזמנת לקוח', () => { goTab('requests'); s.reqKind = 'orders'; s.rs = { kind: 'save', type: 'order' }; render(); }],
+        // Always there, also with nothing on its way: it was seen only once an order was sent, so nobody knew of it (owner, 2026-12-26).
+        ['', TAB_ICONS.goods, 'קבלת סחורה', () => goTab('goods'), s.goods?.open?.length],
       ];
       const todo = homeTodo(me, cv);
       // Tasks (owner, 2026-12-17): what the page finds to handle, then the tasks people wrote, one's own first.
@@ -4712,7 +4715,7 @@
         search,
         installCard(),
         pushCard(me),
-        h('div', { class: 'quick' }, quick.map(([cls, icon, label, go]) => h('button', { class: cls || null, onclick: go }, h('span', { class: 'ic', html: icon }), label))),
+        h('div', { class: 'quick' }, quick.map(([cls, icon, label, go, n]) => h('button', { class: cls || null, onclick: go, 'aria-label': n ? `${label}, ${n} בדרך` : null }, h('span', { class: 'ic', html: icon }), n ? h('span', { class: 'n', 'aria-hidden': 'true' }, String(n)) : null, label))),
         h('div', { class: 'card' },
           h('div', { class: 'home-head' }, h('h2', {}, 'משימות'), open ? h('span', { class: 'n' }, String(open)) : null,
             h('button', { class: 'chip-btn', onclick: () => { s.ts = { kind: 'save' }; render(); } }, '+ משימה')),
