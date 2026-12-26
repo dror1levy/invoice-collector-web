@@ -403,6 +403,13 @@
     .tl-body { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; border-inline-start: 3px solid var(--c); }
     .tl-ev.last .tl-body { background: color-mix(in srgb, var(--c) 8%, var(--surface)); }
     .tl-body .name { font-weight: 600; margin-top: 4px; }
+    /* Deleted (owner, 2026-12-21): kept in the history, grey and struck out, with who deleted it. */
+    .tl-ev.arch { --c: var(--primary); }
+    .tl-ev.gone { --c: var(--ink-3, #9a94a6); }
+    .tl-ev.gone .tl-body { background: transparent; border: 1px dashed var(--outline); border-inline-start: 3px solid var(--c); }
+    .tl-ev.gone .amt, .tl-ev.gone .name { text-decoration: line-through; color: var(--ink-2); }
+    .gone-by { color: var(--danger) !important; font-weight: 600; }
+    .gone-badge { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--danger); }
     .tl-top { display: flex; align-items: center; gap: 8px; }
     .tl-top .amt { margin-inline-start: auto; font-weight: 800; }
     .held-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--warning-bg); color: var(--warning); }
@@ -2708,6 +2715,7 @@
       const owing = all.filter((c) => c.balance > 0);
       const clear = all.filter((c) => c.balance <= 0 && (!c.archived || q));
       const archived = d.customers.filter((c) => c.archived && c.balance <= 0).length;
+      const gone = (d.deleted ?? []).filter(match);
       const search = h('input', { id: 'dq', type: 'search', placeholder: 'חפש לקוח לפי שם או טלפון…', value: s.debtQuery, autocomplete: 'off',
         oninput: (e) => { s.debtQuery = e.target.value; const at = e.target.selectionStart; render(); const el = document.getElementById('dq'); el.focus(); el.setSelectionRange(at, at); } });
       return [
@@ -2721,6 +2729,12 @@
           owing.length ? owing.map((c, i) => debtRow(c, i + 1)) : h('p', { class: 'muted' }, q ? 'לא נמצא לקוח שחייב בשם הזה.' : 'אף לקוח לא חייב כרגע.')),
         clear.length ? h('div', { class: 'card' }, h('h2', {}, 'בלי חוב'), clear.map((c) => debtRow(c))) : null,
         archived && !q ? h('p', { class: 'muted' }, `${archived} לקוחות בארכיון (מופיעים בחיפוש)`) : null,
+        // The customers deleted, with who deleted them (owner, 2026-12-21); opened to be read.
+        gone.length ? h('div', { class: 'card' }, h('h2', {}, `לקוחות שנמחקו (${gone.length})`),
+          gone.map((c) => h('button', { class: 'item', onclick: () => openDebt(c.id) },
+            h('div', { class: 't' }, h('div', { class: 'name' }, c.name),
+              h('div', { class: 'meta gone-by' }, `נמחק על ידי ${c.deleted.mine ? 'אתה' : c.deleted.name} · ${when(c.deleted.at)}`)),
+            h('span', { class: 'amt muted' }, ils(c.balance))))) : null,
       ].filter(Boolean);
     }
 
@@ -2747,8 +2761,15 @@
       const c = s.debt;
       const back = h('button', { class: 'link', style: 'align-self:flex-start;padding:4px 2px', onclick: () => { s.debtId = null; s.debt = null; render(); } }, '→ כל הלקוחות');
       if (!c) return [back, h('p', { class: 'muted' }, 'טוען…')];
-      const lines = [...c.entries.map((e) => ({ ...e, type: e.kind })), ...c.contacts.map((x) => ({ ...x, type: 'contact' }))].sort((a, b) => b.at - a.at);
-      const pill = { buy: 'out', pay: 'now', fix: 'other', contact: 'advance' };
+      // Who put them away or brought them back, and what was deleted, struck out, with who deleted it
+      // (owner, 2026-12-21). A deleted customer is only read.
+      const ro = !!c.deleted;
+      const lines = [...c.entries.map((e) => ({ ...e, type: e.kind })), ...c.contacts.map((x) => ({ ...x, type: 'contact' })),
+        ...(c.gone?.entries ?? []).map((e) => ({ ...e, type: e.kind, gone: true })), ...(c.gone?.contacts ?? []).map((x) => ({ ...x, type: 'contact', gone: true })),
+        ...(c.archives ?? []).map((x, i) => ({ ...x, id: `a${i}`, type: 'arch' }))].sort((a, b) => b.at - a.at);
+      const lastAt = lines.findIndex((x) => !x.gone);
+      const pill = { buy: 'out', pay: 'now', fix: 'other', contact: 'advance', arch: 'other' };
+      const by = (x) => (x.mine ? 'אתה' : x.name);
       // What was owed after each line, oldest first, for the timeline.
       const after = {};
       [...c.entries].sort((a, b) => a.at - b.at).reduce((t, e) => (after[e.id] = Math.round((t + (e.kind === 'pay' ? -e.amount : e.amount)) * 100) / 100), 0);
@@ -2757,17 +2778,18 @@
         h('div', { class: 'card' },
           h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, c.name),
             c.phone ? h('a', { class: 'n', href: `tel:${c.phone}`, style: 'color:var(--primary);direction:ltr;display:inline-block' }, c.phone) : h('div', { class: 'n' }, 'אין טלפון')),
-            h('button', { class: 'chip-btn', onclick: () => openDebtSheet({ kind: 'edit' }) }, 'עריכה')),
+            ro ? null : h('button', { class: 'chip-btn', onclick: () => openDebtSheet({ kind: 'edit' }) }, 'עריכה')),
+          ro ? h('div', { class: 'error' }, `הלקוח נמחק על ידי ${by(c.deleted)} · ${when(c.deleted.at)}. לקריאה בלבד: החוב לא נספר בסה"כ.`) : null,
           h('div', { class: 'closebox', style: 'padding:4px 0' },
-            h('div', { class: 'kv' }, h('span', {}, 'חוב כרגע'), h('b', { class: 'big amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance))),
+            h('div', { class: 'kv' }, h('span', {}, ro ? 'חוב כשנמחק' : 'חוב כרגע'), h('b', { class: 'big amt' + (c.balance > 0 ? ' danger-text' : '') }, ils(c.balance))),
             c.balance > 0 && c.since ? kv('חוב פתוח מתאריך', `${new Date(c.since).getDate()}.${new Date(c.since).getMonth() + 1} (${daysAgo(c.since)})`) : null,
             // The time to pay, and more of it (owner, 2026-12-17).
-            c.balance > 0 && c.term ? kv('זמן לתשלום', `${dayWords(c.term.days)}${c.term.extended ? `, הוארך עד ${dueWords(c.term.extended.until)}` : ''}`) : null,
-            c.balance > 0 ? termBar(c.term) : null,
+            !ro && c.balance > 0 && c.term ? kv('זמן לתשלום', `${dayWords(c.term.days)}${c.term.extended ? `, הוארך עד ${dueWords(c.term.extended.until)}` : ''}`) : null,
+            !ro && c.balance > 0 ? termBar(c.term) : null,
             // Kept in the store for them (owner, 2026-12-20).
             c.held ? kv('שמור לו בחנות', c.held === 1 ? 'פריט אחד' : `${c.held} פריטים`) : null),
           c.note ? h('div', { class: 'note-line' }, c.note) : null,
-          h('div', { class: 'two' },
+          ...(ro ? [] : [h('div', { class: 'two' },
             h('button', { class: 'primary', onclick: () => openDebtSheet({ kind: 'entry', entry: 'buy' }) }, '+ הוספת פריטים'),
             h('button', { class: 'primary', style: 'background:var(--success)', onclick: () => openDebtSheet({ kind: 'entry', entry: 'pay' }) }, 'שילם')),
           // No "תיקון טעות" (owner, 2026-12-16): a wrong line is edited or deleted instead.
@@ -2780,27 +2802,38 @@
           c.balance > 0 && c.term ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'extend' }) }, debtIcon('time'), 'הארכת זמן לתשלום') : null,
           c.balance <= 0 ? h('button', { class: 'ghost', onclick: async () => {
             if (await debtCall('debtArchive', { id: c.id, archived: !c.archived })) { toast(c.archived ? 'הלקוח חזר לרשימה' : 'הלקוח הועבר לארכיון'); render(); }
-          } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null),
+          } }, c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)') : null])),
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
           // A timeline (owner, 2026-12-16): the last event on top, down to where it started; what was owed after each line.
-          h('div', { class: 'meta' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום או פנייה פותחת אותם לעריכה.' : 'אין עדיין רישומים.'),
+          h('div', { class: 'meta' }, !lines.length ? 'אין עדיין רישומים.' : ro ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה).' : 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום או פנייה פותחת אותם לעריכה.'),
           h('div', { class: 'tl' },
             lines.map((x, i) => {
+              // Put away or brought back (owner, 2026-12-21): who did it.
+              if (x.type === 'arch') {
+                return h('div', { class: `tl-ev arch${i === lastAt ? ' last' : ''}` }, h('span', { class: 'tl-dot' }),
+                  h('div', { class: 'tl-body' },
+                    h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill.arch}` }, 'ארכיון'), i === lastAt ? h('span', { class: 'tl-badge' }, 'האחרון') : null),
+                    h('div', { class: 'name' }, x.archived ? 'הועבר לארכיון (שילם הכל)' : 'חזר לרשימה'),
+                    h('div', { class: 'meta' }, `${by(x)} · ${when(x.at)}`)));
+              }
               const line = x.type !== 'contact';
-              // A line opens to edit it; a follow-up too, its words (owner, 2026-12-16).
-              return h('button', { class: `tl-ev ${x.type}${i === 0 ? ' last' : ''}`, onclick: () => openDebtSheet(line ? { kind: 'entry', entry: x.kind, line: x } : { kind: 'contact', contact: x }) },
+              // A line opens to edit it; a follow-up too, its words (owner, 2026-12-16). Not a deleted one.
+              const open = x.gone || ro ? null : () => openDebtSheet(line ? { kind: 'entry', entry: x.kind, line: x } : { kind: 'contact', contact: x });
+              return h(open ? 'button' : 'div', { class: `tl-ev ${x.type}${x.gone ? ' gone' : ''}${i === lastAt ? ' last' : ''}`, onclick: open },
                 h('span', { class: 'tl-dot' }),
                 h('div', { class: 'tl-body' },
                   h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
-                    i === 0 ? h('span', { class: 'tl-badge' }, 'האחרון') : null,
-                    x.held ? h('span', { class: 'held-badge' }, 'שמור בחנות') : null,
+                    i === lastAt ? h('span', { class: 'tl-badge' }, 'האחרון') : null,
+                    x.gone ? h('span', { class: 'gone-badge' }, 'נמחק') : null,
+                    x.held && !x.gone ? h('span', { class: 'held-badge' }, 'שמור בחנות') : null,
                     line ? h('span', { class: 'amt' }, signedIls(x.type, x.amount)) : null),
                   x.note ? h('div', { class: 'name' }, x.note) : null,
                   line ? lineItems(x.items) : null,
-                  h('div', { class: 'meta' }, `${x.mine ? 'אתה' : x.name} · ${when(x.at)}`),
+                  x.gone ? h('div', { class: 'meta gone-by' }, `נמחק על ידי ${by(x.deleted)} · ${when(x.deleted.at)}${line ? ' · לא נספר בחוב' : ''}`) : null,
+                  h('div', { class: 'meta' }, `${x.gone ? 'נרשם: ' : ''}${by(x)} · ${when(x.at)}`),
                   x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)}${line ? ` (לפני העריכה: ${signedIls(x.type, x.edited.was.amount)})` : ''}`) : null,
-                  line ? h('div', { class: 'tl-bal' }, `חוב אחרי זה: ${ils(after[x.id])}`) : null));
+                  line && !x.gone ? h('div', { class: 'tl-bal' }, `חוב אחרי זה: ${ils(after[x.id])}`) : null));
             }),
             h('div', { class: 'tl-ev start' }, h('span', { class: 'tl-dot' }),
               h('div', { class: 'tl-body' }, h('div', { class: 'name' }, 'ההתחלה: הלקוח נפתח'),
@@ -3661,6 +3694,18 @@
         } }, '+1') : null);
     }
 
+    /** What was deleted of this kind, with who deleted it (owner, 2026-12-21); opened to read its log. */
+    function reqGone(d, kind) {
+      const type = { orders: 'order', ideas: 'idea', improves: 'improve' }[kind];
+      const gone = (d.deleted ?? []).filter((r) => r.type === type);
+      if (!gone.length) return null;
+      return h('div', { class: 'card' }, h('h2', {}, `נמחקו (${gone.length})`),
+        (s.reqGoneAll ? gone : gone.slice(0, 5)).map((r) => h('button', { class: 'item', onclick: () => openReq(r.id) },
+          h('div', { class: 't' }, h('div', { class: 'name' }, type === 'order' ? `${r.name} · ${r.what}` : r.what),
+            h('div', { class: 'meta gone-by' }, `נמחקה על ידי ${who(r.deleted)} · ${whenText(r.deleted.at)}`)))),
+        gone.length > 5 && !s.reqGoneAll ? h('button', { class: 'link', onclick: () => { s.reqGoneAll = true; render(); } }, `הצג את כל ${gone.length}`) : null);
+    }
+
     function renderReqs() {
       if (s.reqId) return renderReq();
       const d = s.reqs;
@@ -3682,6 +3727,7 @@
         done.length ? h('div', { class: 'card' }, h('h2', {}, 'הוחלט'),
           (s.reqAll ? done : done.slice(0, 5)).map(reqRow),
           done.length > 5 && !s.reqAll ? h('button', { class: 'link', onclick: () => { s.reqAll = true; render(); } }, `הצג את כל ${done.length}`) : null) : null,
+        reqGone(d, kind),
       ].filter(Boolean);
       return [
         seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
@@ -3694,6 +3740,7 @@
         done.length ? h('div', { class: 'card' }, h('h2', {}, ideas ? 'הוחלט' : 'סגורות'),
           (s.reqAll ? done : done.slice(0, 5)).map(reqRow),
           done.length > 5 && !s.reqAll ? h('button', { class: 'link', onclick: () => { s.reqAll = true; render(); } }, `הצג את כל ${done.length}`) : null) : null,
+        reqGone(d, kind),
       ].filter(Boolean);
     }
 
@@ -3722,6 +3769,7 @@
       if (!r) return [back, h('p', { class: 'muted' }, 'טוען…')];
       const order = r.type === 'order';
       const improve = r.type === 'improve';
+      const ro = !!r.deleted;
       const steps = order ? ORDER_STEPS : improve ? IMPROVE_STEPS : IDEA_STEPS;
       const at = steps.findIndex(([v]) => v === r.status);
       const step = async (status, note) => { if (await reqCall('requestStatus', { id: r.id, status, note })) { toast('נשמר'); render(); } };
@@ -3742,7 +3790,9 @@
           h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, order ? r.name : r.what),
             order ? (r.phone ? h('a', { class: 'n', href: `tel:${r.phone}`, style: 'color:var(--primary);direction:ltr;display:inline-block' }, r.phone) : h('div', { class: 'n' }, 'אין טלפון'))
               : h('div', { class: 'n' }, `${r.count} ${plusWord(r)}${improve ? ` · הציע ${who(r.created)}` : ''}`)),
-            h('button', { class: 'chip-btn', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'עריכה')),
+            ro ? null : h('button', { class: 'chip-btn', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'עריכה')),
+          // Deleted (owner, 2026-12-21): who deleted it; only read.
+          ro ? h('div', { class: 'error' }, `נמחקה על ידי ${who(r.deleted)} · ${whenText(r.deleted.at)}. לקריאה בלבד.`) : null,
           order ? h('div', { class: 'closebox', style: 'padding:4px 0' },
             h('div', { class: 'kv' }, h('span', {}, 'מה ביקש'), h('b', {}, r.what)),
             r.item ? h('div', { class: 'kv' }, h('span', {}, 'סוג'), h('span', { class: `pill ${r.item.kind === 'unheld' ? 'advance' : 'out'}` }, r.item.kindText)) : null,
@@ -3751,10 +3801,10 @@
           photoStrip(r.photos),
           h('div', { class: 'steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
             h('span', { class: 'step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
-          ...actions.filter(Boolean),
+          ...(ro ? [] : [...actions.filter(Boolean),
           h('div', { class: 'two' },
             h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'note' }; render(); } }, 'הוספת הערה'),
-            h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'status' }; render(); } }, 'שינוי מצב'))),
+            h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'status' }; render(); } }, 'שינוי מצב'))])),
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
           h('div', { class: 'log' }, r.log.map((x) => h('div', {}, h('b', {}, who(x)), ` · ${whenText(x.at)}: ${x.text}`)))),
