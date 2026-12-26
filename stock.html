@@ -1116,12 +1116,14 @@
         try {
           // localStorage "dev-offline" set: as with no signal (the request never leaves).
           if (localStorage.getItem('dev-offline')) throw new TypeError('Failed to fetch');
+          // "dev-busy" set: the server answers with an error of its own.
+          if (localStorage.getItem('dev-busy')) throw new Error('10 ABORTED: too much contention');
           return await devCall(op, body);
-        } catch (e) { if (e instanceof TypeError) throw e; throw new Error(ERRORS[e.message] ?? e.message); }
+        } catch (e) { if (e instanceof TypeError) throw e; throw Object.assign(new Error(ERRORS[e.message] ?? e.message), { code: e.message }); }
       }
       const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : ERRORS[j.error] ?? j.error ?? `שגיאה ${r.status}`);
+      if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : ERRORS[j.error] ?? j.error ?? `שגיאה ${r.status}`), { code: j.error });
       return j;
     }
     /** The server's errors, as the employees read them. */
@@ -4145,6 +4147,8 @@
       keepQueue();
       flushCount();
     }
+    /** What cloud/stock/counts.js refuses for good: sending it again would not help. */
+    const COUNT_REFUSED = new Set(['no count', 'count closed', 'unknown line', 'unknown product', 'no product', 'bad line', 'bad qty', 'not yours']);
     let flushing = false;
     /** Sends what waits, in order; stops while there is no signal and goes on by itself later. */
     async function flushCount() {
@@ -4157,9 +4161,9 @@
             const r = await call(q.op, q.body);
             s.cnt = { ...s.cnt, count: r.count };
           } catch (e) {
-            // No signal (the request never reached the server): wait.
-            if (e instanceof TypeError || e.name === 'TypeError') break;
-            // Refused (the count was closed, a line someone else removed): not sent again.
+            // No signal, or the server failed for a moment (several count at once): kept, sent again later.
+            // Only what the count's own rules refuse (closed, a line someone else removed) is let go.
+            if (!COUNT_REFUSED.has(e.code)) break;
             alert(`שורה בספירה לא נשמרה: ${e.message}`);
           }
           countQueue.shift();
@@ -4232,7 +4236,7 @@
             h('div', { class: 'bar' }, h('i', { style: `width:${all.length ? Math.round((doneAll / all.length) * 100) : 0}%` }))),
             h('span', { class: 'basket', 'aria-hidden': 'true', html: BASKET })),
           h('div', { class: 'note-line' }, 'סורקים או מחפשים מוצר, וכותבים כמה יחידות יש על המדף. מוצר שנמצא בכמה מקומות סופרים בכל מקום, והכמויות מתחברות.')),
-        waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, `${waiting === 1 ? 'שורה אחת ממתינה' : `${waiting} שורות ממתינות`} לשליחה (אין קליטה?). הן נשמרו בטלפון וישלחו לבד.`)) : null,
+        waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, `${waiting === 1 ? 'שורה אחת ממתינה' : `${waiting} שורות ממתינות`} לשליחה. הן נשמרו בטלפון וישלחו לבד.`)) : null,
         s.cntLinking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.cntLinking} עוד לא מוכר. חפש את המוצר, אשר שזה הוא, והברקוד יישמר. או רשום אותו בשם.`),
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.ct = { text: '', code: s.cntLinking }; s.cntLinking = null; render(); } }, 'לא ברשימה'),
