@@ -453,7 +453,8 @@
     .grid .cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
     .note-line.pending { color: var(--primary); font-weight: 700; }
     .note-line.pending:empty { display: none; }
-    .grid .cell.closed { background: none; border: 1px dashed var(--line); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; }
+    .grid .cell.closed { background: none; border: 1px dashed var(--line); color: var(--ink-2); font-size: 13px; align-items: center; align-content: center; justify-content: center; gap: 4px 12px; }
+    .grid .open-day { background: none; border: 0; padding: 8px; min-height: 0; width: auto; font: inherit; font-size: 13px; font-weight: 700; color: var(--primary); }
     /* The holidays (owner, 2026-12-26): over a day's shifts, each kind its color, and what the store does that day. */
     .hk { --hk: #64748B; } .hk.jewish { --hk: #2563EB; } .hk.ethiopian { --hk: #CA8A04; } .hk.muslim { --hk: #15803D; } .hk.druze { --hk: #EA580C; }
     .hk.christian { --hk: #9333EA; } .hk.memorial { --hk: #334155; } .hk.general { --hk: #0891B2; } .hk.birthday { --hk: #DB2777; }
@@ -1094,7 +1095,7 @@
           async daysBetween(a, b) { return Object.values(saved.days).filter((x) => x.date >= a && x.date <= b).map((x) => structuredClone(x)); },
           async getSchedule() { return saved.schedule && structuredClone(saved.schedule); },
           async shiftHours(d) { const S = await import('../cloud/stock/shifts.js'); return S.hoursOn(JSON.parse(localStorage.getItem('dev-shifts') ?? '{}')[S.weekOf(d)], d, JSON.parse(localStorage.getItem('dev-holidays') ?? 'null')); },
-          async shutOn(d) { const H = await import('../cloud/stock/holidays.js'); return H.calendar(JSON.parse(localStorage.getItem('dev-holidays') ?? 'null'), d, d).days[d]?.status === 'closed'; },
+          async shutBetween(a, b) { const S = await import('../cloud/stock/shifts.js'); return S.closedDays(JSON.parse(localStorage.getItem('dev-shifts') ?? '{}'), a, b, JSON.parse(localStorage.getItem('dev-holidays') ?? 'null')); },
           async updateSchedule(change) { const rec = structuredClone(saved.schedule ?? {}); change(rec); saved.schedule = rec; keep(); },
           async getPay(m) { return saved.pay?.[m] ? structuredClone(saved.pay[m]) : null; },
           async setPay(m, rec) { saved.pay = { ...saved.pay, [m]: structuredClone(rec) }; keep(); },
@@ -1141,7 +1142,7 @@
       'bad days': 'מספר הימים לא תקין: בין 1 ל-90.', 'nothing owed': 'הלקוח לא חייב כלום, אין למה להאריך זמן.',
       'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן את הדף.', 'too many': 'במשמרת יש רק עובד אחד.',
       'bad week': 'השבוע לא תקין.', 'bad shift': 'המשמרת לא תקינה.', 'bad time': 'השעה לא תקינה: בין 06:30 ל-21:00.',
-      'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.', 'closed day': 'ביום הזה החנות סגורה, אז אי אפשר לשבץ.',
+      'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
       'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.',
       'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
       'no count': 'הספירה כבר נסגרה.', 'count closed': 'הספירה כבר נסגרה.', 'bad qty': 'הכמות לא תקינה.', 'no product': 'צריך לבחור מוצר או לכתוב שם.',
@@ -2430,11 +2431,10 @@
     }
 
     /**
-     * Saturday the store is closed (owner, 2026-12-26: its register showed as open). A Saturday with
-     * something written in it, or closed, is a day like any other: someone did work. A holiday the
-     * store is closed on, the same (d.shut).
+     * The store is closed today (owner, 2026-12-26: its register showed as open): a Saturday or a
+     * closed holiday, with no one in its shifts and nothing written in its register (cash.js).
      */
-    const shutDay = (d) => (d.weekday === 6 || d.shut) && !d.close && !d.undone && !d.entries.length;
+    const shutDay = (d) => !!d.shut;
 
     function renderToday() {
       const d = s.day;
@@ -2477,7 +2477,7 @@
 
     function closeCard(d) {
       const c = d.close;
-      // Nothing to close on a closed day; still possible, for a Saturday the store did open.
+      // Nothing to close on a closed day; still possible, for one the store did open with no one put in the shifts.
       if (shutDay(d)) return h('div', { class: 'card' }, h('h2', {}, 'סגירת קופה'),
         h('p', { class: 'muted' }, 'היום החנות סגורה, ואין קופה לסגור.'),
         h('button', { class: 'link', onclick: () => openSheet({ kind: 'close' }) }, 'עבדתם היום? סגירת קופה'));
@@ -3370,7 +3370,7 @@
     async function shiftCall(op, body) {
       if (s.busy) return false;
       s.busy = true;
-      try { gotShifts(await call(op, { week: s.shiftWeek, ...body })); return true; }
+      try { gotShifts(await call(op, { week: s.shiftWeek, ...body })); loadDay(false); return true; }
       catch (e) { alert(e.message); return false; }
       finally { s.busy = false; }
     }
@@ -3380,10 +3380,11 @@
     const HOL_KINDS = { jewish: 'חגי ישראל', ethiopian: 'עולי אתיופיה', muslim: 'מוסלמים', druze: 'דרוזים', christian: 'נוצרים', memorial: 'ימי זיכרון', general: 'ימים נוספים', birthday: 'ימי הולדת' };
     const holChip = (e, tail) => h('span', { class: `hol hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), e.name + (tail ?? ''));
     const holStore = (status, text) => (text ? h('span', { class: `hol-store ${status}` }, text) : null);
-    /** A day of the shifts; one with a holiday is a frame holding the day, the holiday and what the store does, and the shifts. */
-    const holDay = (d, day, cells) => {
-      if (!d.events?.length) return [day, ...(d.closed ? [h('div', { class: 'cell double closed' }, 'סגור')] : cells())];
-      const store = d.closed ? holStore('closed', 'סגור') : holStore(d.store.status, d.store.text);
+    /** A day of the shifts; one with a holiday is a frame holding the day, the holiday and what the store does, and the shifts. A closed one can be opened by putting someone in ([put]; owner, 2026-12-26). */
+    const holDay = (d, day, cells, put) => {
+      const add = () => h('button', { class: 'open-day', 'aria-label': `שיבוץ ביום ${d.name}`, onclick: put }, '+ שיבוץ');
+      if (!d.events?.length) return [day, ...(d.closed ? [h('div', { class: 'cell double closed' }, 'סגור', add())] : cells())];
+      const store = d.closed ? [holStore('closed', 'סגור'), add()] : holStore(d.store.status, d.store.text);
       const name = (e) => h('span', { class: `hol-name hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), h('span', {}, e.name));
       return [h('div', { class: `hol-day hk ${d.events[0].kind}${d.closed ? ' shut' : ''}` }, day,
         h('div', { class: 'hol-line' }, h('div', { class: 'hol-names' }, d.events.map(name)), store), d.closed ? null : cells())];
@@ -3416,7 +3417,7 @@
       if (!w) return [h('p', { class: 'muted' }, 'טוען…')];
       if (w.error) return [h('div', { class: 'error' }, w.error), h('button', { class: 'ghost', onclick: () => goWeek(null) }, 'לשבוע הזה')];
       const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
-      // Saturday, or a holiday it is closed on, the store is closed: no shifts (owner, 2026-12-16).
+      // Saturday, or a holiday it is closed on, with no one put in: one row (owner, 2026-12-26).
       const cells = w.days.flatMap((d, i) => holDay(d,
         h('div', { class: 'day' + (d.today ? ' today' : '') }, d.name, h('span', {}, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`)),
         () => shiftBoxes(d).map(([slot, name, c, double]) => {
@@ -3429,7 +3430,7 @@
             // Under the names, small and grey, the hours; a note only as a speech bubble (owner, 2026-12-16).
             hrs || c.note ? h('span', { class: 'nt' }, hrs ? h('span', {}, hrs) : null,
               c.note ? h('span', { class: 'note-ic', title: c.note, 'aria-label': c.note, html: '<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>' }) : null) : null);
-        })));
+        }), () => { s.ss = { day: i, slot: 'morning' }; render(); }));
       const mine = w.days.flatMap((d) => SLOTS.filter(([slot]) => d.slots[slot].people.some((p) => p.mine)).map(([, name]) => `${d.name} ${name}`));
       return [
         h('div', { class: 'week-nav' },
@@ -3463,7 +3464,6 @@
       const w = s.shifts, ss = s.ss;
       if (!w?.days) return [];
       const d = w.days[ss.day];
-      if (d.closed) { s.ss = null; return []; }
       const close = () => { s.ss = null; render(); };
       const names = (c) => c.people.map((p) => p.name).join(', ');
       const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
@@ -3503,7 +3503,8 @@
       /** The shift's hours, each optional; [guess]: the shift whose change of hands (14:00, Sunday 13:00) an empty hour opens at. */
       const hoursField = (init, guess) => hourPicker(init, (k) => (guess && (guess === 'morning') === (k === 'to') ? (ss.day === 0 ? '13:00' : '14:00') : ''));
       const sheet = (title, ...body) => [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' },
-        h('h3', {}, title), h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`), ...body,
+        h('h3', {}, title), h('div', { class: 'sub' }, `${+d.date.slice(8)}.${+d.date.slice(5, 7)}`),
+        d.closed ? h('div', { class: 'note-line' }, 'החנות סגורה ביום הזה. שיבוץ עובד פותח את היום, וגם את הקופה שלו.') : null, ...body,
         h('button', { class: 'ghost', onclick: close }, 'סגור'))];
       const noteField = (value) => h('input', { type: 'text', value, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
 
@@ -4877,7 +4878,7 @@
         sub: 'כשהארגז מגיע, מסמנים מה יש בו', go: () => goTab('goods') });
       if (cv) out.push({ icon: 'count', title: 'ספירת מלאי פתוחה', sub: cv.items ? `נספרו ${cv.items} מוצרים, להמשך ספירה` : 'להתחיל לספור', go: () => goTab('count') });
       const w = s.shifts, today = w && !w.error && w.week === w.now ? w.days.find((x) => x.today) : null;
-      if (today && !today.closed) for (const [slot, name] of SLOTS) if (!today.slots[slot].people.length && !(slot === 'evening' && today.store?.short && today.slots.morning.people.length))
+      if (today && !today.closed && !today.opened) for (const [slot, name] of SLOTS) if (!today.slots[slot].people.length && !(slot === 'evening' && today.store?.short && today.slots.morning.people.length))
         out.push({ icon: 'shifts', title: `אין אף אחד במשמרת ה${name} היום`, sub: 'לשבץ בסידור', warn: true, go: () => goTab('shifts') });
       // Debts past their last day to pay (owner, 2026-12-17; it was a week with no follow-up): the latest
       // first. They stay until paid or given more days.

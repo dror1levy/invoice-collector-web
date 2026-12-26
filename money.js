@@ -124,9 +124,17 @@ export function isPaid(b, item, today, paid) {
 // --- the money reminder (upload/MoneyReminder.kt) --------------------------------------------
 /** Whether a day has no takings (קופה) written yet; debts alone are not required. */
 export const missing = (b, day) => { const d = b.days[day]; return !d || d.deleted || d.register == null; };
-/** The days of the last `back` days (not today, not Saturdays) without takings, newest first. */
-export const missingDays = (b, today, back = 14) =>
-  Array.from({ length: back }, (_, i) => addDays(today, -(i + 1))).filter((d) => parse(d).getUTCDay() !== 6 && missing(b, d));
+/** How many days back it looks. */
+export const MISSING_BACK = 14;
+/**
+ * The days of the last two weeks (not today) without takings, newest first. shut: the dates the store
+ * was closed on, by the holidays and the shifts (the server's "shutDays"; owner, 2026-12-26: someone in
+ * a shift outweighs both); null when not known, then the Saturdays.
+ */
+export const missingDays = (b, today, shut = null) => {
+  const off = (d) => (shut ? shut.includes(d) : parse(d).getUTCDay() === 6);
+  return Array.from({ length: MISSING_BACK }, (_, i) => addDays(today, -(i + 1))).filter((d) => !off(d) && missing(b, d));
+};
 /** What the next charge comes to: computed for an auto payment (VAT), else its amount. auto(item, due) -> number | null. */
 export function amountDue(item, today, auto) {
   if (!item.auto) return item.amount;

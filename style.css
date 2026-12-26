@@ -924,7 +924,8 @@ img.dpick-pic { background: #fff; }
 .rs-cell.today { border-color: var(--primary); }
 .rs-cell.double { grid-column: span 2; }
 .rs-cell.empty::after { content: '+'; color: var(--ink-2); font-size: 18px; margin: auto; }
-.rs-cell.closed { background: none; border: 1px dashed var(--grid); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; cursor: default; }
+.rs-cell.closed { background: none; border: 1px dashed var(--grid); color: var(--ink-2); font-size: 13px; align-items: center; justify-content: center; gap: 4px 12px; cursor: default; }
+.rs-open { background: none; border: 0; padding: 8px; font: inherit; font-size: 13px; font-weight: 700; color: var(--primary); cursor: pointer; }
 /* The holidays (owner, 2026-12-26): each kind its color, as on the employees' page. */
 .hk { --hk: #64748B; } .hk.jewish { --hk: #2563EB; } .hk.ethiopian { --hk: #CA8A04; } .hk.muslim { --hk: #15803D; } .hk.druze { --hk: #EA580C; }
 .hk.christian { --hk: #9333EA; } .hk.memorial { --hk: #334155; } .hk.general { --hk: #0891B2; } .hk.birthday { --hk: #DB2777; }

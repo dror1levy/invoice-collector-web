@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=154';
-import { Data } from './data.js?v=154';
-import { timeChart } from './charts.js?v=154';
-import * as M from './money.js?v=154';
-import { account, matchAll, merge, parseStatement } from './card.js?v=154';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=154';
-import * as S from './orders.js?v=154';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=154';
-import * as Pay from './pay.js?v=154';
-import * as R from './rises.js?v=154';
-import { drawOrder } from './orderpic.js?v=154';
+import { CONFIG } from './config.js?v=155';
+import { Data } from './data.js?v=155';
+import { timeChart } from './charts.js?v=155';
+import * as M from './money.js?v=155';
+import { account, matchAll, merge, parseStatement } from './card.js?v=155';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=155';
+import * as S from './orders.js?v=155';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=155';
+import * as Pay from './pay.js?v=155';
+import * as R from './rises.js?v=155';
+import { drawOrder } from './orderpic.js?v=155';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=154';
+} from './logic.js?v=155';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2874,12 +2874,13 @@ function moneyDialog(title, body, buttons, onClose) {
 
 /**
  * The bell on the money tab (MoneyScreen actions): the days of the last two weeks without takings,
- * Saturdays aside (MoneyReminder.missingDays); a day tapped opens on the entry, to be written.
+ * the days the store was closed aside (MoneyReminder.missingDays); a day tapped opens on the entry, to be written.
  */
 function moneyBell(b, today) {
-  const gaps = M.missingDays(b, today);
+  const shut = cashFetch('misc', 'shutDays', 'shutDays', { from: M.addDays(today, -M.MISSING_BACK), to: today });
+  const gaps = M.missingDays(b, today, shut?.days);
   const dlg = h('dialog', { class: 'alerts' }, h('h2', {}, `ימים בלי קופה (${gaps.length})`),
-    h('p', { class: 'muted' }, 'בשבועיים האחרונים, בלי שבתות. לחיצה על יום פותחת אותו להזנה.'),
+    h('p', { class: 'muted' }, 'בשבועיים האחרונים, בלי שבתות וחגים שהחנות סגורה בהם. שבת או חג שיש בהם עובד משובץ כן נספרים. לחיצה על יום פותחת אותו להזנה.'),
     gaps.map((d) => h('a', { class: 'row', href: moneyDayLink(d), onclick: () => dlg.close() },
       h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, ltr(dmy(d))), h('div', { class: 'muted' }, `יום ${dayName(d)}`)))),
     h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
@@ -3011,8 +3012,8 @@ function registerParts(day, ex) {
 /** The employees' close: its total, cash and debts; corrected or taken back; into the book with a tap. */
 function closePart(d, day, ex) {
   const c = d.close;
-  // Saturday, or a holiday it is closed on, the store is closed (owner, 2026-12-26), unless something was written in it.
-  const shut = (d.weekday === 6 || d.shut) && !c && !d.undone && !d.entries.length;
+  // A Saturday or a closed holiday with no one in its shifts (owner, 2026-12-26; cash.js).
+  const shut = d.shut;
   const head = h('div', { class: 'mn-row' }, h('div', { class: 'mn-sub-title grow' }, micon('cash'), 'סגירת העובדים'), pill(c ? 'נסגרה' : shut ? 'החנות סגורה' : 'עוד לא נסגרה', c ? 'success' : 'neutral'));
   if (!c) {
     return h('div', { class: 'mn-sub' }, head,
@@ -3110,6 +3111,7 @@ async function devCash(op, body) {
       async daysBetween(a, b) { return Object.values(saved.days).filter((x) => x.date >= a && x.date <= b).map((x) => structuredClone(x)); },
       async getSchedule() { return saved.schedule && structuredClone(saved.schedule); },
       async shiftHours(d) { const S = await import('../cloud/stock/shifts.js'); return S.hoursOn(JSON.parse(localGet('dev-shifts') ?? '{}')[S.weekOf(d)], d); },
+      async shutBetween(a, b) { const S = await import('../cloud/stock/shifts.js'); return S.closedDays(JSON.parse(localGet('dev-shifts') ?? '{}'), a, b, JSON.parse(localGet('dev-holidays') ?? 'null')); },
       async updateSchedule(change) { const rec = structuredClone(saved.schedule ?? {}); change(rec); saved.schedule = rec; keep(); },
       async getPay(m) { return saved.pay?.[m] ? structuredClone(saved.pay[m]) : null; },
       async setPay(m, rec) { saved.pay = { ...saved.pay, [m]: structuredClone(rec) }; keep(); },
@@ -3578,7 +3580,6 @@ const slotName = (slot) => SLOTS.find(([x]) => x === slot)[1];
 const ROSTER_ERRORS = {
   'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן.', 'too many': 'במשמרת יש רק עובד אחד.',
   'bad time': 'השעה לא תקינה.', 'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
-  'closed day': 'ביום הזה החנות סגורה, אז אי אפשר לשבץ.',
 };
 const roster = { week: null, w: undefined, loading: false, busy: false };
 function rosterLoad() {
@@ -3591,7 +3592,7 @@ function rosterLoad() {
 async function rosterAct(op, body) {
   if (roster.busy) return false;
   roster.busy = true;
-  try { const r = await shiftApi(op, { week: roster.week, ...body }); roster.w = r.shifts; roster.week = r.shifts.week; return true; }
+  try { const r = await shiftApi(op, { week: roster.week, ...body }); roster.w = r.shifts; roster.week = r.shifts.week; cashState.days = {}; delete cashState.misc.shutDays; return true; }
   catch (e) { alert(ROSTER_ERRORS[e.message] ?? e.message); return false; }
   finally { roster.busy = false; }
 }
@@ -3615,10 +3616,11 @@ const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="curren
 // --- the holidays (owner, 2026-12-26; cloud/stock/holidays.js): in the shifts, and the owner's list of them ---
 const holChip = (e, tail = '') => h('span', { class: `hol hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), e.name + tail);
 const holStore = (status, text) => (text ? h('span', { class: `hol-store ${status}` }, text) : null);
-/** A day of the shifts; one with a holiday is a frame holding the day, the holiday and what the store does, and the shifts. */
-const holDay = (d, day, cells) => {
-  if (!d.events?.length) return [day, ...(d.closed ? [h('div', { class: 'rs-cell double closed' }, 'סגור')] : cells())];
-  const store = d.closed ? holStore('closed', 'סגור') : holStore(d.store.status, d.store.text);
+/** A day of the shifts; one with a holiday is a frame holding the day, the holiday and what the store does, and the shifts. A closed one can be opened by putting someone in ([put]; owner, 2026-12-26). */
+const holDay = (d, day, cells, put) => {
+  const add = () => h('button', { class: 'rs-open', type: 'button', 'aria-label': `שיבוץ ביום ${d.name}`, onclick: put }, '+ שיבוץ');
+  if (!d.events?.length) return [day, ...(d.closed ? [h('div', { class: 'rs-cell double closed' }, 'סגור', add())] : cells())];
+  const store = d.closed ? [holStore('closed', 'סגור'), add()] : holStore(d.store.status, d.store.text);
   const name = (e) => h('span', { class: `hol-name hk ${e.kind}` }, h('span', { 'aria-hidden': 'true' }, e.icon), h('span', {}, e.name));
   return [h('div', { class: `hol-day hk ${d.events[0].kind}${d.closed ? ' shut' : ''}` }, day,
     h('div', { class: 'hol-line' }, h('div', { class: 'hol-names' }, d.events.map(name)), store), d.closed ? null : cells())];
@@ -3691,7 +3693,7 @@ function rosterTab() {
   if (!w) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
   if (w.error) return card(h('p', { class: 'error' }, ROSTER_ERRORS[w.error] ?? w.error), h('button', { class: 'text', type: 'button', onclick: () => goWeek(null) }, 'לשבוע הזה'));
   const rel = w.week === w.now ? 'השבוע' : Date.parse(w.week) - Date.parse(w.now) === 7 * 864e5 ? 'שבוע הבא' : Date.parse(w.week) < Date.parse(w.now) ? 'שבוע שעבר' : 'שבוע עתידי';
-  // Saturday, or a holiday it is closed on, the store is closed: no shifts.
+  // Saturday, or a holiday it is closed on, with no one put in: one row.
   const cells = w.days.flatMap((d, i) => holDay(d,
     h('div', { class: 'rs-day' + (d.today ? ' today' : '') }, d.name, h('span', {}, shortDate(d.date))),
     () => shiftBoxes(d).map(([slot, name, c, double]) => {
@@ -3703,7 +3705,7 @@ function rosterTab() {
         c.people.map((p) => h('span', { class: 'rs-who' + (p.mine ? ' me' : '') }, p.name)),
         shiftTags(d, slot, double).map((t) => h('span', { class: 'rs-tag' }, h('span', {}, t))),
         hrs || ic ? h('span', { class: 'rs-nt' }, hrs ? h('span', {}, hrs) : null, ic) : null);
-    })));
+    }), () => shiftDialog(i, 'morning')));
   return card(
     h('div', { class: 'rs-week' },
       h('button', { class: 'text', type: 'button', 'aria-label': 'שבוע קודם', onclick: () => goWeek(w.prev) }, '→'),
@@ -3729,7 +3731,7 @@ function rosterTab() {
 function shiftDialog(dayIdx, slotKey) {
   const w = roster.w;
   const d = w?.days?.[dayIdx];
-  if (!d || d.closed) return;
+  if (!d) return;
   let dlg = null;
   const close = () => dlg?.close();
   const names = (c) => c.people.map((p) => p.name).join(', ');
@@ -3768,7 +3770,8 @@ function shiftDialog(dayIdx, slotKey) {
   const hoursField = (init, guess) => hourPicker(init, (k) => (guess && (guess === 'morning') === (k === 'to') ? (dayIdx === 0 ? '13:00' : '14:00') : ''));
   const noteField = (value) => h('input', { class: 'search', type: 'text', value, maxlength: 80, placeholder: 'למשל: חצי יום', autocomplete: 'off' });
   const open = (title, body, save) => {
-    dlg = ordDialog(title, h('div', { class: 'mn-form rs-form' }, h('div', { class: 'mn-small muted' }, shortDate(d.date)), body),
+    dlg = ordDialog(title, h('div', { class: 'mn-form rs-form' }, h('div', { class: 'mn-small muted' }, shortDate(d.date)),
+      d.closed ? h('div', { class: 'mn-small muted' }, 'החנות סגורה ביום הזה. שיבוץ עובד פותח את היום, וגם את הקופה שלו.') : null, body),
       [closeBtn('סגור'), h('button', { class: 'button primary', type: 'button', onclick: save }, 'שמור')], 'rs-dialog');
   };
   const mainBtn = h('button', { class: 'button outlined rs-main', type: 'button' });
