@@ -20,11 +20,11 @@ self.addEventListener('fetch', (e) => {
 });
 
 // A notification from the server (cloud/stock/reminders.js; owner, 2026-12-26), also with the app
-// closed: {title, body, tag, open, week}. A tap opens the app, on the week's shifts when it says so.
+// closed: {title, body, tag, again, open, week}; [again]: in place of the one with its tag, and heard again. A tap opens the app, on the week's shifts when it says so.
 self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data?.json() ?? {}; } catch { /* no text in it */ }
-  e.waitUntil(self.registration.showNotification(m.title || 'P&G', { body: m.body ?? '', tag: m.tag, lang: 'he', dir: 'rtl',
+  e.waitUntil(self.registration.showNotification(m.title || 'P&G', { body: m.body ?? '', tag: m.tag, renotify: !!(m.again && m.tag), lang: 'he', dir: 'rtl',
     icon: 'stock-icon-192.png?v=2', data: { open: m.open, week: m.week } }));
 });
 self.addEventListener('notificationclick', (e) => {

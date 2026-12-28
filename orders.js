@@ -473,6 +473,7 @@ export function devStock() {
     employees: () => ({ employees, messages: messages.slice(0, 10) }),
     // The owner's messages (cloud/stock/messages.js).
     message: (b) => { if (messages.some((m) => m.id === b.id)) return; messages.unshift({ id: b.id, text: b.text, at: Date.now(), to: employees.filter((e) => b.to.includes(e.key)).map((e) => ({ key: e.key, name: e.name, sent: !!e.push, seen: null })) }); },
+    messageEdit: (b) => { const m = messages.find((x) => x.id === b.id); Object.assign(m, { text: b.text, edited: Date.now() }); if (b.again) for (const p of m.to) p.seen = null; },
     report: (b) => { data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
     qty: (b) => { report(b.id).qty = b.qty; },
     cancel: (b) => { data.reports = data.reports.filter((r) => r.id !== b.id); },

@@ -4502,14 +4502,14 @@
       const read = async (m) => {
         if (s.busy) return;
         s.busy = true;
-        try { await call('messageSeen', { id: m.id }); s.msgs = s.msgs.filter((x) => x.id !== m.id); }
+        try { await call('messageSeen', { id: m.id, rev: m.rev }); s.msgs = s.msgs.filter((x) => x.id !== m.id); loadMsgs(); } // read again: it may have been edited meanwhile
         catch (e) { alert(e.message); }
         finally { s.busy = false; }
         render();
       };
       const day = (at) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? 'היום' : `${d.getDate()}.${d.getMonth() + 1}`; };
       return s.msgs.map((m) => h('div', { class: 'card owner-msg' },
-        h('div', { class: 'home-head' }, h('h2', {}, 'הודעה מהבעלים'), h('span', { class: 'muted' }, `${day(m.at)} ${hhmm(m.at)}`)),
+        h('div', { class: 'home-head' }, h('h2', {}, m.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 'muted' }, `${day(m.edited ?? m.at)} ${hhmm(m.edited ?? m.at)}`)),
         h('p', {}, m.text),
         h('button', { class: 'primary', onclick: () => read(m) }, 'קראתי')));
     }

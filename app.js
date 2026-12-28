@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=156';
-import { Data } from './data.js?v=156';
-import { timeChart } from './charts.js?v=156';
-import * as M from './money.js?v=156';
-import { account, matchAll, merge, parseStatement } from './card.js?v=156';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=156';
-import * as S from './orders.js?v=156';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=156';
-import * as Pay from './pay.js?v=156';
-import * as R from './rises.js?v=156';
-import { drawOrder } from './orderpic.js?v=156';
+import { CONFIG } from './config.js?v=157';
+import { Data } from './data.js?v=157';
+import { timeChart } from './charts.js?v=157';
+import * as M from './money.js?v=157';
+import { account, matchAll, merge, parseStatement } from './card.js?v=157';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=157';
+import * as S from './orders.js?v=157';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=157';
+import * as Pay from './pay.js?v=157';
+import * as R from './rises.js?v=157';
+import { drawOrder } from './orderpic.js?v=157';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=156';
+} from './logic.js?v=157';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -4979,7 +4979,31 @@ function teamTab() {
 const msgNew = () => ({ id: null, text: '', off: null, sending: false, error: null, done: null });
 let msgDraft = msgNew();
 let msgAllOpen = false;
+/** How many of those it was sent to marked it read. */
+const msgReadText = (to) => { const n = to.filter((p) => p.seen).length; return n === to.length ? (n === 1 ? '✓ נקראה' : '✓ כולם קראו') : n ? `קראו ${n} מתוך ${to.length}` : 'עוד לא נקראה'; };
 const MSG_MAX = 500; // cloud/stock/messages.js
+/** Editing a message sent (owner, 2026-12-27): with a notification again, so it is read again, or only the text. */
+function msgEditDialog(m) {
+  const text = h('textarea', { class: 'search', rows: 4, maxlength: MSG_MAX, 'aria-label': 'ההודעה' });
+  text.value = m.text;
+  const again = h('input', { type: 'checkbox', checked: true });
+  const err = h('p', { class: 'error' });
+  const save = h('button', { class: 'text strong', type: 'button', onclick: async () => {
+    save.disabled = true; err.textContent = '';
+    try { await ordCall('messageEdit', { id: m.id, text: text.value.trim(), again: again.checked }); }
+    catch (e) { err.textContent = 'ההודעה לא עודכנה: ' + (e.message || e); sync(); return; }
+    dlg.close();
+    await ordLoading;
+    await ordLoad(false);
+  } }, 'שמור');
+  const sync = () => { save.disabled = !text.value.trim() || text.value.trim() === m.text; };
+  text.oninput = sync;
+  sync();
+  const dlg = ordDialog('עריכת הודעה', h('div', { class: 'mn-form' }, text,
+    h('label', { class: 'emp-check' }, again, 'להקפיץ התראה מחדש'),
+    h('div', { class: 'mn-small muted' }, 'עם התראה: כולם מקבלים את הנוסח החדש, וצריכים לסמן שוב שקראו. בלי התראה: רק הטקסט מתוקן, ומי שכבר קרא לא יראה את השינוי.'),
+    err), [dlgButton('ביטול'), save]);
+}
 /** A message the owner sends to the employees, as a notification (owner, 2026-12-26), and the last ones: who got it, who read it. */
 function messageCard(on) {
   if (!ord.messages || !on.length) return null; // an older server
@@ -5025,8 +5049,10 @@ function messageCard(on) {
     d.done ? h('p', { class: 'mn-ok' }, '✓ ', d.done) : null,
     send,
     shown.map((m) => h('div', { class: 'msg-sent' },
-      h('div', { class: 'mn-small muted' }, `${day(m.at)} ${hhmm(m.at)}`),
+      h('div', { class: 'msg-to' }, h('span', { class: 'grow mn-small muted' }, `${day(m.at)} ${hhmm(m.at)}`, m.edited ? ` · נערכה ${day(m.edited)} ${hhmm(m.edited)}` : ''),
+        h('button', { class: 'text', type: 'button', onclick: () => msgEditDialog(m) }, 'עריכה')),
       h('div', { class: 'msg-text' }, m.text),
+      h('div', { class: 'strong' + (m.to.every((p) => p.seen) ? ' mn-ok' : '') }, msgReadText(m.to)),
       m.to.map((p) => h('div', { class: 'msg-to mn-small' }, h('span', { class: 'grow' }, p.name),
         p.seen ? h('span', { class: 'mn-ok' }, `✓ נקראה ${day(p.seen)} ${hhmm(p.seen)}`)
           : h('span', { class: p.sent ? 'muted' : 'emp-rate missing' }, p.sent ? 'נשלחה התראה, עוד לא נקראה' : p.sent === null ? 'לא ידוע אם נשלחה התראה' : 'בלי התראה, עוד לא נקראה'))))),
