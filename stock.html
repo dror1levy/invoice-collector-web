@@ -1481,6 +1481,19 @@
       // The server takes it off any other product (unless kept on both): so does this phone.
       if (!keep) for (const o of s.data.products) if (o !== p && o.codes?.some((x) => noZeros(x) === noZeros(c))) { o.codes = o.codes.filter((x) => noZeros(x) !== noZeros(c)); hayCache.delete(o); }
       p.codes = [...(p.codes ?? []), c]; hayCache.delete(p);
+      // Reported before by this barcode alone: from now on the report is the product's.
+      const r = s.data.reports.find((x) => !x.closed && !x.pid && !x.orderedAt && x.code && noZeros(x.code) === noZeros(c));
+      if (r) {
+        try {
+          // A report the product has already stays as it is, unless this one says it is out.
+          const has = openReport(p.id);
+          if (!has || (r.level === 'out' && has.level !== 'out')) await call('report', { pid: has?.pid ?? p.id, level: r.level, left: r.left ?? undefined, note: r.note || has?.note || '' });
+          await call('cancel', { id: r.id });
+        } catch (e) { alert(`הברקוד נשמר, אבל הדיווח לא עבר למוצר: ${e.message}`); return true; }
+        toast(`הברקוד נשמר, והדיווח עבר ל"${shown(p)}"`);
+        await load();
+        return 'moved';
+      }
       toast('הברקוד נשמר — בפעם הבאה הסריקה תמצא אותו');
       return true;
     }
@@ -1791,8 +1804,12 @@
 
     // --- the scan round (owner, 2026-12-18) -----------------------------------------------------
     // Along the shelves: the camera stays open, each barcode read goes into a basket below it (low by
-    // default, out in a tap), and one send reports them all. A barcode not known yet goes in too; after
-    // the send each is found once, as a single scan's would be.
+    // default, out in a tap), and one send reports them all. A barcode not known yet is sent too, as a
+    // report of its own with the barcode (owner, 2026-12-28: they waited on the phone to be found one by
+    // one, and got lost); who the product is can be said later, from the list of what is missing.
+    const UNNAMED = 'מוצר לא מזוהה';
+    /** A round's report of a barcode nobody named yet. */
+    const unnamed = (r) => !!r && !r.pid && (r.text ?? '').startsWith(UNNAMED);
     async function startRound() {
       const items = []; // { code, p: product | null, r: a report by name with this barcode | null, level }
       let cam = null, done = false, last = { code: null, at: 0 }, flashT = null, picking = false;
@@ -1811,7 +1828,7 @@
           it.p?.image ? h('img', { class: 'thumb', src: it.p.image, alt: '' }) : h('span', { class: 'thumb ph' }),
           h('div', { class: 't' },
             h('div', { class: 'name' }, it.p ? shown(it.p) : it.r ? it.r.text : 'ברקוד לא מזוהה'),
-            h('div', { class: 'meta' }, r ? `כבר דווח: ${levelText(r.level)}` : it.p ? supplier(it.p.sid) : `${it.code} · נזהה אותו אחרי השליחה`)),
+            h('div', { class: 'meta' }, r ? `כבר דווח: ${levelText(r.level)}` : it.p ? supplier(it.p.sid) : `${it.code} · יישלח עם הברקוד`)),
           h('span', { class: 'qlv' }, ['low', 'out'].map((l) =>
             h('button', { class: l + (it.level === l ? ' on' : ''), onclick: () => { it.level = l; draw(); } }, l === 'out' ? 'נגמר' : 'מעט'))),
           h('button', { class: 'x', 'aria-label': 'הוצא מהסל', onclick: () => { items.splice(items.indexOf(it), 1); draw(); } }, '×'));
@@ -1852,15 +1869,15 @@
         overlay.remove();
         if (!send || !items.length) return;
         s.busy = true;
-        const known = items.filter((it) => it.p || it.r);
-        const got = await Promise.allSettled(known.map((it) => call('report', it.p ? { pid: it.p.id, level: it.level } : { text: it.r.text, code: it.code, level: it.level })));
-        const failed = known.filter((_, i) => got[i].status === 'rejected');
+        const nameOf = (it) => it.r?.text ?? `${UNNAMED} (ברקוד ${it.code})`;
+        const got = await Promise.allSettled(items.map((it) => call('report', it.p ? { pid: it.p.id, level: it.level } : { text: nameOf(it), code: it.code, level: it.level })));
+        const failed = items.filter((_, i) => got[i].status === 'rejected');
         s.busy = false;
-        s.unknown = [...(s.unknown ?? []), ...items.filter((it) => !it.p && !it.r).map((it) => ({ code: it.code, level: it.level }))];
-        s.stockView = 'missing'; s.query = ''; s.cat = null; s.open = null;
-        const sent = known.length - failed.length;
+        // What was just sent is seen, whatever the list was narrowed to before.
+        s.stockView = 'missing'; s.missFilter = null; s.query = ''; s.cat = null; s.open = null;
+        const sent = items.length - failed.length;
         if (sent) toast(sent > 1 ? `נשלחו ${sent} דיווחים, תודה!` : 'הדיווח נשלח, תודה!');
-        if (failed.length) alert(`לא הצלחתי לשלוח: ${failed.map((it) => (it.p ? shown(it.p) : it.r.text)).join(', ')}. בדוק את החיבור ודווח עליהם שוב.`);
+        if (failed.length) alert(`לא הצלחתי לשלוח: ${failed.map((it) => (it.p ? shown(it.p) : nameOf(it))).join(', ')}. בדוק את החיבור ודווח עליהם שוב.`);
         await load();
         scrollTo(0, 0);
       }
@@ -1923,7 +1940,7 @@
         h('div', { class: 't' },
           h('div', { class: 'name' }, p ? shown(p) : r.text, p ? colorTagView(p) : colorTagView(null, r.text)),
           h('div', { class: 'meta' }, (ordered ? [`הוזמן ${when(r.orderedAt)}`]
-            : [r.level === 'out' ? null : r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)]).filter(Boolean).join(' · '))),
+            : [unnamed(r) ? 'הקש כדי לזהות' : null, r.level === 'out' ? null : r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)]).filter(Boolean).join(' · '))),
         h('span', { class: `pill ${ordered ? 'ord' : r.level}` }, ordered ? 'הוזמן' : levelText(r.level)));
     }
 
@@ -2372,7 +2389,7 @@
       const free = !p;
       let level = existing?.level ?? o.level ?? 'low';
       let left = existing?.left ?? null;
-      const nameIn = free && !existing ? h('input', { placeholder: 'שם המוצר', value: o.text ?? '' }) : null;
+      const nameIn = free && (!existing || unnamed(existing)) ? h('input', { placeholder: 'שם המוצר', value: o.text ?? '' }) : null;
       const noteIn = h('input', { placeholder: 'למשל טעם, צבע או מידה', value: existing?.note ?? '' });
       const noteBox = h('label', { class: 'field', hidden: !existing?.note }, 'הערה', noteIn);
       const noteBtn = existing?.note ? null : h('button', { class: 'link add-note', onclick: (e) => { noteBox.hidden = false; e.currentTarget.remove(); noteIn.focus(); } }, '+ הוסף הערה');
@@ -2390,11 +2407,12 @@
       const close = () => { s.open = null; s.unlinking = null; s.moreOpen = false; s.cardEdit = null; s.priceOpen = null; render(); };
       async function send() {
         if (s.busy) return;
-        const text = nameIn ? nameIn.value.trim() : existing?.text ?? '';
+        const text = nameIn?.value.trim() || existing?.text || '';
         if (free && !text) { nameIn.focus(); return; }
         s.busy = true;
         try {
-          if (existing && free) await call('cancel', { id: existing.id }).catch(() => {});
+          // One with a barcode is updated by it on the server.
+          if (existing && free && !existing.code) await call('cancel', { id: existing.id }).catch(() => {});
           const barcode = free ? existing?.code || s.linking || undefined : undefined;
           await call('report', { pid: existing?.pid ?? p?.id, text: free ? text : undefined, code: barcode, level, left: level === 'out' ? 0 : left, note: noteIn.value.trim() });
           s.open = null; s.query = ''; s.linking = null; s.linkLevel = null; s.moreOpen = false;
@@ -2485,7 +2503,7 @@
           })) : null),
           // A barcode waiting to be tied: tied to this product only on "yes" (owner, 2026-12-20).
           p && s.linking ? askLink(s.linking, p,
-            async () => { if (await linkCode(p, s.linking)) { s.linking = null; s.linkLevel = null; } render(); },
+            async () => { const ok = await linkCode(p, s.linking); if (ok) { s.linking = null; s.linkLevel = null; if (ok === 'moved') s.open = null; } render(); },
             () => { s.open = null; render(); }) : null,
           // Found by an invoice's catalog number only: confirm it, or find the product it really is.
           p && !s.linking && o.invoice ? askInvoice(o.invoice, p,
@@ -2505,7 +2523,9 @@
             scanHere,
             h('button', { class: 'ghost', onclick: close }, 'סגור'),
           ] : [
-          nameIn ? h('label', { class: 'field' }, 'שם המוצר', nameIn) : null,
+          // Reported by its barcode alone: it is a product of the list, or gets a name here.
+          free && existing?.code && !existing.orderedAt ? h('button', { class: 'ghost', onclick: () => { s.linking = existing.code; s.linkLevel = existing.level; s.open = null; s.stockView = 'all'; render(); scrollTo(0, 0); } }, 'מצא אותו ברשימת המוצרים') : null,
+          nameIn ? h('label', { class: 'field' }, existing ? 'או כתוב את שמו' : 'שם המוצר', nameIn) : null,
           h('div', { class: 'levels' }, btn('low'), btn('out')),
           stepper,
           noteBtn, noteBox,
@@ -5576,8 +5596,6 @@
         return;
       }
       if (!s.data) { app.append(header, s.error ? h('div', { class: 'error' }, s.error) : h('p', { class: 'muted' }, 'טוען…')); return; }
-      // A scan round's unknown barcodes, one at a time: each is found once and reported at its level.
-      if (!s.linking && !s.open && s.unknown?.length) { const u = s.unknown.shift(); s.linking = u.code; s.linkLevel = u.level; }
       const open = s.data.reports.filter((r) => !r.closed);
       const q = h('input', { id: 'q', type: 'search', placeholder: 'חפש מוצר…', value: s.query, autocomplete: 'off', enterkeyhint: 'search',
         oninput: (e) => {
@@ -5601,15 +5619,13 @@
         syncHistory();
       }
       window.renderMain = renderMain;
-      const more = s.unknown?.length ? ` (ועוד ${s.unknown.length} מהסבב)` : '';
       app.append(...[
         header,
         s.error ? h('div', { class: 'error' }, s.error) : null,
-        s.linking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר${more}. מצא את המוצר (בחיפוש או בקטגוריות), אשר שזה הוא, והברקוד יישמר.`),
+        s.linking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר. מצא את המוצר (בחיפוש או בקטגוריות), אשר שזה הוא, והברקוד יישמר.`),
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.open = { text: '', level: s.linkLevel }; render(); } }, 'לא ברשימה'),
-            h('button', { onclick: () => { s.linking = null; s.linkLevel = null; render(); } }, more ? 'דלג' : 'ביטול'),
-            more ? h('button', { onclick: () => { s.linking = null; s.linkLevel = null; s.unknown = []; render(); } }, 'דלג על כולם') : null)) : null,
+            h('button', { onclick: () => { s.linking = null; s.linkLevel = null; render(); } }, 'ביטול'))) : null,
         h('div', { class: 'search' }, h('div', { class: 'searchrow' }, q,
           Speech ? h('button', { class: 'mic', 'aria-label': 'חיפוש קולי', html: MIC, onclick: (e) => listen(e.currentTarget) }) : null,
           h('button', { class: 'scan', onclick: () => scan(), 'aria-label': 'סרוק ברקוד', html: CAMERA + '<span>סרוק</span>' }))),
