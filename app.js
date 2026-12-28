@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=179';
-import { Data } from './data.js?v=179';
-import { timeChart } from './charts.js?v=179';
-import * as M from './money.js?v=179';
-import { account, matchAll, merge, parseStatement } from './card.js?v=179';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=179';
-import * as S from './orders.js?v=179';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=179';
-import * as Pay from './pay.js?v=179';
-import * as R from './rises.js?v=179';
-import { drawOrder } from './orderpic.js?v=179';
+import { CONFIG } from './config.js?v=180';
+import { Data } from './data.js?v=180';
+import { timeChart } from './charts.js?v=180';
+import * as M from './money.js?v=180';
+import { account, matchAll, merge, parseStatement } from './card.js?v=180';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=180';
+import * as S from './orders.js?v=180';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=180';
+import * as Pay from './pay.js?v=180';
+import * as R from './rises.js?v=180';
+import { drawOrder } from './orderpic.js?v=180';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=179';
+} from './logic.js?v=180';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6117,7 +6117,7 @@ async function ordCall(op, body = {}) {
   const j = await r.json().catch(() => ({}));
   // Signed out by the hour: whatever the server answered (401, or "not allowed" for a key of an
   // employee kept in this browser), the cause is the sign-in.
-  if (!r.ok) throw new Error(r.status === 401 || signInExpired() ? stockRefused() : ORD_ERRORS[j.error] || j.error || `stock ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(r.status === 401 || signInExpired() ? stockRefused() : ORD_ERRORS[j.error] || j.error || `stock ${r.status}`), { onWay: j.onWay });
   return j;
 }
 
@@ -6162,9 +6162,12 @@ function ordLoad(quiet = true) {
 
 /** Runs an operation on the shared list, then reads it again (StockViewModel.change). */
 async function ordChange(op, body) {
-  try { await ordCall(op, body); ord.error = null; } catch (e) { ord.error = e.message || String(e); }
+  let said = null;
+  try { said = (await ordCall(op, body)).onWay; ord.error = null; } catch (e) { ord.error = e.message || String(e); if (e.onWay) said = e.message; }
   await ordLoading;
   await ordLoad(false);
+  // Ordered already and waiting in the goods receipt (owner, 2026-12-28): said once, over the list read again.
+  if (said) ordDialog('כבר הוזמן', h('p', {}, said), [dlgButton('הבנתי')]);
 }
 
 /** The screen is opened: what was new then stays marked while it is open; read again each minute. */
@@ -7072,6 +7075,8 @@ function productDialog(p, s) {
     skuRows(sources, s.suppliers),
     // Right under the picture, standing out: add it to the order.
     inOrder ? h('div', { class: 'ord-in-order' }, 'כבר בהזמנה הפתוחה')
+      // Ordered and on its way: not again (owner, 2026-12-28).
+      : s.onWay(p) ? h('div', { class: 'ord-in-order' }, s.onWay(p).message)
       : dlgButton([oicon('cart', 22), 'הוסף להזמנה'], () => ordChange('report', { pid: p.id, level: 'low', qty: p.lastQty }), 'button primary ord-add'),
     h('p', { class: 'muted small' }, [`בחשבונית: ${p.name}`, s.supplier(p.sid)?.title].filter(Boolean).join(' · ')),
     sources.length > 1 ? [h('div', { class: 'field-label' }, 'ספקים'), sources.map((src) => h('div', { class: 'row' },

@@ -238,6 +238,8 @@ export function stateOf(raw) {
       photo: r.photo ?? '',
     })),
   };
+  // Ordered already and still waiting in the goods receipt: not to be ordered again, {pid, message} (cloud/stock/deliveries.js).
+  s.onWay = (p) => (raw.onWay ?? []).filter((w) => w.pid === p.id).at(-1) ?? null;
   const byId = new Map(all.map((p) => [p.id, p]));
   /** The product; a linked one stands for the product it is linked into. */
   s.product = (id) => { const p = id == null ? null : byId.get(id); return p?.sameAs ? byId.get(p.sameAs) ?? p : p ?? null; };
@@ -481,8 +483,16 @@ export function devStock() {
   const receiptOf = (id) => (receipts[id] ??= { id, day: id.slice(-10) });
   const report = (id) => { const r = data.reports.find((x) => x.id === id); if (!r) throw new Error('הדיווח לא נמצא'); return r; };
   const product = (id) => { const p = data.products.find((x) => x.id === id); if (!p) throw new Error('המוצר לא נמצא'); return p; };
+  /** As cloud/stock/deliveries.js waitingOf, in short. */
+  const waits = () => data.reports.filter((r) => {
+    const rec = receipts[`${r.sentTo ?? (r.pid ? product(r.pid).sid : '')}_${new Date(r.orderedAt ?? 0).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' })}`];
+    return r.closed && r.orderedAt && r.pid && !r.settled && !rec?.came && !rec?.closed;
+  }).map((r) => {
+    const p = product(r.pid), t = new Date(r.orderedAt);
+    return { pid: r.pid, message: `המוצר "${p.nick || p.name}" כבר הוזמן ב-${t.getDate()}.${t.getMonth() + 1} מהספק ${data.suppliers.find((x) => x.id === p.sid).title}${r.qty ? ` (כמות: ${r.qty})` : ''} ומחכה בקבלת סחורה, לכן אי אפשר להוסיף אותו שוב. הסחורה כבר הגיעה? קודם מסמנים אותה בקבלת סחורה.` };
+  });
   const ops = {
-    init: () => ({ ...data, receipts: Object.values(receipts), moves }),
+    init: () => ({ ...data, receipts: Object.values(receipts), moves, onWay: waits() }),
     // Goods receipt (cloud/stock/deliveries.js), the little of it this page asks for.
     arrived: (b) => { const day = b.id.slice(-10); receiptOf(b.id).came = { by: data.me.name, at: Date.now(), items: data.reports.filter((r) => r.closed && r.orderedAt && new Date(r.orderedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) === day).map((r) => ({ key: r.id, title: r.text ?? '', qty: r.sentQty ?? r.qty ?? null })) }; },
     deliveryClose: (b) => { receiptOf(b.id).closed = b.done ? Date.now() : null; },
@@ -496,7 +506,7 @@ export function devStock() {
     messageReply: (b) => { const m = said(b.id); m.replies.push({ id: b.rid, name: data.me.name, owner: true, mine: true, text: b.text, at: Date.now() }); return { message: m }; },
     messageReplyOff: (b) => { const m = said(b.id); m.replies = m.replies.filter((r) => r.id !== b.rid); return { message: m }; },
     messageReact: (b) => { const m = said(b.id); m.reactions = [...m.reactions.filter((r) => !r.mine), ...(b.emoji ? [{ emoji: b.emoji, name: data.me.name, owner: true, mine: true }] : [])]; return { message: m }; },
-    report: (b) => { data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
+    report: (b) => { const w = waits().find((x) => x.pid === b.pid); if (w) throw new Error(w.message); data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
     qty: (b) => { report(b.id).qty = b.qty; },
     cancel: (b) => { data.reports = data.reports.filter((r) => r.id !== b.id); },
     ordered: (b) => { for (const id of b.ids) { const r = report(id); Object.assign(r, { closed: true, orderedAt: Date.now(), sentQty: r.qty ?? (r.pid ? product(r.pid).lastQty : null) ?? null }); } },

@@ -799,6 +799,7 @@
     .agrid td button.on, .achips button.on { border: 2.5px solid var(--k); background: var(--yt); }
     .agrid td button.out, .achips button.out { background: var(--danger-bg); color: var(--danger); }
     .agrid td button.low, .achips button.low { background: var(--warning-bg); color: var(--warning); }
+    .agrid td button.way, .achips button.way { background: var(--k); color: var(--c); }
     .agrid td .none { display: block; text-align: center; color: var(--outline); font-size: 13px; }
     .achips { display: flex; flex-wrap: wrap; gap: 6px; }
     .achips button { width: auto; min-height: 32px; padding: 4px 12px; border-radius: 99px; }
@@ -813,6 +814,7 @@
     .ritem .rkind { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
     .ritem .achips button.on.out { background: var(--yt); color: var(--ink); }
     .aedit select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface); font-size: 14px; }
+    .sheet .waybox { border: 2px solid var(--k); border-radius: 14px; background: var(--yt); padding: 12px 14px; font-size: 15px; line-height: 1.5; display: grid; gap: 10px; }
     .sheet .was { font-size: 13px; color: var(--ink-2); background: var(--surface-2); border-radius: 12px; padding: 8px 12px; }
     .sheet.report .level { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--surface); color: var(--ink);
       border: 2.5px solid var(--line); border-radius: 18px; padding: 14px 8px; font-weight: 900; }
@@ -1175,12 +1177,20 @@
         localStorage.setItem('dev-reports', JSON.stringify(list.map((r) => (!r.pid && B.sameCode(r.code, body.code) ? { ...r, pid: body.pid, text: '', code: '' } : r))));
         return {};
       }
+      // Goods on their way: two orders, one with its invoice in, one without.
+      const G = await import('../cloud/stock/deliveries.js');
+      const sentOn = (id, pid, sid, sentQty) => ({ id, pid, sid, sentTo: sid, sentQty, text: '', orderedAt: Math.round(performance.timeOrigin) });
+      const sentNow = [sentOn('g1', 'd4', 's1', 8), sentOn('g2', 'd5', 's1', 10), sentOn('g3', 'd6', 's1', 5), sentOn('g4', 'd3', 's2', 24), sentOn('g5', 'd7', 's2', 10), sentOn('g6', 'd2', 's2', 2), sentOn('g7', 'a3', 's2', 6)];
+      const goodsCat = { suppliers: [{ id: 's1', title: 'VAPE STATION', compare: true }, { id: 's2', title: 'המרכז הקמעונאי', compare: !localStorage.getItem('dev-goods-off') }], products: devProducts };
+      const devWaiting = () => G.waitingOf(sentNow, goodsCat, Object.values(JSON.parse(localStorage.getItem('dev-goods') ?? '{}').receipts ?? {}), (x) => x.compare);
       // The stock reports, kept in this browser (?dev only).
       if (['report', 'cancel'].includes(op)) {
         if (op === 'report' && !body.pid && (await import('../cloud/stock/barcodes.js')).nameless(body.text)) throw new Error('no name');
         const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
         if (op === 'cancel') { localStorage.setItem('dev-reports', JSON.stringify(list.filter((r) => r.id !== body.id))); return {}; }
         const same = list.find((r) => (body.pid ? r.pid === body.pid : body.code && r.code === body.code));
+        const way = same ? null : G.waitsFor(devWaiting(), body);
+        if (way) throw Object.assign(new Error(way.message), { onWay: true });
         const r = { ...(same ?? { id: 'r' + Date.now() + Math.random().toString(36).slice(2, 6) }), pid: body.pid ?? null, text: body.text ?? '', code: body.pid ? '' : body.code ?? '', photo: body.photo ?? same?.photo ?? '',
           level: body.level === 'out' ? 'out' : 'low', left: body.left ?? null, note: body.note ?? '', by: me.name, byKey: me.key ?? 'owner', at: Date.now(), closed: false, orderedAt: null };
         localStorage.setItem('dev-reports', JSON.stringify([...list.filter((x) => x.id !== r.id), r]));
@@ -1192,21 +1202,17 @@
         const ops = K.countOps(K.memoryCounts(saved, () => localStorage.setItem('dev-counts', JSON.stringify(saved))), async () => devProducts, async () => devTypes);
         return structuredClone(await ops[op](me, body));
       }
-      // Goods on their way: two orders, one with its invoice in, one without; a photo is "read" as a little less.
+      // What came of them; a photo is "read" as a little less.
       if (['deliveries', 'arrived', 'billPhoto', 'bills'].includes(op)) {
-        const G = await import('../cloud/stock/deliveries.js');
         const saved = JSON.parse(localStorage.getItem('dev-goods') ?? '{}');
-        const sent = (id, pid, sid, sentQty, days) => ({ id, pid, sid, sentTo: sid, sentQty, text: '', orderedAt: Math.round(performance.timeOrigin) - days * 864e5 });
-        const reports = [sent('g1', 'd4', 's1', 8, 0), sent('g2', 'd5', 's1', 10, 0), sent('g3', 'd6', 's1', 5, 0), sent('g4', 'd3', 's2', 24, 0), sent('g5', 'd7', 's2', 10, 0), sent('g6', 'd2', 's2', 2, 0)];
-        const cat = { suppliers: [{ id: 's1', title: 'VAPE STATION', compare: true }, { id: 's2', title: 'המרכז הקמעונאי', compare: !localStorage.getItem('dev-goods-off') }], products: devProducts };
         const disk = { async save() { return `f${Math.random()}`; }, async load() { return new Uint8Array(); }, async remove() {} };
-        const ops = G.deliveryOps(G.memoryDeliveries(saved, async () => reports, async () => cat, () => localStorage.setItem('dev-goods', JSON.stringify(saved))), disk,
+        const ops = G.deliveryOps(G.memoryDeliveries(saved, async () => sentNow, async () => goodsCat, () => localStorage.setItem('dev-goods', JSON.stringify(saved))), disk,
           async (files, d) => { await new Promise((ok) => setTimeout(ok, 1500)); if (localStorage.getItem('dev-goods-fail')) throw new Error('quota'); return { isInvoice: true, number: '77', date: null, items: d.lines.slice(0, 2).map((l, i) => ({ name: l.title, qty: l.qty - i, line: i, product: -1 })) }; },
           (x) => x.compare, async (t, b) => console.log('owner told:', t, b));
         if (!saved.receipts || !Object.keys(saved.receipts).length) await ops.bills({ owner: true }, { bills: [{ id: `s1_${G.dayOf(Date.now())}`, number: '4512', date: G.dayOf(Date.now()), rows: [{ key: 'g1', title: 'x', qty: 8 }, { key: 'g2', title: 'x', qty: 9 }, { key: 'u:d10', title: 'x', qty: 3 }] }] });
         return structuredClone(await ops[op](me, body));
       }
-      if (op === 'init') return { me: { name: me.name, owner: me.owner, ...(me.owner || me.role === 'owner' ? { ties: true } : {}) }, suppliers: [{ id: 's1', withCodes: true, title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })), attrTypes: devTypes,
+      if (op === 'init') return { me: { name: me.name, owner: me.owner, ...(me.owner || me.role === 'owner' ? { ties: true } : {}) }, suppliers: [{ id: 's1', withCodes: true, title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })), attrTypes: devTypes, onWay: devWaiting(),
         reports: JSON.parse(localStorage.getItem('dev-reports') ?? '[]').map((r) => ({ ...r, mine: r.byKey === (me.key ?? 'owner') })) };
       if (!devOps) {
         const C = await import('../cloud/stock/cash.js');
@@ -1242,13 +1248,13 @@
           // "dev-busy" set: the server answers with an error of its own.
           if (localStorage.getItem('dev-busy')) throw new Error('10 ABORTED: too much contention');
           return await devCall(op, body);
-        } catch (e) { if (e instanceof TypeError) throw e; throw Object.assign(new Error(ERRORS[e.message] ?? e.message), { code: e.message }); }
+        } catch (e) { if (e instanceof TypeError) throw e; throw Object.assign(new Error(ERRORS[e.message] ?? e.message), { code: e.onWay ? ON_WAY : e.message }); }
       }
       if (asked) return new Promise((ok, no) => asked.push({ op, body, ok, no }));
       const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body }) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) forget();
-      if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : ERRORS[j.error] ?? j.error ?? `שגיאה ${r.status}`), { code: j.error });
+      if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : ERRORS[j.error] ?? j.error ?? `שגיאה ${r.status}`), { code: j.onWay ? ON_WAY : j.error });
       return j;
     }
     /**
@@ -1265,6 +1271,8 @@
         list.forEach(({ ok, no }, i) => { const a = answers[i]; if (a.error) no(Object.assign(new Error(ERRORS[a.error] ?? a.error), { code: a.error })); else ok(a.ok); });
       } catch (e) { for (const { no } of list) no(e); }
     }
+    /** The code of a report refused since the product is ordered already and waits in the goods receipt; the error is the words to show. */
+    const ON_WAY = 'on way';
     /** The server's errors, as the employees read them. */
     const ERRORS = {
       'no note': 'צריך לכתוב סיבה.', 'unknown note': 'ההערה השתנתה בינתיים. רענן את הדף.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
@@ -1435,6 +1443,10 @@
     // None before the products came: the home shows an open count without waiting for them.
     const product = (pid) => s.data?.products.find((p) => p.id === pid || p.same?.includes(pid));
     const openReport = (pid) => { const p = product(pid); const ids = p ? [p.id, ...(p.same ?? [])] : [pid]; return s.data.reports.find((r) => !r.closed && ids.includes(r.pid)); };
+    /** [p] is ordered already and waits in the goods receipt (owner, 2026-12-28): {message}, why it is not reported missing; else null. */
+    const onWay = (p) => (p ? s.data.onWay ?? [] : []).filter((w) => w.pid && [p.id, ...(p.same ?? [])].includes(w.pid)).at(-1) ?? null;
+    /** The same of a product not in the list, ordered by its name with this barcode. */
+    const onWayCode = (c) => (s.data.onWay ?? []).filter((w) => !w.pid && w.code && noZeros(w.code) === noZeros(c)).at(-1) ?? null;
     const levelText = (l) => (l === 'out' ? 'נגמר' : 'לקראת סיום');
     const digits = (t) => String(t ?? '').replace(/\D/g, '');
     const noZeros = (t) => t.replace(/^0+/, '');
@@ -1528,8 +1540,8 @@
       if ((p.codes ?? []).some((x) => noZeros(x) === noZeros(c))) { toast('הברקוד כבר שמור על המוצר הזה'); return true; }
       const r = s.data.reports.find((x) => !x.closed && !x.pid && !x.orderedAt && x.code && noZeros(x.code) === noZeros(c));
       if (!ties() && suggested(c) === p) { toast('הברקוד כבר ממתין לאישור המנהל'); return r ? 'moved' : true; }
-      let asked;
-      try { ({ asked } = await call('link', { pid: p.id, code: c, keep })); }
+      let asked, sent;
+      try { ({ asked, onWay: sent } = await call('link', { pid: p.id, code: c, keep })); }
       catch (e) { alert(`${ties() ? 'הברקוד לא נשמר' : 'ההצעה לא נשלחה'}: ${e.message}`); return false; }
       if (asked) {
         for (const o of s.data.products) if (o.codeAsks?.length) o.codeAsks = o.codeAsks.filter((a) => noZeros(a.code) !== noZeros(c));
@@ -1542,7 +1554,7 @@
       p.codes = [...(p.codes ?? []), c]; hayCache.delete(p);
       // Reported before by this barcode alone: the server moved the report to the product.
       if (r) {
-        toast(`הברקוד נשמר, והדיווח עבר ל"${shown(p)}"`);
+        if (sent) alert(`הברקוד נשמר. ${sent}`); else toast(`הברקוד נשמר, והדיווח עבר ל"${shown(p)}"`);
         await load();
         return 'moved';
       }
@@ -1853,6 +1865,8 @@
       // Reported before by name (not in the list): that report.
       const r = s.data.reports.find((x) => !x.closed && x.code && noZeros(x.code) === noZeros(c));
       if (r) { s.linking = null; s.open = { report: r.id }; render(); return; }
+      const way = onWayCode(c);
+      if (way) { s.linking = null; render(); alert(way.message); return; }
       // Unknown: find the product once, and it is known from now on.
       s.linking = c;
       render();
@@ -1950,9 +1964,11 @@
         sendBtn.textContent = lack ? (lack > 1 ? `חסר שם ל-${lack} מוצרים` : 'חסר שם למוצר אחד') : items.length > 1 ? `שלח ${items.length} דיווחים` : 'שלח דיווח';
         keepBasket();
       }
-      function show(text) {
+      /** Ordered already and on its way, with no open report of its own: not for the basket. */
+      const isOnWay = (it) => (it.p ? !openReport(it.p.id) && onWay(it.p) : !it.r && onWayCode(it.code));
+      function show(text, ms = 1800) {
         flash.textContent = text; flash.hidden = false;
-        clearTimeout(flashT); flashT = setTimeout(() => { flash.hidden = true; }, 1800);
+        clearTimeout(flashT); flashT = setTimeout(() => { flash.hidden = true; }, ms);
       }
       async function onCode(text) {
         const c = digits(text) || text, now = Date.now();
@@ -1966,6 +1982,7 @@
         const r = p ? null : reportBy(c);
         const it = { code: c, p, r, level: 'low' };
         if (items.some((x) => keyOf(x) === keyOf(it))) { show(`כבר בסל: ${p ? shown(p) : c}`); return; }
+        if (isOnWay(it)) { navigator.vibrate?.([60, 60, 60]); show(`לא נוסף לסבב: ${p ? shown(p) : isOnWay(it).name} כבר הוזמן ומחכה בקבלת סחורה`, 4500); return; }
         navigator.vibrate?.(60);
         items.unshift(it);
         show(lacksName(it) ? 'ברקוד לא מוכר. כתוב לו שם כדי לשלוח' : `נוסף: ${p ? shown(p) : nameOf(it)}`);
@@ -1988,27 +2005,33 @@
         if (shots.some((it) => !it.url)) toast('שולח תמונות…');
         await Promise.all(shots.map(async (it) => { await it.wait; it.url ??= await it.up().catch(() => null); }));
         const got = await Promise.allSettled(items.map((it) => call('report', it.p ? { pid: it.p.id, level: it.level } : { text: nameOf(it), code: it.code, level: it.level, photo: it.url ?? undefined })));
-        const failed = items.filter((_, i) => got[i].status === 'rejected');
+        // Ordered meanwhile: refused for good, the rest is sent all the same.
+        const refused = got.filter((x) => x.reason?.code === ON_WAY).map((x) => x.reason.message);
+        const failed = items.filter((_, i) => got[i].status === 'rejected' && got[i].reason?.code !== ON_WAY);
         const count = items.length;
         items.splice(0, items.length, ...failed);
         keepBasket();
         s.busy = false;
         // What was just sent is seen, whatever the list was narrowed to before.
         s.stockView = 'missing'; s.missFilter = null; s.query = ''; s.cat = null; s.open = null;
-        const sent = count - failed.length;
+        const sent = count - failed.length - refused.length;
         if (sent) toast(sent > 1 ? `נשלחו ${sent} דיווחים, תודה!` : 'הדיווח נשלח, תודה!');
         if (failed.length) alert(`לא הצלחתי לשלוח: ${failed.map((it) => (it.p ? shown(it.p) : nameOf(it))).join(', ')}. הם נשמרו בסבב הסריקה: בדוק את החיבור, פתח אותו ושלח שוב.`);
         else if (shots.some((it) => !it.url)) alert('הדיווחים נשלחו, אבל חלק מהתמונות לא. אפשר לסרוק את המוצר שוב ולצלם.');
+        if (refused.length) alert(refused.join('\n\n'));
         await load();
         scrollTo(0, 0);
       }
-      // What an earlier round left: with what is known of each by now.
+      // What an earlier round left: with what is known of each by now; what was ordered since leaves it.
+      const gone = [];
       for (const { code, pid, level, name, url } of keptBasket()) {
         const p = (pid && product(pid)) || (scannedOwners(code).length > 1 ? null : byCode(code)) || null;
         const it = { code, p, r: p ? null : reportBy(code), level, name, url, shot: url };
-        if (!items.some((x) => keyOf(x) === keyOf(it))) items.push(it);
+        if (isOnWay(it)) gone.push(p ? shown(p) : isOnWay(it).name);
+        else if (!items.some((x) => keyOf(x) === keyOf(it))) items.push(it);
       }
       draw();
+      if (gone.length) show(`ירדו מהסבב, כי כבר הוזמנו ומחכים בקבלת סחורה: ${gone.join(', ')}`, 6000);
       document.body.append(overlay);
       // ?dev: a barcode typed in the console stands for the camera (devScan("7290011111111")).
       if (DEV) window.devScan = onCode;
@@ -2039,7 +2062,7 @@
       return h('div', { class: 'item', role: 'button', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
         h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : p.ask ? [h('span', { class: 'cp na' }, `${shekels(p.ask.price)} לא אושר`), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
-        r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : s.linking ? null : quickLevels(p));
+        r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : s.linking ? null : onWay(p) ? h('span', { class: 'pill ord' }, 'הוזמן') : quickLevels(p));
     }
 
     /** The row's two buttons: low and out. */
@@ -2054,7 +2077,7 @@
         await call('report', { pid: p.id, level });
         toast(`דווח: ${shown(p)} · ${levelText(level)}`);
         await load();
-      } catch (e) { alert(e.message); }
+      } catch (e) { alert(e.message); if (e.code === ON_WAY) await load(); }
       finally { s.busy = false; }
     }
 
@@ -2336,8 +2359,9 @@
       if (!kinds.length) return null;
       const cell = (p, label) => {
         const r = p ? openReport(p.id) : null;
-        return h('button', { class: [r?.level, p.id === cur?.id ? 'on' : ''].filter(Boolean).join(' ') || null,
-          'aria-label': `${shown(p)}${r ? ' · ' + levelText(r.level) : ''}`, onclick: () => pick(p) }, label ?? (r ? (r.level === 'out' ? 'נגמר' : 'מעט') : '✓'));
+        const way = !r && onWay(p);
+        return h('button', { class: [r?.level, way ? 'way' : '', p.id === cur?.id ? 'on' : ''].filter(Boolean).join(' ') || null,
+          'aria-label': `${shown(p)}${r ? ' · ' + levelText(r.level) : way ? ' · הוזמן' : ''}`, onclick: () => pick(p) }, label ?? (r ? (r.level === 'out' ? 'נגמר' : 'מעט') : way ? 'הוזמן' : '✓'));
       };
       const legend = h('div', { class: 'alegend' },
         h('span', {}, h('i', { style: 'background:var(--danger-bg);border:1px solid var(--danger)' }), 'נגמר'),
@@ -2348,7 +2372,7 @@
         const [t] = kinds;
         return h('div', {}, h('div', { class: 'achips' }, t.here.map((v) => {
           const p = items.find((x) => x.attrs?.[t.name] === v), r = openReport(p.id);
-          const b = cell(p, r ? `${v} · ${levelText(r.level)}` : v);
+          const b = cell(p, r ? `${v} · ${levelText(r.level)}` : onWay(p) ? `${v} · הוזמן` : v);
           if (unusual(t, v)) b.classList.add('unusual');
           return b;
         })), legend);
@@ -2548,7 +2572,7 @@
           s.open = null; s.query = ''; s.linking = null; s.linkLevel = null; s.moreOpen = false;
           toast('הדיווח נשלח, תודה!');
           await load();
-        } catch (e) { alert(e.message); }
+        } catch (e) { alert(e.message); if (e.code === ON_WAY) await load(); }
         finally { s.busy = false; }
       }
       // A barcode tied to the wrong product comes off only after a second, separate "yes" (owner, 2026-12-07).
@@ -2612,7 +2636,9 @@
       // A product opened by a scan or from the list is first only looked at: its picture, price and
       // spec; under them the two levels report at once (owner, 2026-12-20). A report already in the
       // list, a product not in the list or a barcode being taught with its level open the form at once.
-      const viewing = p && !o.form && o.level == null;
+      // Ordered already and on its way: it says so, with nothing to report (owner, 2026-12-28).
+      const way = existing ? null : onWay(p);
+      const viewing = p && (way || (!o.form && o.level == null));
       // Its barcode scanned from its own card: found, then scanned, and it's tied (owner, 2026-12-20).
       const scanHere = p && !s.linking ? h('button', { class: 'ghost scan-here', onclick: () => scanInto(p, () => { o.invoice = null; }) },
         h('span', { html: CAMERA }), 'סרוק ברקוד למוצר הזה') : null;
@@ -2649,9 +2675,11 @@
               h('summary', {}, 'ברקודים'), (codes.firstChild.remove(), codes)) : null,
             // The two levels back, each a report at one tap (owner, 2026-12-20); the form, for how many are
             // left or a note (or to take a report back), one link away.
+            way ? h('div', { class: 'waybox', role: 'status' }, way.message,
+              h('button', { class: 'primary', onclick: () => { close(); goTab('goods'); } }, 'פתח את קבלת סחורה')) : [
             h('div', { class: 'levels now' }, ['low', 'out'].map((l) => h('button', { class: `level ${l}${existing?.level === l ? ' on' : ''}`, onclick: () => { level = l; send(); } },
               existing?.level === l ? `✓ ${levelText(l)}` : levelText(l), h('small', {}, existing?.level === l ? 'כבר דווח' : l === 'out' ? 'אין על המדף' : 'יש עוד קצת')))),
-            h('button', { class: 'link more-report', onclick: () => { o.form = true; s.moreOpen = false; render(); } }, existing ? 'עוד אפשרויות לדיווח' : 'דיווח עם כמות או הערה'),
+            h('button', { class: 'link more-report', onclick: () => { o.form = true; s.moreOpen = false; render(); } }, existing ? 'עוד אפשרויות לדיווח' : 'דיווח עם כמות או הערה')],
             scanHere,
             h('button', { class: 'ghost', onclick: close }, 'סגור'),
           ] : [
@@ -4174,11 +4202,11 @@
               if (attrs[t.name] === v) delete attrs[t.name]; else attrs[t.name] = v;
               setWhat(p, attrs);
               render();
-            } }, r?.level === 'out' ? `${v} · נגמר` : v);
+            } }, r?.level === 'out' ? `${v} · נגמר` : x && !r && onWay(x) ? `${v} · הוזמן` : v);
         })))),
         kind ? h('div', { class: 'rkind' }, h('span', { class: `pill ${kind === 'unheld' ? 'advance' : 'out'}` }, ITEM_TEXT[kind]),
           h('span', { class: 'sub' }, kind === 'out'
-            ? (have && !haveReport ? 'לפי הרשימה יש אותה בחנות. הבקשה תסמן אותה כנגמרה, כדי שתוזמן.' : 'תיכנס גם לחוסרים, כדי שתוזמן מהספק.')
+            ? (have && !haveReport && onWay(have) ? 'כבר הוזמנה מהספק ומחכה בקבלת סחורה, לכן לא תיכנס שוב לחוסרים.' : have && !haveReport ? 'לפי הרשימה יש אותה בחנות. הבקשה תסמן אותה כנגמרה, כדי שתוזמן.' : 'תיכנס גם לחוסרים, כדי שתוזמן מהספק.')
             : 'מידה או צבע שלא מחזיקים בדרך כלל.')) : null,
         scanBtn);
     }
@@ -5258,6 +5286,8 @@
     async function goodsCall(op, body) {
       try {
         const d = await call(op, body);
+        // What came may be reported missing again, what is waited for may not.
+        loadProducts();
         const rest = (list) => (list ?? []).filter((x) => x.id !== d.id);
         s.goods = d.done ? { open: rest(s.goods?.open), done: [d, ...rest(s.goods?.done)] }
           : { open: [...rest(s.goods?.open), d].sort((a, b) => a.day.localeCompare(b.day)), done: rest(s.goods?.done) };
