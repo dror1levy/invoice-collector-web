@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=177';
-import { Data } from './data.js?v=177';
-import { timeChart } from './charts.js?v=177';
-import * as M from './money.js?v=177';
-import { account, matchAll, merge, parseStatement } from './card.js?v=177';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=177';
-import * as S from './orders.js?v=177';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=177';
-import * as Pay from './pay.js?v=177';
-import * as R from './rises.js?v=177';
-import { drawOrder } from './orderpic.js?v=177';
+import { CONFIG } from './config.js?v=178';
+import { Data } from './data.js?v=178';
+import { timeChart } from './charts.js?v=178';
+import * as M from './money.js?v=178';
+import { account, matchAll, merge, parseStatement } from './card.js?v=178';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=178';
+import * as S from './orders.js?v=178';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=178';
+import * as Pay from './pay.js?v=178';
+import * as R from './rises.js?v=178';
+import { drawOrder } from './orderpic.js?v=178';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=177';
+} from './logic.js?v=178';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3184,17 +3184,20 @@ function closePart(d, day, ex) {
 function takenPart(d) {
   const all = [...d.entries].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   // Paid not out of the register (owner, 2026-12-16): below, apart, not in the shortages.
-  const list = all.filter((e) => !e.off), off = all.filter((e) => e.off);
+  // Products taken on the pay (owner, 2026-12-28): apart too, never the register's.
+  const list = all.filter((e) => !e.off), goods = all.filter((e) => e.src === 'goods'), off = all.filter((e) => e.off && e.src !== 'goods');
+  const sumOf = (xs) => Math.round(xs.reduce((t, e) => t + e.amount, 0) * 100) / 100;
   const row = (e) =>
-      h('div', { class: 'mn-row cash-entry clickable', role: 'button', tabindex: 0, onclick: () => entryDialog(d, e) }, pill(CASH_TYPE[e.type], e.off ? 'neutral' : CASH_TONE[e.type]),
-        h('div', { class: 'grow' }, e.note || (e.type === 'other' ? CASH_TYPE[e.type] : e.by),
-          h('span', { class: 'mn-small muted' }, ' · ', [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, CASH_SRC[e.src], e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` : null,
-            e.travel ? `שכר ${money(e.amount - e.travel)} + נסיעות ${money(e.travel)}` : null, hhmm(e.at)].filter(Boolean).join(' · '))),
+      h('div', { class: 'mn-row cash-entry clickable', role: 'button', tabindex: 0, onclick: () => entryDialog(d, e) }, pill(cashKind(e), e.off ? 'neutral' : CASH_TONE[e.type]),
+        h('div', { class: 'grow' }, goodsNames(e.goods) || e.note || (e.type === 'other' ? CASH_TYPE[e.type] : e.by),
+          h('span', { class: 'mn-small muted' }, ' · ', [e.goods || e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, e.goods && e.note ? e.note : null, CASH_SRC[e.src], e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` : null,
+            e.travel ? `שכר ${money(e.amount - e.travel)} + נסיעות ${money(e.travel)}` : null, e.offset ? `קוזזו מוצרים ${money(e.offset)}` : null, e.daily ? 'מקוזז מהשכר בסוף המשמרת' : null, hhmm(e.at)].filter(Boolean).join(' · '))),
         h('b', { class: e.off ? 'muted' : null }, money(e.amount)));
   return h('div', { class: 'mn-sub' },
     h('div', { class: 'mn-row' }, h('div', { class: 'mn-sub-title grow' }, micon('wallet'), 'כסף שיצא מהקופה (חוסרים)'), d.taken ? h('b', {}, money(d.taken)) : null),
     list.length ? list.map(row) : h('p', { class: 'mn-small muted' }, 'לא יצא כסף מהקופה ביום הזה.'),
-    off.length ? [h('div', { class: 'mn-row' }, h('div', { class: 'mn-small muted strong grow' }, 'לא מהקופה (לא נכנס לחוסרים)'), h('b', { class: 'muted' }, money(d.offTotal))), off.map(row)] : null,
+    off.length ? [h('div', { class: 'mn-row' }, h('div', { class: 'mn-small muted strong grow' }, 'לא מהקופה (לא נכנס לחוסרים)'), h('b', { class: 'muted' }, money(sumOf(off)))), off.map(row)] : null,
+    goods.length ? [h('div', { class: 'mn-row' }, h('div', { class: 'mn-small muted strong grow' }, 'מוצרים על חשבון השכר (לא מהקופה)'), h('b', { class: 'muted' }, money(sumOf(goods)))), goods.map(row)] : null,
     h('button', { class: 'text emp-add', onclick: () => entryDialog(d, null) }, '+ כסף שיצא מהקופה'));
 }
 
@@ -3227,6 +3230,13 @@ function srcTiles(now, pick) {
   }));
   return el;
 }
+/** What an entry is, in a word: products an employee took on the pay are an advance of their own kind (owner, 2026-12-28; cash.js takeGoods). */
+const cashKind = (e) => (e.src === 'goods' ? 'מוצרים' : CASH_TYPE[e.type]);
+const goodsNames = (goods) => (goods ?? []).map((x) => (x.qty > 1 ? `${x.name} ×${x.qty}` : x.name)).join(', ');
+/** The products of an entry, a row each: its picture and quantity. */
+const goodsRows = (goods) => h('div', { class: 'cash-goods' }, goods.map((x) => h('div', { class: 'mn-row' },
+  x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : h('span', { class: 'ph' }),
+  h('div', { class: 'grow' }, x.name), x.qty > 1 ? h('b', {}, ltr(`×${x.qty}`)) : null)));
 const CASH_TONE = { advance: 'info', wage: 'success', other: 'warning', manual: 'primary' };
 const cashState = { months: {}, days: {}, misc: {}, loading: new Set() };
 const empPath = (hash) => /^#\/employees/.test(hash);
@@ -3236,6 +3246,7 @@ const CASH_ERRORS = {
   'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.',
   'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'bad employee': 'בחר עובד.', 'no rate': 'לעובד הזה עוד אין שכר שעתי. מגדירים אותו בדף העובד (צוות ← השם שלו).',
   'monthly': 'העובד מוגדר חודשי: הוא מקבל תלוש, בלי שכר יומי מהקופה.', 'no pay': 'מוגדר ללא שכר: אין לו שכר יומי מהקופה.', 'owner other only': 'הוא מסומן כבעלים: בלי מקדמה ובלי שכר יומי, רק "אחר".', 'daily no advance': 'העובד מוגדר יומי: בלי מקדמה, רק שכר יומי או "אחר".', 'bad travel': 'כתוב כמה דמי נסיעה ליום.', 'bad kind': 'בחר עובד יומי או חודשי.',
+  'goods offset': 'המוצרים כבר קוזזו משכר יומי. כדי לשנות אותם, מחק קודם את השכר היומי.',
   'dup off': 'כבר נרשם באותו יום כסף מהסוג הזה שלא מהקופה.',
   'dup person': 'העובד הזה כבר נבחר לשם אחר בקובץ.', 'no file': 'קובץ הנוכחות כבר לא שם. רענן את המסך.', 'empty file': 'לא מצאתי עובדים בקובץ הנוכחות.',
   'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
@@ -4474,7 +4485,7 @@ function empBell(link) {
   const when = (date) => (date === M.todayIso() ? 'היום' : `אתמול ${shortDate(date)}`);
   const row = (a) => h('a', { class: 'row', href: moneyDayLink(a.date), onclick: () => dlg.close() },
     h('div', { class: 'row-main' },
-      h('div', { class: 'row-title' }, `${a.entry.by}: ${CASH_TYPE[a.entry.type]} ${money(a.entry.amount)}`),
+      h('div', { class: 'row-title' }, `${a.entry.by}: ${cashKind(a.entry)} ${money(a.entry.amount)}`),
       h('div', { class: 'muted' }, when(a.date), a.entry.note ? ` · ${a.entry.note}` : '')));
   const dlg = h('dialog', { class: 'alerts' }, h('h2', {}, 'התראות עובדים'),
     list.length ? list.map(row) : h('p', { class: 'muted' }, 'אין התראות.'),
@@ -4701,6 +4712,7 @@ function hourPicker(init, guess = () => "", empty = "לא חובה", onSet = () 
  * An advance or a wage is an employee's, written for them; a wage is their hours at their rate.
  */
 function entryDialog(d, ex) {
+  if (ex?.goods) return goodsDialog(d, ex);
   let type = ex?.type ?? 'advance';
   const amountIn = amountInput(ex?.type === 'wage' ? null : ex?.amount, '0'), noteIn = h('input', { class: 'search', value: ex?.note ?? '' });
   // The hours on a clock, as on the employees' page (owner, 2026-12-16): hours, then quarter hours.
@@ -4746,8 +4758,10 @@ function entryDialog(d, ex) {
     travelRow.lastChild.textContent = `כולל דמי נסיעה (${money(t)})`;
     const hours = fromIn.value && toIn.value && toIn.value > fromIn.value ? wageOf(fromIn.value, toIn.value, r) : null;
     const plus = t && travelBox.checked;
+    // Products they took come off the wage (owner, 2026-12-28; cash.js openGoods).
+    const less = Math.min(hours?.amount ?? 0, (same() ? ex.offset : d.owed?.[whoSel.value]) ?? 0);
     wageLine.textContent = !whoSel.value ? 'בחר עובד.' : monthly ? CASH_ERRORS[d.staff[whoSel.value].kind === 'none' ? 'no pay' : 'monthly'] : !r ? CASH_ERRORS['no rate']
-      : hours ? `${hoursText(hours.hours)} × ${money(r)} = ${money(hours.amount)}${plus ? ` + נסיעות ${money(t)} = ${money(hours.amount + t)}` : ''}` : `${money(r)} לשעה`;
+      : hours ? `${hoursText(hours.hours)} × ${money(r)} = ${money(hours.amount)}${less ? ` − מוצרים שלקח ${money(less)}` : ''}${plus ? ` + נסיעות ${money(t)}` : ''}${plus || less ? ` = ${money(Math.round((hours.amount - less + (plus ? t : 0)) * 100) / 100)}` : ''}` : `${money(r)} לשעה`;
   };
   whoSel.onchange = () => { fromShift(); showWage(); };
   travelBox.onchange = showWage;
@@ -4809,6 +4823,25 @@ function entryDialog(d, ex) {
   if (!ex) whoSel.focus();
 }
 
+/** Products an employee took on the pay (owner, 2026-12-28): what they are, and the amount, to correct or delete. */
+function goodsDialog(d, ex) {
+  const amountIn = amountInput(ex.amount, '0'), noteIn = h('input', { class: 'search', value: ex.note ?? '' });
+  const save = h('button', { class: 'text', onclick: async () => {
+    const amount = num(amountIn.value);
+    if (!amount || Number.isNaN(amount) || amount < 0) { amountIn.focus(); return; }
+    if (await empDayCall(d.date, 'entry', { id: ex.id, type: 'advance', amount, note: noteIn.value.trim() })) dlg.close();
+  } }, 'שמור');
+  const del = h('button', { class: 'text danger', onclick: () => {
+    dlg.close();
+    moneyDialog('למחוק את הרישום?', h('p', {}, `מוצרים ב-${money(ex.amount)} של ${ex.by}`),
+      [closeBtn(), h('button', { class: 'text danger', onclick: (e) => { e.currentTarget.closest('dialog').close(); empDayCall(d.date, 'entryDelete', { id: ex.id }); } }, 'מחק')]);
+  } }, 'מחק');
+  const dlg = moneyDialog(`המוצרים של ${ex.by}`, h('div', { class: 'mn-form' },
+    goodsRows(ex.goods), h('div', { class: 'mn-small muted' }, ex.daily ? 'מקוזז מהשכר בסוף המשמרת. לא נכנס לחוסרים של הקופה.' : 'יורד מהשכר כמו מקדמה. לא נכנס לחוסרים של הקופה.'),
+    field('סכום לניכוי', amountIn), field('הערה (לא חובה)', noteIn)),
+  [del, h('span', { class: 'grow' }), closeBtn(), save]);
+}
+
 /** The register closed, or its close corrected: its total and of it the cash, debts, a note. */
 function closeDialog(d) {
   const c = d.close;
@@ -4863,13 +4896,15 @@ function empMonthCard(ym, day, today, link) {
   const travel = fromRegister.some((p) => p.travel);
   // What of it was paid not out of the register, written in the day (owner, 2026-12-16).
   const off = fromRegister.some((p) => p.off);
+  // Of the advances, products taken (owner, 2026-12-28): a column of their own.
+  const goods = fromRegister.some((p) => p.goods);
   return [first, h('section', { class: 'card mn-history' },
-    h('h2', { class: 'mn-card-title' }, micon('cash'), 'מה יצא מהקופה לכל עובד'),
+    h('h2', { class: 'mn-card-title' }, micon('cash'), 'מקדמות ושכר יומי לפי עובד'),
     fromRegister.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
-      h('thead', {}, h('tr', {}, ['עובד', 'שעות', 'שכר יומי', travel ? 'נסיעות' : null, 'מקדמות', 'סה"כ', off ? 'מתוכם לא מהקופה' : null].filter(Boolean).map((x) => h('th', {}, x)))),
+      h('thead', {}, h('tr', {}, ['עובד', 'שעות', 'שכר יומי', travel ? 'נסיעות' : null, 'מקדמות', goods ? 'מוצרים' : null, 'סה"כ', off ? 'מתוכם לא מהקופה' : null].filter(Boolean).map((x) => h('th', {}, x)))),
       h('tbody', {}, fromRegister.map((p) => h('tr', { class: 'clickable', title: 'כל המקדמות והשכר', onclick: () => { location.hash = personLink(p.name, ym); } },
         h('td', { class: 'strong' }, p.name, ' ‹'), h('td', { class: 'num' }, p.hours ? ltr(String(p.hours)) : ''), cell(Math.round((p.wage - (p.travel ?? 0)) * 100) / 100),
-        travel ? cell(p.travel) : null, cell(p.advance),
+        travel ? cell(p.travel) : null, cell(Math.round((p.advance - (p.goods ?? 0)) * 100) / 100), goods ? cell(p.goods) : null,
         h('td', { class: 'num strong' }, wholeAmount(p.advance + p.wage)), off ? cell(p.off || null) : null)))))
       : h('p', { class: 'muted' }, 'לא נרשמו מקדמות או שכר יומי בחודש הזה.')),
     h('section', { class: 'card fold-card' }, (() => {
@@ -4962,7 +4997,7 @@ function personDetails(e) {
 /** An employee's advances and wages as a table (owner, 2026-12-14): by date, a row each, the totals below. A row opens its day. */
 function personTable(p, openDay) {
   const open = (it) => openDay(it.date);
-  const noteOf = (it) => it.note;
+  const noteOf = (it) => [goodsNames(it.goods), it.note].filter(Boolean).join(' · ');
   const items = p.items.filter((it) => it.type !== 'manual').sort((a, b) => a.date.localeCompare(b.date));
   const hours = items.some((it) => it.from);
   return h('div', { class: 'table-wrap' }, h('table', { class: 'money-table emp-table' },
@@ -4971,14 +5006,14 @@ function personTable(p, openDay) {
     h('tbody', {}, items.map((it) => [
       h('tr', { class: noteOf(it) ? 'has-note' : '', onclick: () => open(it) },
         h('td', { class: 'nowrap' }, ltr(shortDate(it.date))), h('td', {}, dayLetter(it.date)),
-        h('td', {}, pill(CASH_TYPE[it.type], CASH_TONE[it.type]), it.src ? h('div', { class: 'mn-small muted' }, CASH_SRC[it.src]) : it.off ? h('div', { class: 'mn-small muted' }, 'לא מהקופה') : null),
+        h('td', {}, pill(cashKind(it), CASH_TONE[it.type]), it.src && it.src !== 'goods' ? h('div', { class: 'mn-small muted' }, CASH_SRC[it.src]) : it.off ? h('div', { class: 'mn-small muted' }, 'לא מהקופה') : null),
         // A wage with travel: the whole, and under it the wage and the travel (owner, 2026-12-16).
-        h('td', { class: 'num strong' }, money(it.amount), it.travel ? h('div', { class: 'mn-small muted' }, `שכר ${money(it.amount - it.travel)} + נסיעות ${money(it.travel)}`) : null),
+        h('td', { class: 'num strong' }, money(it.amount), it.travel ? h('div', { class: 'mn-small muted' }, `שכר ${money(it.amount - it.travel)} + נסיעות ${money(it.travel)}`) : null, it.offset ? h('div', { class: 'mn-small muted' }, `אחרי קיזוז מוצרים ${money(it.offset)}`) : null),
         hours ? h('td', { class: 'nowrap' }, it.from ? [entryHours(it), h('div', { class: 'muted' }, hoursText(it.hours))] : '') : null),
       noteOf(it) ? h('tr', { class: 'emp-note-row', onclick: () => open(it) }, h('td', { colspan: hours ? 5 : 4 }, noteOf(it))) : null])),
     h('tfoot', {},
       // The wage without its travel, the travel on a row of its own.
-      [['advance', 'מקדמות', p.advance], ['wage', 'שכר יומי', Math.round((p.wage - (p.travel ?? 0)) * 100) / 100], ['travel', 'נסיעות', p.travel ?? 0]].filter(([, , v]) => v).map(([t, label, v]) => h('tr', {},
+      [['advance', 'מקדמות', Math.round((p.advance - (p.goods ?? 0)) * 100) / 100], ['goods', 'מוצרים', p.goods ?? 0], ['wage', 'שכר יומי', Math.round((p.wage - (p.travel ?? 0)) * 100) / 100], ['travel', 'נסיעות', p.travel ?? 0]].filter(([, , v]) => v).map(([t, label, v]) => h('tr', {},
         h('td', { colspan: 3 }, label), h('td', { class: 'num' }, money(v)), hours ? h('td', {}, t === 'wage' && p.hours ? hoursText(p.hours) : '') : null)),
       h('tr', {}, h('td', { colspan: 3 }, 'סה"כ'), h('td', { class: 'num' }, money(Math.round((p.advance + p.wage) * 100) / 100)), hours ? h('td', {}) : null),
       // Of it, paid not out of the register (owner, 2026-12-16).

@@ -760,6 +760,8 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .mn-kv { font-size: 14px; padding: 2px 0; }
 .cash-entry { gap: 8px; font-size: 14px; padding: 4px 0; border-top: 1px solid var(--surface-2); }
 /* The employees' own tab (owner, 2026-12-14): the day as the owner edits it, the month, the team. */
+.cash-goods { display: grid; gap: 8px; }
+.cash-goods img, .cash-goods .ph { width: 40px; height: 40px; border-radius: 8px; object-fit: contain; flex: none; background: var(--surface-2); }
 .cash-entry.clickable, tr.clickable { cursor: pointer; }
 .cash-entry.clickable:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .emp-add { align-self: flex-start; }

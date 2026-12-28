@@ -1272,6 +1272,7 @@
       'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.',
       'unknown task': 'המשימה כבר לא קיימת. רענן את הדף.', 'unknown person': 'העובד הזה כבר לא ברשימה.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'daily no advance': 'עובד יומי לא לוקח מקדמה: רק שכר יומי או "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
+      'bad quantity': 'הכמות לא תקינה.', 'goods offset': 'המוצרים כבר קוזזו משכר יומי. כדי לשנות אותם, מחק קודם את השכר היומי ורשום אותו שוב.', 'unknown entry': 'הרישום כבר לא קיים. רענן את הדף.',
       'dup off': 'כבר נרשם לך היום כסף מהסוג הזה שלא מהקופה.',
       'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
@@ -2699,6 +2700,9 @@
     /** A day's wage: the hours from–to at [rate], rounded to a shekel (cloud/stock/cash.js wageOf). */
     const wageOf = (from, to, rate) => { const h = (toMin(to) - toMin(from)) / 60; return { hours: Math.round(h * 100) / 100, amount: Math.round(h * rate) }; };
     const kv = (k, v) => h('div', { class: 'kv' }, h('span', {}, k), h('b', { class: 'amt' }, v));
+    /** What an entry is, in a word: products taken are an advance of their own kind (owner, 2026-12-28). */
+    const kindText = (e) => (e.src === 'goods' ? 'מוצרים' : TYPE_TEXT[e.type]);
+    const goodsNames = (goods) => (goods ?? []).map((x) => (x.qty > 1 ? `${x.name} ×${x.qty}` : x.name)).join(', ');
     const openSheet = (cs) => { s.cs = cs; render(); };
 
     /**
@@ -2720,11 +2724,11 @@
     }
 
     function entryRow(e) {
-      const hours = e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` + (e.travel ? ` · שכר ${ils(e.amount - e.travel)} + נסיעות ${ils(e.travel)}` : '') : null;
-      return h(e.mine ? 'button' : 'div', { class: e.off ? 'item off' : 'item', onclick: e.mine ? () => openSheet({ kind: 'entry', id: e.id }) : null },
-        h('span', { class: `pill ${e.off ? 'off' : e.type}` }, TYPE_TEXT[e.type]),
-        h('div', { class: 't' }, h('div', { class: 'name' }, e.note || (e.type === 'other' ? TYPE_TEXT[e.type] : e.mine ? 'אתה' : e.by)),
-          h('div', { class: 'meta' }, [e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, SRC_TEXT[e.src], hours, hhmm(e.at)].filter(Boolean).join(' · '))),
+      const hours = e.from ? `${e.from}–${e.to} (${hoursText(e.hours)})` + (e.travel ? ` · שכר ${ils(e.amount - e.travel)} + נסיעות ${ils(e.travel)}` : '') + (e.offset ? ` · קוזזו מוצרים ${ils(e.offset)}` : '') : null;
+      return h(e.mine ? 'button' : 'div', { class: e.off ? 'item off' : 'item', onclick: e.mine ? () => openSheet({ kind: e.src === 'goods' ? 'goods' : 'entry', id: e.id }) : null },
+        h('span', { class: `pill ${e.off ? 'off' : e.type}` }, kindText(e)),
+        h('div', { class: 't' }, h('div', { class: 'name' }, goodsNames(e.goods) || e.note || (e.type === 'other' ? TYPE_TEXT[e.type] : e.mine ? 'אתה' : e.by)),
+          h('div', { class: 'meta' }, [e.goods || e.note || e.type === 'other' ? (e.mine ? 'אתה' : e.by) : null, e.goods && e.note ? e.note : null, SRC_TEXT[e.src], hours, hhmm(e.at)].filter(Boolean).join(' · '))),
         h('span', { class: 'amt' }, ils(e.amount)));
     }
 
@@ -2747,16 +2751,26 @@
         h('div', { class: 'st' }, h('span', { class: 'ember' + (c || shut ? ' out' : '') }), c ? `הקופה נסגרה ב-${hhmm(c.at)}` : shut ? 'היום החנות סגורה' : 'הקופה פתוחה')));
       if (s.dayError) out.push(h('div', { class: 'error' }, s.dayError));
       const all = [...d.entries].sort((a, b) => a.at - b.at);
-      const list = all.filter((e) => !e.off), off = all.filter((e) => e.off);
+      const list = all.filter((e) => !e.off), goods = all.filter((e) => e.src === 'goods'), off = all.filter((e) => e.off && e.src !== 'goods');
       out.push(h('div', { class: 'card' },
         h('div', { class: 'shift-head' }, h('h2', {}, 'כסף שיצא מהקופה'), d.taken ? h('span', { class: 'hrs' }, ils(d.taken)) : null),
         list.length ? list.map(entryRow) : h('p', { class: 'muted' }, 'עוד לא יצא כסף מהקופה היום.'),
         // Paid not out of the register (owner, 2026-12-16): below, apart, not in the shortages.
-        off.length ? [h('div', { class: 'off-head' }, h('span', {}, 'לא מהקופה (לא נכנס לחוסרים)'), h('span', {}, ils(d.offTotal))), off.map(entryRow)] : null,
+        off.length ? [h('div', { class: 'off-head' }, h('span', {}, 'לא מהקופה (לא נכנס לחוסרים)'), h('span', {}, ils(amountsSum(off)))), off.map(entryRow)] : null,
         h('button', { class: 'add', onclick: () => openSheet({ kind: 'entry' }) }, '+ כסף שיצא מהקופה')));
+      // Products taken on the pay (owner, 2026-12-28): a card of their own, never the register's.
+      if (goods.length || takesGoods(d.me)) out.push(h('div', { class: 'card' },
+        h('div', { class: 'shift-head' }, h('h2', {}, 'מוצרים על חשבון השכר'), goods.length ? h('span', { class: 'hrs' }, ils(amountsSum(goods))) : null),
+        goods.length ? goods.map(entryRow) : h('p', { class: 'muted' }, d.me.kind === 'daily' ? 'לקחת מוצר לעצמך? הסכום יקוזז מהשכר שתיקח בסוף המשמרת.' : 'לקחת מוצר לעצמך? הסכום יירשם לך כמקדמה, ולא ככסף שיצא מהקופה.'),
+        d.me.owed ? h('div', { class: 'note-line' }, `עוד לא קוזז לך: ${ils(d.me.owed)}. יקוזז מהשכר שתיקח בסוף המשמרת.`) : null,
+        takesGoods(d.me) ? h('button', { class: 'add', onclick: () => openSheet({ kind: 'goods' }) }, '+ לקחתי מוצרים') : null));
       out.push(closeCard(d));
       return out;
     }
+
+    const amountsSum = (list) => Math.round(list.reduce((t, e) => t + e.amount, 0) * 100) / 100;
+    /** Who takes products on the pay (cash.js takeGoods): all but the shop's owner. */
+    const takesGoods = (me) => !me.owner && me.role !== 'owner';
 
     /** The close taken back: the register is open again, to be closed anew. */
     async function undoClose() {
@@ -2850,8 +2864,11 @@
         if (!(f && t && t > f)) { wageLine.textContent = 'מאיזו שעה עד איזו שעה עבדת?'; return; }
         const w = wageOf(f, t, wageRate());
         const plus = travel && travelBox.checked ? travel : 0;
-        wageLine.replaceChildren(h('div', {}, `${hoursText(w.hours)} · שכר יומי ${ils(w.amount)}`),
-          plus ? h('div', {}, `נסיעות ${ils(plus)}`) : null, plus ? h('div', { class: 'wage-total' }, `סה"כ ${ils(w.amount + plus)}`) : null);
+        // Products taken come off the wage (owner, 2026-12-28; cash.js openGoods): less leaves the register.
+        const less = Math.min(w.amount, (ex?.type === 'wage' ? ex.offset : d.me.owed) ?? 0);
+        wageLine.replaceChildren(...[h('div', {}, `${hoursText(w.hours)} · שכר יומי ${ils(w.amount)}`),
+          plus ? h('div', {}, `נסיעות ${ils(plus)}`) : null, less ? h('div', {}, `פחות מוצרים שלקחת ${ils(less)}`) : null,
+          plus || less ? h('div', { class: 'wage-total' }, `${less ? 'לקחת מהקופה' : 'סה"כ'} ${ils(Math.round((w.amount + plus - less) * 100) / 100)}`) : null].filter(Boolean));
       };
       fromIn.oninput = toIn.oninput = travelBox.onchange = showWage;
       // Where the money came from (owner, 2026-12-16): a source each, a choice needed. All but the
@@ -2913,6 +2930,33 @@
         ex ? h('button', { class: 'ghost danger-text', onclick: remove }, 'מחק') : null];
     }
 
+    /**
+     * Products taken for oneself, on the pay (owner, 2026-12-28): picked from the list or scanned, and
+     * how much to charge, written by the employee: they ask the owner first, so no price is filled in.
+     */
+    function goodsSheet(d) {
+      const ex = s.cs.id ? d.entries.find((e) => e.id === s.cs.id) : null;
+      const picker = itemsPicker(ex?.goods, null, null, false);
+      const amountIn = moneyInput(ex?.amount), noteIn = h('input', { value: ex?.note ?? '' });
+      async function save() {
+        const items = picker.items().map(({ pid, name, image, qty }) => ({ pid, name, image, qty })), amount = amountOf(amountIn.value);
+        if (!items.length) { toast('בחר מוצר'); return; }
+        if (!amount) { amountIn.focus(); toast('כתוב כמה לחייב'); return; }
+        if (await dayCall('takeGoods', { id: ex?.id, items, amount, note: noteIn.value.trim() })) { s.cs = null; toast('נרשם על חשבון השכר'); render(); }
+      }
+      async function remove() {
+        if (!confirm('למחוק את הרישום?')) return;
+        if (await dayCall('entryDelete', { id: ex.id })) { s.cs = null; toast('נמחק'); render(); }
+      }
+      return [h('h3', {}, ex ? 'תיקון מוצרים שלקחתי' : 'מוצרים שלקחתי'),
+        h('div', { class: 'sub' }, (d.me.kind === 'daily' ? 'הסכום יקוזז מהשכר שתיקח בסוף המשמרת, ולא נרשם ככסף שיצא מהקופה.' : 'הסכום יורד מהמשכורת כמו מקדמה, ולא נרשם ככסף שיצא מהקופה.') + ' לא בטוח כמה לחייב? שאל את דרור.'),
+        h('div', { class: 'field' }, picker.el),
+        h('label', { class: 'field' }, 'כמה לחייב', amountIn),
+        h('label', { class: 'field' }, 'הערה (לא חובה)', noteIn),
+        h('button', { class: 'primary', onclick: save }, ex ? 'שמור' : 'רשום על חשבון השכר'),
+        ex ? h('button', { class: 'ghost danger-text', onclick: remove }, 'מחק') : null];
+    }
+
     function closeSheet(d) {
       const c = d.close;
       // The register's total and, of it, the cash (owner, 2026-12-14).
@@ -2940,7 +2984,7 @@
       const d = s.day;
       if (!d) return [];
       const close = () => { s.cs = null; render(); };
-      const body = { entry: entrySheet, close: closeSheet }[s.cs.kind]?.(d);
+      const body = { entry: entrySheet, goods: goodsSheet, close: closeSheet }[s.cs.kind]?.(d);
       if (!body) return [];
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body, h('button', { class: 'ghost', onclick: close }, 'סגור'))];
     }
@@ -2961,7 +3005,7 @@
       if (m.error) return [h('div', { class: 'error' }, m.error)];
       // A table (owner, 2026-12-14): by date, a row each, the total below.
       const items = [...m.items].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 0) - (b.at ?? 0));
-      const hours = items.some((it) => it.from);
+      const hours = items.some((it) => it.from), goods = amountsSum(items.filter((it) => it.goods));
       const dayLetter = (date) => 'אבגדהוש'[new Date(date + 'T12:00:00Z').getUTCDay()];
       if (m.pay) paySeen(m.pay.sentAt);
       return [
@@ -2969,8 +3013,9 @@
           h('div', { class: 'shift-head' }, h('h2', {}, 'חודש'),
             h('select', { class: 'month', onchange: (e) => { s.mine = null; render(); loadMine(e.target.value); } },
               m.months.map((x) => h('option', { value: x, selected: x === m.month }, monthName(x))))),
-          h('div', { class: 'totals' }, h('div', {}, h('span', {}, 'מקדמות'), h('b', {}, ils(m.advance + (m.manual ?? 0)))), h('div', {}, h('span', {}, 'שכר יומי'), h('b', {}, ils(m.wage)))),
-          m.hours ? h('div', { class: 'note-line' }, `${hoursText(m.hours)} בשכר יומי`, m.travel ? ` · מתוכו נסיעות ${ils(m.travel)}` : '') : null),
+          h('div', { class: 'totals' }, h('div', {}, h('span', {}, goods ? 'מקדמות ומוצרים' : 'מקדמות'), h('b', {}, ils(m.advance + (m.manual ?? 0)))), h('div', {}, h('span', {}, 'שכר יומי'), h('b', {}, ils(m.wage)))),
+          m.hours ? h('div', { class: 'note-line' }, `${hoursText(m.hours)} בשכר יומי`, m.travel ? ` · מתוכו נסיעות ${ils(m.travel)}` : '') : null,
+          s.day && takesGoods(s.day.me) ? h('button', { class: 'add', onclick: () => { s.tab = 'today'; s.cs = { kind: 'goods' }; render(); scrollTo(0, 0); } }, '+ לקחתי מוצרים') : null),
         // The month's pay (owner, 2026-12-14), then the advances.
         ...(m.pay ? payCard(m.pay, dayLetter) : []),
         h('div', { class: 'card' },
@@ -2978,14 +3023,15 @@
             h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סוג', 'סכום', hours ? 'שעות' : null].filter(Boolean).map((x) => h('th', {}, x)))),
             // A note on a line of its own under its row, so the table fits a phone.
             h('tbody', {}, items.map((it) => [
-              h('tr', { class: it.note ? 'has-note' : null },
+              h('tr', { class: it.note || it.goods ? 'has-note' : null },
                 h('td', { class: 'nowrap' }, ddmm(it.date)), h('td', {}, dayLetter(it.date)),
-                h('td', {}, h('span', { class: `pill ${it.type}` }, TYPE_TEXT[it.type]), it.src ? h('div', { class: 'sub' }, SRC_TEXT[it.src]) : it.off ? h('div', { class: 'sub' }, 'לא מהקופה') : null),
-                h('td', { class: 'num' }, ils(it.amount), it.travel ? h('div', { class: 'sub' }, `כולל נסיעות ${ils(it.travel)}`) : null),
+                h('td', {}, h('span', { class: `pill ${it.type}` }, kindText(it)), it.src && it.src !== 'goods' ? h('div', { class: 'sub' }, SRC_TEXT[it.src]) : it.off ? h('div', { class: 'sub' }, 'לא מהקופה') : null),
+                h('td', { class: 'num' }, ils(it.amount), it.travel ? h('div', { class: 'sub' }, `כולל נסיעות ${ils(it.travel)}`) : null, it.offset ? h('div', { class: 'sub' }, `קוזזו ${ils(it.offset)}`) : null),
                 hours ? h('td', { class: 'nowrap' }, it.from ? h('span', { class: 'ltr' }, `${it.from}–${it.to}`) : '', it.from ? h('div', { class: 'sub' }, hoursText(it.hours)) : null) : null),
-              it.note ? h('tr', { class: 'note-row' }, h('td', { class: 'note', colspan: hours ? 5 : 4 }, it.note)) : null])),
+              it.note || it.goods ? h('tr', { class: 'note-row' }, h('td', { class: 'note', colspan: hours ? 5 : 4 }, [goodsNames(it.goods), it.note].filter(Boolean).join(' · '))) : null])),
             h('tfoot', {},
-              m.advance ? h('tr', {}, h('td', { colspan: 3 }, 'מקדמות'), h('td', { class: 'num' }, ils(m.advance)), hours ? h('td', {}) : null) : null,
+              m.advance - goods ? h('tr', {}, h('td', { colspan: 3 }, 'מקדמות'), h('td', { class: 'num' }, ils(Math.round((m.advance - goods) * 100) / 100)), hours ? h('td', {}) : null) : null,
+              goods ? h('tr', {}, h('td', { colspan: 3 }, 'מוצרים'), h('td', { class: 'num' }, ils(goods)), hours ? h('td', {}) : null) : null,
               m.manual ? h('tr', {}, h('td', { colspan: 3 }, 'מקדמות ידניות'), h('td', { class: 'num' }, ils(m.manual)), hours ? h('td', {}) : null) : null,
               m.wage ? h('tr', {}, h('td', { colspan: 3 }, 'שכר יומי'), h('td', { class: 'num' }, ils(Math.round((m.wage - (m.travel ?? 0)) * 100) / 100)), hours ? h('td', {}, m.hours ? hoursText(m.hours) : '') : null) : null,
               m.travel ? h('tr', {}, h('td', { colspan: 3 }, 'נסיעות'), h('td', { class: 'num' }, ils(m.travel)), hours ? h('td', {}) : null) : null,
@@ -3267,8 +3313,11 @@
      * one item's price, empty until written. The same product picked again adds one to its quantity.
      * [onTotal] gets the sum (price × quantity) on each change. Enter picks the first find (a barcode scanner too).
      */
-    /** [onItems]: a purchase's, each item taken or kept (owner, 2026-12-20); gets the items on each change. */
-    function itemsPicker(start, onTotal, onItems) {
+    /**
+     * [onItems]: a purchase's, each item taken or kept (owner, 2026-12-20); gets the items on each change.
+     * [priced] false: no prices, for products an employee took (owner, 2026-12-28).
+     */
+    function itemsPicker(start, onTotal, onItems, priced = true) {
       const items = (start ?? []).map((x) => ({ ...x }));
       const total = () => pricesSum(items);
       const q = h('input', { type: 'search', placeholder: 'חפש מוצר לפי שם או ברקוד…', autocomplete: 'off', enterkeyhint: 'search' });
@@ -3305,7 +3354,7 @@
             h('button', { type: 'button', 'aria-label': 'אחד פחות', onclick: () => step(-1), disabled: (x.qty ?? 1) <= 1 }, '−'));
           // Taken, or kept in the store for the customer (owner, 2026-12-20): tapped to change.
           const kept = h('button', { class: 'held-chip' + (x.held ? ' on' : ''), type: 'button', onclick: () => { x.held = !x.held; draw(); } }, x.held ? 'נשמר לו בחנות' : 'הלקוח לקח');
-          return h('div', { class: 'item' }, pic(x.image), h('div', { class: 't' }, h('div', { class: 'name' }, x.name), onItems ? kept : null), qty, price,
+          return h('div', { class: 'item' }, pic(x.image), h('div', { class: 't' }, h('div', { class: 'name' }, x.name), onItems ? kept : null), qty, priced ? price : null,
             h('button', { class: 'x', type: 'button', 'aria-label': 'הסר', onclick: () => { items.splice(i, 1); draw(); onTotal?.(total()); } }, '×'));
         }));
         onItems?.(items);
@@ -5473,7 +5522,7 @@
     function tillLines(d) {
       const c = d.close, byTime = [...d.entries].sort((a, b) => a.at - b.at);
       const line = (label, n, cls) => h('div', { class: cls ? `kv ${cls}` : 'kv' }, h('span', {}, label), h('b', {}, ils(n)));
-      const entry = (cls) => (e) => { const who = e.mine ? 'אתה' : e.by; return line(`${TYPE_TEXT[e.type]} · ${e.type === 'other' ? e.note || who : who}`, e.amount, cls); };
+      const entry = (cls) => (e) => { const who = e.mine ? 'אתה' : e.by; return line(`${kindText(e)} · ${e.type === 'other' ? e.note || who : who}`, e.amount, cls); };
       const taken = byTime.filter((e) => !e.off), off = byTime.filter((e) => e.off);
       const out = [];
       if (c?.cash != null) out.push(line('מזומן', c.cash), line('לא במזומן', Math.round((c.register - c.cash) * 100) / 100));
