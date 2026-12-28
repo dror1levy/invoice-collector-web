@@ -200,13 +200,15 @@
     .upd-own .t { font-weight: 600; line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
     .upd-own .more { font-size: 13px; }
     .primary.read { flex: none; min-height: 44px; padding: 0 18px; font-size: 15px; }
-    .upd-list { display: flex; flex-direction: column; }
-    .upd-list button { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: inherit; padding: 8px 2px; min-height: 56px; text-align: start; }
+    /* Each update on a ground of its own, in the chat's colors: an employee's, one's own, the owner's (owner, 2026-12-28: they ran into each other). */
+    .upd-list { display: flex; flex-direction: column; gap: 8px; }
+    .upd-list button { display: flex; align-items: center; gap: 10px; border: 0; background: var(--surface-2); color: inherit; border-radius: 14px; padding: 10px 12px; min-height: 56px; text-align: start; }
+    .upd-list button.me { background: var(--yt); } .upd-list button.own { background: var(--pt); }
     .upd-list .b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .upd-list .t { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-    .upd-list .m { font-size: 13px; color: var(--ink-2); }
+    .upd-list .m { font-size: 13px; opacity: .8; }
     .upd-av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; background: var(--k); color: var(--c); }
-    .upd-av.me { background: var(--yt); color: var(--ink); } .upd-av.own { background: var(--p); color: var(--k); }
+    .upd-av.me { background: var(--y); color: var(--k); } .upd-av.own { background: var(--p); color: var(--k); }
     .upd-new { flex: none; background: var(--p); color: var(--k); border-radius: 99px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
     .upd-all { border: 0; border-top: 1px solid var(--line); background: none; color: inherit; min-height: 44px; margin-bottom: -10px; font-size: 14px; font-weight: 700; }
     /* Its screen: a chat, the newest at the bottom, the writing line over the tabs. */
@@ -4639,7 +4641,7 @@
           h('button', { class: 'go', onclick: open(first) }, h('small', {}, first.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 't' }, msgLine(first)),
             wait.length > 1 ? h('span', { class: 'more' }, wait.length === 2 ? 'ועוד הודעה אחת אחריה' : `ועוד ${wait.length - 1} הודעות אחריה`) : null),
           readButton(first)) : null,
-        rest.length ? h('div', { class: 'upd-list' }, rest.map((m) => h('button', { onclick: open(m) },
+        rest.length ? h('div', { class: 'upd-list' }, rest.map((m) => h('button', { class: msgClass(m), onclick: open(m) },
           h('span', { class: 'upd-av ' + msgClass(m), 'aria-hidden': 'true' }, m.by ? [...m.by.name][0] : 'ב'),
           h('span', { class: 'b' }, h('span', { class: 't' }, msgLine(m)), h('span', { class: 'm' }, [msgWho(m), msgWhen(m.at), replyCount(m)].filter(Boolean).join(' · '))),
           msgNew(m) ? h('span', { class: 'upd-new' }, 'חדש') : null, picThumb(m.photos))))
