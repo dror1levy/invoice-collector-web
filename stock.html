@@ -200,6 +200,25 @@
     .owner-msg .photos .ph { width: 130px; height: 130px; }
     .owner-msg .photos .ph:only-child { width: 100%; height: auto; }
     .owner-msg .photos .ph:only-child img { height: auto; max-height: 60vh; object-fit: contain; }
+    .owner-msg .thread { display: grid; gap: 8px; margin-top: 12px; border-top: 1px solid var(--outline); padding-top: 12px; }
+    .owner-msg .thread .rep { background: var(--surface-2, #f3f3f3); border-radius: 12px; padding: 8px 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .owner-msg .thread .rep.own { background: var(--yt, #fff3c4); }
+    .owner-msg .thread .rep .who { display: flex; font-size: 13px; color: var(--ink-2); }
+    .owner-msg .thread .rep .who span { flex: 1; }
+    .owner-msg .thread .rep .who button { border: 0; background: none; color: var(--ink-2); font-size: 13px; text-decoration: underline; padding: 0; }
+    .owner-msg .emojis { display: flex; gap: 6px; flex-wrap: wrap; }
+    .owner-msg .emojis button { border: 1px solid var(--outline); background: none; border-radius: 99px; padding: 5px 11px; font-size: 20px; }
+    .owner-msg .emojis button.on { background: var(--yt, #fff3c4); border-color: var(--primary); }
+    .owner-msg form { display: flex; gap: 8px; }
+    .owner-msg form input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; }
+    .card.owner-msg.past { border-width: 0; }
+    .owner-msg .msg-old { border-top: 1px solid var(--outline); }
+    .owner-msg .thread .muted { text-align: start; padding: 0; }
+    .owner-msg form button { flex: none; width: auto; }
+    .owner-msg audio { width: 100%; margin: 4px 0 12px; }
+    .msg-past { width: 100%; display: flex; gap: 8px; align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: start; padding: 10px 0; }
+    .msg-past .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .msg-past .new { background: var(--p, var(--primary)); color: #fff; border-radius: 99px; padding: 2px 8px; font-size: 12px; font-weight: 700; flex: none; }
     .owner-msg p { margin: 6px 0 12px; font-size: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
     .banner.install { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -644,6 +663,8 @@
     .step.on { background: var(--k); color: var(--y); }
     /* Settings (owner, 2026-12-18): a gear beside the date; the look is picked in a sheet. */
     .gear { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; background: var(--k); color: var(--y); display: grid; place-items: center; }
+    .gear.mail { position: relative; }
+    .gear.mail .new-dot { position: absolute; top: 0; inset-inline-start: 0; }
     .gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .looks button { display: flex; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 14px; border: 1px solid var(--outline); background: var(--surface); text-align: start; font-weight: 600; }
@@ -949,7 +970,7 @@
       /** The stock count: the answer of "count", the search, an unknown barcode scanned, the product being counted ({pid} | {text, code} | {lid}). */
       cnt: null, cntQuery: '', cntLinking: null, ct: null, cntSeg: 'todo', cntCat: null,
       /** The owner's messages not marked read yet, the newest first. */
-      msgs: [],
+      msgs: [], msgPast: [], msgAll: null, msgKeep: new Set(), msgSeenAt: 0,
       /** This phone's notifications ("on", "off", "blocked", "install", or null: not known or not possible). */
       push: null,
     };
@@ -4428,12 +4449,13 @@
       return hr >= 5 && hr < 12 ? 'בוקר טוב' : hr >= 12 && hr < 17 ? 'צהריים טובים' : hr >= 17 && hr < 22 ? 'ערב טוב' : 'לילה טוב';
     }
     const WALLET = '<svg viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
-    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', goods: 'קבלת סחורה', mine: 'המקדמות והשכר שלי' };
+    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', goods: 'קבלת סחורה', msgs: 'הודעות', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
       if (s.tab === 'goods') s.open = null;
       s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null;
       if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); loadGoods(); loadMsgs(); }
       if (t === 'goods') loadGoods();
+      if (t === 'msgs') { s.msgPastId = null; s.msgSeenAt = +(localStorage.getItem(MSG_SEEN) ?? 0); msgsSeen(); loadMsgs(); loadMsgHistory(); }
       if (t === 'count') { s.cntQuery = ''; s.cntLinking = null; loadCount(); }
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
@@ -4477,9 +4499,11 @@
         me.owner ? null : h('button', { class: 'mine-pill' + (s.tab === 'mine' ? ' on' : ''), onclick: () => goTab('mine'), html: WALLET },
           'שלי', payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null),
         h('span', { class: 'date' }, `יום ${DAYS[now.getDay()]} · ${ddmm(iso)}`),
+        me.owner ? null : h('button', { class: 'gear mail' + (s.tab === 'msgs' ? ' on' : ''), 'aria-label': msgsNew() ? 'הודעות, יש חדש' : 'הודעות', onclick: () => goTab('msgs'), html: MAIL }, msgsNew() ? h('i', { class: 'new-dot' }) : null),
         h('button', { class: 'gear', 'aria-label': 'הגדרות', onclick: () => { s.looks = true; render(); }, html: GEAR }));
     }
 
+    const MAIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l9 6 9-6"/></svg>';
     const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 
     // Settings (owner, 2026-12-18): for now the look, as in the admin app.
@@ -4499,24 +4523,103 @@
     // --- the owner's messages (owner, 2026-12-26) ------------------------------------------------
     // They come as a notification, and wait here, first on home, until marked read.
     async function loadMsgs() {
-      try { s.msgs = (await call('myMessages')).messages; } catch { return; } // the next reading, in a minute
-      if (s.tab === 'home' && idle()) render();
+      let r;
+      try { r = await call('myMessages'); } catch { return; } // the next reading, in a minute
+      // One just answered counts as read: it stays open here until it is put away.
+      const past = r.past ?? [];
+      s.msgs = [...r.messages, ...past.filter((m) => s.msgKeep.has(m.id))].sort((a, b) => b.at - a.at);
+      s.msgPast = past.filter((m) => !s.msgKeep.has(m.id));
+      if (s.tab === 'msgs') msgsSeen();
+      if (['home', 'msgs'].includes(s.tab) && idle()) render();
     }
+    const EMOJIS = ['👍', '❤️', '😂', '😮', '🙏', '👏']; // cloud/stock/messages.js
+    /** Replies being written, by message: kept while the page is drawn again. */
+    const msgReplies = new Map();
+    const MSG_SEEN = 'message-replies-seen';
+    /** The last reply of someone else is newer than the last look. */
+    const repliesNew = (m) => { const at = Math.max(0, ...(m.replies ?? []).filter((r) => !r.mine).map((r) => r.at)); return at > +(localStorage.getItem(MSG_SEEN) ?? 0); };
+    /** The replies so far are seen; those newer than [s.msgSeenAt] stay marked while the history is open. */
+    function msgsSeen() {
+      const at = Math.max(0, ...s.msgPast.flatMap((m) => (m.replies ?? []).map((r) => r.at)));
+      if (at > +(localStorage.getItem(MSG_SEEN) ?? 0)) try { localStorage.setItem(MSG_SEEN, String(at)); } catch {}
+    }
+    const msgDay = (at) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? 'היום' : `${d.getDate()}.${d.getMonth() + 1}`; };
+    const msgWhen = (at) => `${msgDay(at)} ${hhmm(at)}`;
+    const msgLine = (m) => m.text || (m.voice ? '🎤 הודעה קולית' : '📷 תמונה');
+    /** What was answered to a message (owner, 2026-12-28): the emojis by name, the replies, and one's own. */
+    function msgThread(m) {
+      if (!m.replies) return null; // an older server
+      const act = async (op, body) => {
+        try {
+          const { message } = await call(op, { id: m.id, ...body });
+          // Whoever answers has read it (messages.js).
+          if (op !== 'messageReplyOff' && s.msgs.some((x) => x.id === m.id)) s.msgKeep.add(m.id);
+          for (const k of ['msgs', 'msgPast', 'msgAll']) if (Array.isArray(s[k])) s[k] = s[k].map((x) => (x.id === m.id ? message : x));
+          render();
+          return true;
+        } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, התגובה לא נשלחה' : `לא נשלח: ${e.message}`); return false; }
+      };
+      const mine = m.reactions.find((r) => r.mine)?.emoji;
+      const input = h('input', { maxlength: 500, placeholder: 'תגובה…', 'aria-label': 'תגובה', autocomplete: 'off', value: msgReplies.get(m.id)?.text ?? '', oninput: (e) => msgReplies.set(m.id, { text: e.target.value }) });
+      const send = h('button', { class: 'primary', type: 'submit' }, 'שלח');
+      return h('div', { class: 'thread' },
+        EMOJIS.filter((x) => m.reactions.some((r) => r.emoji === x)).map((x) => h('div', { class: 'muted' }, `${x} ${m.reactions.filter((r) => r.emoji === x).map((r) => (r.mine ? 'אני' : r.name)).join(', ')}`)),
+        m.replies.map((r) => h('div', { class: 'rep' + (r.owner ? ' own' : '') },
+          h('div', { class: 'who' }, h('span', {}, `${r.mine ? 'אני' : r.name} · ${msgWhen(r.at)}`),
+            r.mine ? h('button', { type: 'button', onclick: () => { if (confirm('למחוק את התגובה?')) act('messageReplyOff', { rid: r.id }); } }, 'מחיקה') : null),
+          r.text)),
+        h('div', { class: 'emojis' }, EMOJIS.map((x) => h('button', { type: 'button', class: x === mine ? 'on' : null, 'aria-pressed': String(x === mine), onclick: () => act('messageReact', { emoji: x === mine ? null : x }) }, x))),
+        h('form', { onsubmit: async (e) => {
+          e.preventDefault();
+          const text = input.value.trim();
+          if (!text || send.disabled) return;
+          // The same reply sent again (no answer came) has the same id, and is written once.
+          const kept = { text, rid: msgReplies.get(m.id)?.rid ?? 'r' + crypto.randomUUID() };
+          send.disabled = true;
+          msgReplies.delete(m.id);
+          if (!await act('messageReply', kept)) { msgReplies.set(m.id, kept); send.disabled = false; }
+        } }, input, send));
+    }
+    const msgBody = (m) => [m.text ? h('p', {}, m.text) : null, photoStrip(m.photos), m.voice ? h('audio', { controls: true, preload: 'metadata', src: m.voice.url }) : null];
     function msgCards() {
       const read = async (m) => {
         if (s.busy) return;
+        if (s.msgKeep.delete(m.id)) { s.msgs = s.msgs.filter((x) => x.id !== m.id); s.msgPast = [m, ...s.msgPast]; if (s.tab === 'msgs') loadMsgHistory(); render(); return; }
         s.busy = true;
-        try { await call('messageSeen', { id: m.id, rev: m.rev }); s.msgs = s.msgs.filter((x) => x.id !== m.id); loadMsgs(); } // read again: it may have been edited meanwhile
+        try { await call('messageSeen', { id: m.id, rev: m.rev }); s.msgs = s.msgs.filter((x) => x.id !== m.id); loadMsgs(); if (s.tab === 'msgs') loadMsgHistory(); } // read again: it may have been edited meanwhile
         catch (e) { alert(e.message); }
         finally { s.busy = false; }
         render();
       };
-      const day = (at) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? 'היום' : `${d.getDate()}.${d.getMonth() + 1}`; };
       return s.msgs.map((m) => h('div', { class: 'card owner-msg' },
-        h('div', { class: 'home-head' }, h('h2', {}, m.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 'muted' }, `${day(m.edited ?? m.at)} ${hhmm(m.edited ?? m.at)}`)),
-        m.text ? h('p', {}, m.text) : null,
-        photoStrip(m.photos),
-        h('button', { class: 'primary', onclick: () => read(m) }, 'קראתי')));
+        h('div', { class: 'home-head' }, h('h2', {}, m.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 'muted' }, msgWhen(m.edited ?? m.at))),
+        msgBody(m),
+        h('button', { class: 'primary', onclick: () => read(m) }, s.msgKeep.has(m.id) ? 'סגירה' : 'קראתי'),
+        msgThread(m)));
+    }
+    /** Something not seen yet: a message, or a reply to one. */
+    const msgsNew = () => s.msgs.some((m) => !s.msgKeep.has(m.id)) || s.msgPast.some(repliesNew);
+    /** All that was sent to one (owner, 2026-12-28), from the button beside the settings: those not read yet, then the history as rows; a tap opens one, with what was answered. */
+    async function loadMsgHistory() {
+      try { s.msgAll = (await call('myMessages', { all: true })).past ?? []; }
+      catch (e) { if (!s.msgAll) s.msgAll = { error: e.message }; }
+      if (s.tab === 'msgs' && idle()) render();
+    }
+    function renderMsgs() {
+      const list = s.msgAll;
+      const old = Array.isArray(list) ? list.filter((m) => !s.msgs.some((x) => x.id === m.id)) : null;
+      return [...msgCards(),
+        h('div', { class: 'card owner-msg past' }, h('h2', {}, 'היסטוריית הודעות'),
+          !list ? h('p', { class: 'muted' }, 'טוען…') : list.error ? h('p', { class: 'muted' }, `ההודעות לא נטענו: ${list.error}`)
+            : !old.length ? h('p', { class: 'muted' }, 'אחרי שמסמנים ״קראתי״, ההודעה נשמרת כאן.')
+              : old.map((m) => {
+                const open = s.msgPastId === m.id, n = m.replies?.length ?? 0;
+                return h('div', { class: 'msg-old' },
+                  h('button', { class: 'msg-past', 'aria-expanded': String(open), onclick: () => { s.msgPastId = open ? null : m.id; render(); } },
+                    h('span', { class: 't' }, msgLine(m)), m.replies?.some((r) => !r.mine && r.at > s.msgSeenAt) ? h('span', { class: 'new' }, 'תגובה חדשה') : null,
+                    h('span', { class: 'muted' }, n ? `💬 ${n} · ${msgDay(m.at)}` : msgDay(m.at)), h('span', { 'aria-hidden': 'true' }, open ? '▲' : '▼')),
+                  open ? [msgBody(m), msgThread(m)] : null);
+              }))];
     }
 
     // --- tasks (owner, 2026-12-17) -------------------------------------------------------------
@@ -5170,7 +5273,7 @@
         ? h('div', { class: 'hello-row' }, h('h1', {}, greeting()), h('span', { class: 'snail', 'aria-hidden': 'true', html: SNAIL }))
         : s.tab === 'goods' && s.gd ? goodsHead() : h('h1', {}, TAB_TITLES[s.tab]));
       if (s.tab !== 'stock') {
-        app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'goods' ? renderGoods() : s.tab === 'mine' ? renderMine() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()).filter((x) => x != null));
+        app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'goods' ? renderGoods() : s.tab === 'mine' ? renderMine() : s.tab === 'msgs' ? renderMsgs() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()).filter((x) => x != null));
         if (s.ct && s.tab === 'count') document.body.append(...countSheet());
         if (s.cs && s.tab === 'today') document.body.append(...cashSheet());
         if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
@@ -5241,8 +5344,8 @@
     loadMsgs();
     load();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine';
-    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') { loadTasks(); loadMsgs(); } if (['home', 'goods'].includes(s.tab)) loadGoods(); };
+    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine' && !document.activeElement?.closest?.('.owner-msg form') && ![...document.querySelectorAll('.owner-msg audio')].some((a) => !a.paused);
+    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); if (['home', 'msgs'].includes(s.tab)) loadMsgs(); if (['home', 'goods'].includes(s.tab)) loadGoods(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) { refresh(); checkPush(); } });
     if (key) checkPush();

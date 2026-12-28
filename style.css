@@ -778,6 +778,17 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .msg-row { width: 100%; display: flex; gap: 10px; align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: start; padding: 10px 0; cursor: pointer; }
 .msg-row .grow { display: grid; gap: 2px; }
 .msg-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-on { display: flex; gap: 10px; align-items: center; }
+.vc-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); animation: vc 1s infinite alternate; }
+@keyframes vc { to { opacity: .25; } }
+.vc-play { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
+.vc-play audio { flex: 1; min-width: 0; height: 40px; }
+.msg-thread { display: grid; gap: 8px; border-top: 1px solid var(--grid); padding-top: 10px; }
+.msg-reply { background: var(--surface-2); border-radius: 12px; padding: 6px 12px 8px; }
+.msg-reply.own { background: var(--primary-bg); }
+.msg-emojis { display: flex; gap: 6px; flex-wrap: wrap; }
+.msg-emojis button { border: 1px solid var(--outline); background: none; border-radius: 999px; padding: 4px 10px; font-size: 18px; cursor: pointer; }
+.msg-emojis button.on { background: var(--primary-bg); border-color: var(--primary); }
 .msg-more { display: grid; gap: 6px; padding-bottom: 8px; }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg-to { display: flex; gap: 8px; align-items: center; }
@@ -785,6 +796,56 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .msg-st.read { background: var(--success-bg); color: var(--success); }
 .msg-st.quiet, .msg-st.unknown { background: var(--warning-bg); color: var(--warning); }
 .msg-st.none { background: none; font-weight: 400; }
+/* The employees' tab in five (owner, 2026-12-28): rows in one card, and rows that open in place. */
+.emp-tabs { display: flex; background: var(--surface-3); border-radius: 999px; padding: 4px; }
+.emp-tabs a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 999px; padding: 0 6px; color: var(--ink-2); font-weight: 600; font-size: 15px; }
+.emp-tabs a.on { background: var(--surface); color: var(--ink); }
+.today-card { background: var(--primary-container); color: var(--primary-ink); border-radius: 22px; padding: 14px 16px; display: grid; gap: 10px; }
+.today-card a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.today-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.today-slot { background: var(--surface); color: var(--ink); border-radius: 14px; padding: 8px 12px; display: flex; flex-direction: column; }
+.today-slot b { font-size: 18px; }
+.emp-h { font-size: 20px; font-weight: 700; }
+.card.team-card, .card.set-card, .card.fold-card { padding: 4px 16px; gap: 0; }
+.team-row { display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 8px 0; color: var(--ink); }
+.team-row + .team-row, .set-row + .set-row, .fold-row + .fold-row { border-top: 1px solid var(--grid); }
+.team-row.off { min-height: 48px; color: var(--ink-2); }
+.team-row .grow { display: grid; gap: 2px; }
+.team-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 17px; }
+.team-name b { font-weight: 600; }
+.team-row .muted { font-size: 14px; }
+.team-sum { font-size: 17px; white-space: nowrap; }
+.set-go { color: var(--ink-2); font-size: 20px; line-height: 1; }
+.set-title { font-size: 16px; font-weight: 700; margin: 4px 4px -6px; }
+.set-row { width: 100%; min-height: 50px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; display: flex; align-items: center; gap: 8px; }
+.set-row .muted { font-size: 15px; }
+.set-row b { font-weight: 600; }
+.set-row b .muted { font-size: 13px; font-weight: 400; }
+.set-act { color: var(--primary); }
+.emp-name { font-size: 26px; font-weight: 700; }
+.emp-back { padding-inline-start: 0; }
+.fold-btn { width: 100%; min-height: 62px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; display: flex; align-items: center; gap: 10px; }
+.fold-btn .grow { display: grid; gap: 2px; }
+.fold-btn .grow b { font-weight: 600; }
+.fold-btn .grow .muted { font-size: 14px; }
+.fold-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; }
+.fold-body p { margin: 0; }
+/* Five tabs on a phone: the icon over the word, in all of them. */
+@media (max-width: 600px) {
+  .tabs.many .tab { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 12px 2px 10px; }
+  .tabs.many .tab .micon, .tabs.many .tab .iicon { margin: 0; width: 20px; height: 20px; }
+}
+/* On a phone the list, or the one chosen; with room, one beside the other. */
+.emp-person.month .emp-details, .emp-person.details .emp-month { display: none; }
+@media (max-width: 899px) {
+  .emp-split.chosen .emp-list, .emp-split:not(.chosen) .emp-person { display: none; }
+}
+@media (min-width: 900px) {
+  .emp-split { display: grid; grid-template-columns: minmax(320px, 2fr) 3fr; gap: 24px; align-items: start; }
+  .emp-split .emp-back, .emp-split .emp-seg-nav { display: none; }
+  .emp-person.month .emp-details, .emp-person.details .emp-month { display: flex; }
+  .team-row.on { background: var(--info-bg); margin: 0 -10px; padding-inline: 10px; border-radius: 14px; }
+}
 .emp-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }
