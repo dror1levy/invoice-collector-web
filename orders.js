@@ -456,7 +456,7 @@ export function devStock() {
       { id: 'r8', pid: '102:l1', level: 'out', by: 'נועה', at: now - 4 * 24 * H, closed: true, orderedAt: now - 3 * 24 * H },
     ],
   };
-  const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true, remind: true, push: true }, { key: 'dev-key-uri', name: 'אורי', active: true, remind: false, push: false }, { key: 'dev-key-old', name: 'דנה', active: false }];
+  const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true, remind: true, push: true }, { key: 'dev-key-uri', name: 'אורי', active: true, remind: false, push: false }, { key: 'dev-key-tal', name: 'טל', active: true, remind: false, push: true }, { key: 'dev-key-old', name: 'דנה', active: false }];
   const messages = [{ id: 'dev-message-1', text: 'מחר בבוקר מגיע משלוח גדול, צריך לפנות מקום במחסן.', at: now - 26 * H, to: [{ key: 'dev-key-uri', name: 'אורי', sent: false, seen: null }, { key: 'dev-key-noa', name: 'נועה', sent: true, seen: now - 25 * H }] }];
   let seq = 100;
   const receipts = {}, moves = {};
@@ -472,8 +472,8 @@ export function devStock() {
     bills: (b) => { for (const x of b.bills) receiptOf(x.id).bill = x.rows ? x : null; },
     employees: () => ({ employees, messages: messages.slice(0, 10) }),
     // The owner's messages (cloud/stock/messages.js).
-    message: (b) => { if (messages.some((m) => m.id === b.id)) return; messages.unshift({ id: b.id, text: b.text, at: Date.now(), to: employees.filter((e) => b.to.includes(e.key)).map((e) => ({ key: e.key, name: e.name, sent: !!e.push, seen: null })) }); },
-    messageEdit: (b) => { const m = messages.find((x) => x.id === b.id); Object.assign(m, { text: b.text, edited: Date.now() }); if (b.again) for (const p of m.to) p.seen = null; },
+    message: (b) => { if (messages.some((m) => m.id === b.id)) return; messages.unshift({ id: b.id, text: b.text, photos: b.photos ?? [], at: Date.now(), to: employees.filter((e) => b.to.includes(e.key)).map((e) => ({ key: e.key, name: e.name, sent: !!e.push, seen: null })) }); },
+    messageEdit: (b) => { const m = messages.find((x) => x.id === b.id); Object.assign(m, { text: b.text, photos: b.photos ?? m.photos, edited: Date.now() }); if (b.again) for (const p of m.to) p.seen = null; },
     report: (b) => { data.reports.push({ id: 'r' + ++seq, pid: b.pid, level: b.level ?? 'low', qty: b.qty ?? null, by: data.me.name, at: Date.now() }); },
     qty: (b) => { report(b.id).qty = b.qty; },
     cancel: (b) => { data.reports = data.reports.filter((r) => r.id !== b.id); },

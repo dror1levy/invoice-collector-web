@@ -774,9 +774,17 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-seg { display: flex; }
 .emp-seg .seg { flex: 1; }
 .emp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.msg-sent { border-top: 1px solid var(--grid); padding-top: 10px; display: grid; gap: 4px; }
+.msg-sent { border-top: 1px solid var(--grid); }
+.msg-row { width: 100%; display: flex; gap: 10px; align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: start; padding: 10px 0; cursor: pointer; }
+.msg-row .grow { display: grid; gap: 2px; }
+.msg-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-more { display: grid; gap: 6px; padding-bottom: 8px; }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg-to { display: flex; gap: 8px; }
+.msg-to { display: flex; gap: 8px; align-items: center; }
+.msg-st { border-radius: 12px; padding: 2px 10px; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--ink-2); }
+.msg-st.read { background: var(--success-bg); color: var(--success); }
+.msg-st.quiet, .msg-st.unknown { background: var(--warning-bg); color: var(--warning); }
+.msg-st.none { background: none; font-weight: 400; }
 .emp-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }

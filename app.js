@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=157';
-import { Data } from './data.js?v=157';
-import { timeChart } from './charts.js?v=157';
-import * as M from './money.js?v=157';
-import { account, matchAll, merge, parseStatement } from './card.js?v=157';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=157';
-import * as S from './orders.js?v=157';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=157';
-import * as Pay from './pay.js?v=157';
-import * as R from './rises.js?v=157';
-import { drawOrder } from './orderpic.js?v=157';
+import { CONFIG } from './config.js?v=158';
+import { Data } from './data.js?v=158';
+import { timeChart } from './charts.js?v=158';
+import * as M from './money.js?v=158';
+import { account, matchAll, merge, parseStatement } from './card.js?v=158';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=158';
+import * as S from './orders.js?v=158';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=158';
+import * as Pay from './pay.js?v=158';
+import * as R from './rises.js?v=158';
+import { drawOrder } from './orderpic.js?v=158';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=157';
+} from './logic.js?v=158';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3949,8 +3949,8 @@ const svgSpan = (cls, svg) => { const n = h('span', { class: cls }); n.innerHTML
 /** The first photo of a thing, small, next to it in a list (owner, 2026-12-17), with how many if more; a click opens them large. */
 const picThumb = (list) => (list?.length ? h('span', { class: 'ph-thumb', role: 'img', 'aria-label': list.length > 1 ? `${list.length} תמונות` : 'תמונה',
   onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, 0); } }, h('img', { src: list[0], alt: '', loading: 'lazy' }), list.length > 1 ? h('i', {}, String(list.length)) : null) : null);
-/** The photos of a form: what it has, and buttons for the camera and for files. {els, photos(), busy()}. */
-function photoField(start = []) {
+/** The photos of a form: what it has, and buttons for the camera and for files. {els, photos(), busy()}; [changed] is called when they change. */
+function photoField(start = [], changed = () => {}) {
   const photos = [...start];
   let sending = 0;
   const strip = h('div', { class: 'ph-strip' });
@@ -3958,18 +3958,18 @@ function photoField(start = []) {
   const draw = () => {
     strip.replaceChildren(...photos.map((u, i) => h('div', { class: 'ph' },
       h('img', { src: u, alt: '', onclick: () => showPhotos(photos, i) }),
-      h('button', { class: 'x', type: 'button', 'aria-label': 'הסר תמונה', onclick: () => { photos.splice(i, 1); draw(); } }, '×'))),
+      h('button', { class: 'x', type: 'button', 'aria-label': 'הסר תמונה', onclick: () => { photos.splice(i, 1); draw(); changed(); } }, '×'))),
       ...Array.from({ length: sending }, () => h('div', { class: 'ph wait' }, 'שולח…')));
     add.hidden = photos.length + sending >= MAX_PHOTOS;
   };
   async function take(files) {
     const list = [...files].filter((f) => f.type.startsWith('image/') || !f.type).slice(0, Math.max(0, MAX_PHOTOS - photos.length - sending));
     if (files.length > list.length) toast(`אפשר עד ${MAX_PHOTOS} תמונות`);
-    sending += list.length; draw();
+    sending += list.length; draw(); changed();
     await Promise.all(list.map(async (f) => {
       try { photos.push((await reqApi('photo', { data: await shrinkPhoto(f) })).url); }
       catch (e) { toast(`התמונה לא נשלחה: ${REQ_ERRORS[e.message] ?? e.message}`); }
-      finally { sending--; draw(); }
+      finally { sending--; draw(); changed(); }
     }));
   }
   const picker = (camera) => {
@@ -4232,7 +4232,7 @@ function employeesView(query) {
   const today = M.todayIso();
   // The day moved to the money tab (owner, 2026-12-16): the month first, then the team.
   // The shifts and the requests too (owner, 2026-12-17), as on the phone's employees' tab.
-  const TABS = ['', 'team', 'debts', 'shifts', 'requests'];
+  const TABS = ['', 'team', 'debts', 'shifts', 'requests', 'messages'];
   const tab = Math.max(0, TABS.indexOf(query.get('tab') ?? ''));
   const day = /^\d{4}-\d{2}-\d{2}$/.test(query.get('d') ?? '') && query.get('d') <= today ? query.get('d') : today;
   const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : today.slice(0, 7);
@@ -4256,9 +4256,9 @@ function employeesView(query) {
   }
   pageAlerts = empBell(link);
   // The customers' debts (owner, 2026-12-16): to see them and to delete one, as on the employees' page.
-  const tabs = tabRow([[micon('list'), 'חודש'], [micon('person'), 'צוות'], [micon('card'), 'חובות'], [micon('calendar'), 'משמרות'], [oicon('cart'), 'בקשות']], tab, (i) => { location.hash = link(i); });
+  const tabs = tabRow([[micon('list'), 'חודש'], [micon('person'), 'צוות'], [micon('card'), 'חובות'], [micon('calendar'), 'משמרות'], [oicon('cart'), 'בקשות'], [oicon('send'), 'הודעות']], tab, (i) => { location.hash = link(i); });
   const body = h('div', { class: 'mn' }, tab === 0 ? empMonthCard(ym, day, today, link) : tab === 1 ? teamTab(link) : tab === 2 ? debtsTab(link, query.get('c'))
-    : tab === 3 ? [rosterTab(), holidaysCard()] : requestsTab(link, query.get('r')));
+    : tab === 3 ? [rosterTab(), holidaysCard()] : tab === 4 ? requestsTab(link, query.get('r')) : messagesTab());
   onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(TABS.length - 1, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
   // The debts tab has its own heading; the page's title would sit under the tabs (owner, 2026-12-17).
   return page('employees', tab === 2 ? null : 'עובדים', null, tabs, body);
@@ -4973,15 +4973,26 @@ function teamTab() {
       off.map((e) => h('div', { class: 'ord-emp off' },
         h('a', { class: 'grow', href: personLink(e.name, ym) }, e.name),
         h('button', { class: 'emp-status', type: 'button', title: 'החזר לפעיל', onclick: () => ordChange('activate', { key: e.key }) }, 'לא פעיל')))) : null),
-  messageCard(on), reminderCard(on)];
+  reminderCard(on)];
 }
-/** What the owner is writing: kept while the screen is drawn again. [off]: those not to get it; null until touched. */
-const msgNew = () => ({ id: null, text: '', off: null, sending: false, error: null, done: null });
+/** What the owner is writing: kept while the screen is drawn again. [off]: those not to get it; null until touched. [pics]: its photos' field (owner, 2026-12-28), the same one each time. */
+const msgNew = () => ({ id: null, text: '', pics: null, off: null, sending: false, error: null, done: null });
 let msgDraft = msgNew();
-let msgAllOpen = false;
+/** The list of those sent is open, and the one whose details are. */
+let msgListOpen = false, msgOpenId = null;
 /** How many of those it was sent to marked it read. */
 const msgReadText = (to) => { const n = to.filter((p) => p.seen).length; return n === to.length ? (n === 1 ? '✓ נקראה' : '✓ כולם קראו') : n ? `קראו ${n} מתוך ${to.length}` : 'עוד לא נקראה'; };
 const MSG_MAX = 500; // cloud/stock/messages.js
+/**
+ * Every employee by a message sent (owner, 2026-12-28), also those it wasn't sent to: "read", "unread",
+ * "quiet" (no phone of theirs got a notification), "unknown" (whether one did), "none" (not sent to them).
+ */
+function msgStatus(m, on) {
+  const ORDER = ['read', 'unread', 'quiet', 'unknown', 'none'];
+  const to = m.to.map((p) => ({ ...p, st: p.seen ? 'read' : p.sent ? 'unread' : p.sent === null ? 'unknown' : 'quiet' }));
+  const rest = on.filter((e) => e.role !== 'owner' && !m.to.some((p) => p.key === e.key)).map((e) => ({ key: e.key, name: e.name, st: 'none' }));
+  return [...to, ...rest].sort((a, b) => ORDER.indexOf(a.st) - ORDER.indexOf(b.st) || a.name.localeCompare(b.name, 'he'));
+}
 /** Editing a message sent (owner, 2026-12-27): with a notification again, so it is read again, or only the text. */
 function msgEditDialog(m) {
   const text = h('textarea', { class: 'search', rows: 4, maxlength: MSG_MAX, 'aria-label': 'ההודעה' });
@@ -4990,18 +5001,22 @@ function msgEditDialog(m) {
   const err = h('p', { class: 'error' });
   const save = h('button', { class: 'text strong', type: 'button', onclick: async () => {
     save.disabled = true; err.textContent = '';
-    try { await ordCall('messageEdit', { id: m.id, text: text.value.trim(), again: again.checked }); }
+    try { await ordCall('messageEdit', { id: m.id, text: text.value.trim(), photos: pics.photos(), again: again.checked }); }
     catch (e) { err.textContent = 'ההודעה לא עודכנה: ' + (e.message || e); sync(); return; }
     dlg.close();
     await ordLoading;
     await ordLoad(false);
   } }, 'שמור');
-  const sync = () => { save.disabled = !text.value.trim() || text.value.trim() === m.text; };
+  const sync = () => {
+    const t = text.value.trim(), now = pics.photos(), old = m.photos ?? [];
+    save.disabled = pics.busy() || (!t && !now.length) || (t === m.text && now.length === old.length && now.every((u, i) => u === old[i]));
+  };
+  const pics = photoField(m.photos ?? [], sync);
   text.oninput = sync;
   sync();
-  const dlg = ordDialog('עריכת הודעה', h('div', { class: 'mn-form' }, text,
+  const dlg = ordDialog('עריכת הודעה', h('div', { class: 'mn-form' }, text, pics.els,
     h('label', { class: 'emp-check' }, again, 'להקפיץ התראה מחדש'),
-    h('div', { class: 'mn-small muted' }, 'עם התראה: כולם מקבלים את הנוסח החדש, וצריכים לסמן שוב שקראו. בלי התראה: רק הטקסט מתוקן, ומי שכבר קרא לא יראה את השינוי.'),
+    h('div', { class: 'mn-small muted' }, 'עם התראה: כולם מקבלים את הנוסח החדש, וצריכים לסמן שוב שקראו. בלי התראה: רק התוכן מתוקן, ומי שכבר קרא לא יראה את השינוי.'),
     err), [dlgButton('ביטול'), save]);
 }
 /** A message the owner sends to the employees, as a notification (owner, 2026-12-26), and the last ones: who got it, who read it. */
@@ -5011,14 +5026,17 @@ function messageCard(on) {
   // Everyone, but the shop's owner's own link.
   const off = d.off ?? new Set(on.filter((e) => e.role === 'owner').map((e) => e.key));
   const to = () => on.filter((e) => !off.has(e.key));
+  d.pics ??= photoField([], () => d.changed?.());
+  d.pics.els.inert = d.sending;
   // Another message has another id: the server sends one id once, also when the answer was lost.
   const changed = () => { d.id = null; d.done = null; d.error = null; sync(); };
+  d.changed = changed;
   const send = h('button', { class: 'button primary ord-wide', type: 'button', onclick: async () => {
     const people = to();
     d.id ??= 'm' + crypto.randomUUID();
     d.sending = true; d.error = null; render();
     try {
-      await ordCall('message', { id: d.id, text: d.text.trim(), to: people.map((e) => e.key) });
+      await ordCall('message', { id: d.id, text: d.text.trim(), photos: d.pics.photos(), to: people.map((e) => e.key) });
       msgDraft = { ...msgNew(), off: d.off, done: 'ההודעה נשלחה' };
     } catch (e) { d.sending = false; d.error = 'ההודעה לא נשלחה: ' + (e.message || e); render(); return; }
     render();
@@ -5027,19 +5045,19 @@ function messageCard(on) {
   } }, oicon('send'), h('span', {}));
   const sync = () => {
     const n = to().length;
-    send.disabled = d.sending || !d.text.trim() || !n;
-    send.lastChild.textContent = d.sending ? 'שולח…' : !n ? 'לא נבחרו עובדים' : n === 1 ? `שלח ל${to()[0].name}` : n === on.length ? `שלח לכולם (${n})` : `שלח ל-${n} עובדים`;
+    const wait = d.pics.busy();
+    send.disabled = d.sending || wait || (!d.text.trim() && !d.pics.photos().length) || !n;
+    send.lastChild.textContent = d.sending ? 'שולח…' : wait ? 'התמונות עולות…' : !n ? 'לא נבחרו עובדים' : n === 1 ? `שלח ל${to()[0].name}` : n === on.length ? `שלח לכולם (${n})` : `שלח ל-${n} עובדים`;
   };
   const text = h('textarea', { class: 'search', rows: 3, maxlength: MSG_MAX, placeholder: 'למשל: מחר פותחים ב-8:00', 'aria-label': 'ההודעה', disabled: d.sending || null,
     oninput: (ev) => { d.text = ev.target.value; changed(); } });
   text.value = d.text;
   sync();
-  const shown = msgAllOpen ? ord.messages : ord.messages.slice(0, 2);
   const day = (at) => { const x = new Date(at); return x.toDateString() === new Date().toDateString() ? 'היום' : `${x.getDate()}.${x.getMonth() + 1}`; };
-  return h('section', { class: 'card cc-card' },
+  const write = h('section', { class: 'card cc-card' },
     h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('send', 22)), h('h2', {}, 'הודעה לעובדים')),
     h('p', { class: 'muted' }, 'קופצת מיד כהתראה בטלפון, ונשארת במסך הבית של אפליקציית העובדים עד שמסמנים שקראו.'),
-    text,
+    text, d.pics.els,
     on.map((e) => h('label', { class: 'emp-check' },
       h('input', { type: 'checkbox', checked: !off.has(e.key) || null, disabled: d.sending || null, onchange: (ev) => { if (ev.target.checked) off.delete(e.key); else off.add(e.key); d.off = off; changed(); } }),
       h('span', { class: 'grow' }, e.name),
@@ -5047,16 +5065,43 @@ function messageCard(on) {
     on.some((e) => !e.push) ? h('p', { class: 'mn-small muted' }, 'מי שבלי התראה יראה את ההודעה רק כשיפתח את האפליקציה. כדי לקבל התראות לוחצים ״הפעלה״ פעם אחת, בכרטיס שמופיע אצלו במסך הבית.') : null,
     d.error ? h('p', { class: 'error' }, d.error) : null,
     d.done ? h('p', { class: 'mn-ok' }, '✓ ', d.done) : null,
-    send,
-    shown.map((m) => h('div', { class: 'msg-sent' },
-      h('div', { class: 'msg-to' }, h('span', { class: 'grow mn-small muted' }, `${day(m.at)} ${hhmm(m.at)}`, m.edited ? ` · נערכה ${day(m.edited)} ${hhmm(m.edited)}` : ''),
-        h('button', { class: 'text', type: 'button', onclick: () => msgEditDialog(m) }, 'עריכה')),
-      h('div', { class: 'msg-text' }, m.text),
-      h('div', { class: 'strong' + (m.to.every((p) => p.seen) ? ' mn-ok' : '') }, msgReadText(m.to)),
-      m.to.map((p) => h('div', { class: 'msg-to mn-small' }, h('span', { class: 'grow' }, p.name),
-        p.seen ? h('span', { class: 'mn-ok' }, `✓ נקראה ${day(p.seen)} ${hhmm(p.seen)}`)
-          : h('span', { class: p.sent ? 'muted' : 'emp-rate missing' }, p.sent ? 'נשלחה התראה, עוד לא נקראה' : p.sent === null ? 'לא ידוע אם נשלחה התראה' : 'בלי התראה, עוד לא נקראה'))))),
-    ord.messages.length > 2 ? h('button', { class: 'text', type: 'button', onclick: () => { msgAllOpen = !msgAllOpen; render(); } }, msgAllOpen ? 'הצג פחות' : `הודעות קודמות (${ord.messages.length - 2})`) : null);
+    send);
+  return [write, sentCard(on, day)];
+}
+/** The messages sent (owner, 2026-12-28), folded: a tap opens them as rows, and a tap on a row all of its details. */
+function sentCard(on, day) {
+  const list = ord.messages;
+  if (!list.length) return null;
+  const when = (at) => `${day(at)} ${hhmm(at)}`;
+  const details = (m) => h('div', { class: 'msg-more' },
+    m.text ? h('div', { class: 'msg-text' }, m.text) : null,
+    photoStrip(m.photos),
+    m.edited ? h('div', { class: 'mn-small muted' }, `נערכה ${when(m.edited)}`) : null,
+    msgStatus(m, on).map((p) => h('div', { class: 'msg-to' }, h('span', { class: 'grow' }, p.name),
+      h('span', { class: `msg-st ${p.st}` }, p.st === 'read' ? `✓ נקראה ${when(p.seen)}`
+        : { unread: 'נשלחה, לא נקראה', quiet: 'בלי התראה, לא נקראה', unknown: 'לא נקראה, לא ידוע אם הגיעה התראה', none: 'לא נשלחה' }[p.st]))),
+    h('div', {}, h('button', { class: 'text', type: 'button', onclick: () => msgEditDialog(m) }, 'עריכה')));
+  return h('section', { class: 'card cc-card' },
+    h('button', { class: 'fold-head', type: 'button', 'aria-expanded': String(msgListOpen), onclick: () => { msgListOpen = !msgListOpen; msgOpenId = null; render(); if (msgListOpen) ordLoad(false); } },
+      h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, micon('list')), h('h2', {}, `הודעות שנשלחו (${list.length})`)),
+      h('span', { class: 'chev' }, msgListOpen ? '▲' : '▼')),
+    msgListOpen ? list.map((m) => {
+      const open = msgOpenId === m.id;
+      return h('div', { class: 'msg-sent' },
+        h('button', { class: 'msg-row', type: 'button', 'aria-expanded': String(open), onclick: () => { msgOpenId = open ? null : m.id; render(); } },
+          picThumb(m.photos),
+          h('span', { class: 'grow' },
+            h('span', { class: 'msg-line' }, m.text || (m.photos.length > 1 ? 'תמונות' : 'תמונה')),
+            h('span', { class: 'mn-small muted' }, when(m.at), ' · ', h('span', { class: m.to.every((p) => p.seen) ? 'mn-ok' : '' }, msgReadText(m.to)))),
+          h('span', { class: 'chev small' }, open ? '▲' : '▼')),
+        open ? details(m) : null);
+    }) : null);
+}
+/** The messages to the employees, in a tab of their own (owner, 2026-12-28; before, a card on the team's tab). */
+function messagesTab() {
+  if (!ord.state && ord.loading) return h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' }));
+  const cards = messageCard(ord.employees.filter((e) => e.active !== false));
+  return cards ?? h('section', { class: 'card cc-card' }, ord.error ? h('p', { class: 'error' }, ord.error) : h('p', { class: 'muted' }, 'אין עובדים פעילים לשלוח להם הודעה.'));
 }
 /** Who gets the weekly notification to prepare the shifts (owner, 2026-12-26), and whether a phone of theirs is on for it. */
 function reminderCard(on) {
@@ -5676,7 +5721,7 @@ function ordLoad(quiet = true) {
       if (!ord.dev) localSet(ORD_CACHE, JSON.stringify(raw));
       const team = await ordCall('employees');
       ord.employees = team.employees ?? [];
-      ord.messages = team.messages ?? null; // null: an older server
+      ord.messages = team.messages?.map((m) => ({ ...m, photos: m.photos ?? [] })) ?? null; // null: an older server
       ord.loadedAt = Date.now();
       ord.error = null;
     } catch (e) {

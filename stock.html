@@ -196,6 +196,10 @@
     /* The owner's message, until it is marked read (owner, 2026-12-26). */
     .card.owner-msg { border: 2.5px solid var(--p, var(--primary)); }
     .owner-msg .home-head h2 { flex: 1; }
+    .owner-msg .photos { margin: 6px 0 12px; }
+    .owner-msg .photos .ph { width: 130px; height: 130px; }
+    .owner-msg .photos .ph:only-child { width: 100%; height: auto; }
+    .owner-msg .photos .ph:only-child img { height: auto; max-height: 60vh; object-fit: contain; }
     .owner-msg p { margin: 6px 0 12px; font-size: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
     .banner.install { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -4510,7 +4514,8 @@
       const day = (at) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? 'היום' : `${d.getDate()}.${d.getMonth() + 1}`; };
       return s.msgs.map((m) => h('div', { class: 'card owner-msg' },
         h('div', { class: 'home-head' }, h('h2', {}, m.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 'muted' }, `${day(m.edited ?? m.at)} ${hhmm(m.edited ?? m.at)}`)),
-        h('p', {}, m.text),
+        m.text ? h('p', {}, m.text) : null,
+        photoStrip(m.photos),
         h('button', { class: 'primary', onclick: () => read(m) }, 'קראתי')));
     }
 
