@@ -4,7 +4,7 @@
 // An order is the reports sent to a supplier together (web/orders.js); an invoice's products come from
 // the invoices' catalog (logic.js). The two are matched by the product: the shared list's id is the
 // supplier's group and the catalog's key.
-import { normalize, root, shown, shortName } from './orders.js?v=171';
+import { normalize, root, shown, shortName } from './orders.js?v=172';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
@@ -64,11 +64,18 @@ function demandsOf(s) {
       sid: r.sentTo && s.supplier(r.sentTo) ? r.sentTo : s.reportSupplier(r),
       settled: r.settled ?? null, settledDay: r.settled ? dayOf(r.settledAt ?? r.orderedAt) : null,
       unit: null, unnamed: false, done: false, missed: null,
+      // Written by hand: the products an invoice may name it by, the closest first.
+      general: [],
       // On the invoices: null until one answers its order; unsure: it is there, the number wasn't read.
       billed: null, unsure: false,
     };
   }).sort((a, b) => a.at - b.at || cmp(a.id, b.id));
 }
+
+/** A name's words as people write them by hand: "פליז" and "פליס" are the same. */
+const wordsOf = (t) => normalize(t).replace(/ז/g, 'ס').split(' ').filter(Boolean);
+/** Whether a line written by hand ("חם צוואר פרווה שחור") is a kind of what an invoice names in general ("חם צוואר"); one word is too little to tell. */
+const isKindOf = (line, name) => name.length > 1 && line.length > name.length && name.every((w, i) => w === line[i]);
 
 /** The product an ordered line is looked for by on the supplier's invoices: [unit], and whether they don't name its version. */
 function findUnit(d, s, names) {
@@ -76,9 +83,15 @@ function findUnit(d, s, names) {
   d.unit = p?.id ?? `text:${d.id}`;
   if (p && !p.manual) return;
   // Written by hand, before any invoice of it: by the same name.
-  const same = names.get(normalize(p ? p.name : d.report.text));
+  // Or by the short name the owner gave it (owner, 2026-12-28: "סיכות (סיכת שייטת)" is "סיכת שייטת" on the invoice).
+  const same = names.get(normalize(p ? p.name : d.report.text)) ?? (p?.nick ? names.get(normalize(p.nick)) : null);
   if (same) { d.unit = same; return; }
-  if (!p || s.linkedTo(p).some((x) => x.sid === d.sid)) return;
+  if (!p) {
+    const line = wordsOf(d.report.text);
+    d.general = [...names].map(([name, unit]) => [wordsOf(name), unit]).filter(([name]) => isKindOf(line, name)).sort((a, b) => b[0].length - a[0].length).map(([, unit]) => unit);
+    return;
+  }
+  if (s.linkedTo(p).some((x) => x.sid === d.sid)) return;
   // A version (flavor, color, size) added by hand to a product the invoices name only in general.
   const base = root(p) === p.name.trim() ? null : names.get(normalize(root(p)));
   if (base) { d.unit = base; d.unnamed = true; }
@@ -100,6 +113,10 @@ function applyInvoice(inv, items, mine, all, forced) {
     const of = before.findLast((d) => !d.shipment.invoices.length);
     if (of) of.shipment.unread = { documentId: inv.documentId, number: inv.number, date: inv.date };
     return;
+  }
+  for (const d of before) {
+    const unit = items.has(d.unit) ? null : d.general.find((u) => items.has(u));
+    if (unit) { d.unit = unit; d.unnamed = true; }
   }
   // An order sent on the invoice's own day is this invoice's only when something of it is there.
   const sameDay = new Set(before.filter((d) => d.day === inv.date && items.has(d.unit)).map((d) => d.at));
@@ -172,10 +189,26 @@ export function markOf(row) {
   return { kind: 'over', n: n ?? row.arrived ?? row.billed };
 }
 
+/** What was counted by a product of the invoice before it was known to be one ordered: shared between its lines (cloud/stock/deliveries.js recount). */
+function recounted(x, items) {
+  const out = new Map();
+  for (const i of items) {
+    const lines = x.lines.filter((d) => i.key === `u:${d.unit}`);
+    let rest = i.qty;
+    lines.forEach((d, n) => {
+      const part = rest == null ? null : n === lines.length - 1 ? rest : Math.min(rest, d.billed ?? d.qty ?? rest), was = out.get(d.id);
+      out.set(d.id, { key: d.id, title: d.title, qty: was ? (was.qty == null || part == null ? null : was.qty + part) : part });
+      if (rest != null) rest -= part;
+    });
+    if (!lines.length) out.set(i.key, i);
+  }
+  return out;
+}
+
 /** A delivery's products, those to look at first: what was ordered, what the invoices say and what came. */
 function rowsOf(x, s, all, today) {
   const came = x.receipt?.came ?? null, bill = x.fallback;
-  const arrived = new Map((came?.items ?? []).map((i) => [i.key, i]));
+  const arrived = recounted(x, came?.items ?? []);
   // An invoice was read, by this side or by the server: a product not on it is 0 there.
   const billed = new Map((bill?.rows ?? []).map((r) => [r.key, r]));
   const out = x.lines.map((d) => {
@@ -187,7 +220,7 @@ function rowsOf(x, s, all, today) {
       billed: bill ? (b ? b.qty ?? d.qty ?? 0 : 0) : d.billed, unsure: bill ? !!b && b.qty == null : d.unsure,
       // Not among what was counted: not on the invoice and nobody said it came; ordered after the count: not known.
       arrived: !came ? null : arrived.has(d.id) ? arrived.get(d.id).qty : came.at >= d.at ? 0 : null,
-      unnamed: d.unnamed, handwritten: !d.product, settled: d.settled ?? (orderedAgain(d, all, today) ? 'again' : null),
+      unnamed: d.unnamed, handwritten: !d.product && !b && (d.unit ?? 'text:').startsWith('text:'), settled: d.settled ?? (orderedAgain(d, all, today) ? 'again' : null),
       again: s.reports.some((r) => !r.closed && (d.product ? s.product(r.pid)?.id === d.product.id : !r.pid && r.text === d.report.text)),
     };
     arrived.delete(d.id); billed.delete(d.id);
@@ -287,7 +320,9 @@ export function receiving(s, catalog, aliases = new Map(), now = Date.now(), rec
 function billRows(x) {
   return [
     // Sent later that day than the order the invoice answers: still expected.
-    ...x.lines.filter((d) => d.billed !== 0 || d.unsure).map((d) => ({ key: d.id, title: d.title, qty: d.unsure ? null : d.billed ?? d.qty })),
+    ...x.lines.filter((d) => d.billed !== 0 || d.unsure).map((d) => ({ key: d.id, title: d.title, qty: d.unsure ? null : d.billed ?? d.qty,
+      // The invoice names it as another product: what was counted by that one is this line's.
+      ...(d.unit && d.unit !== d.product?.id && !d.unit.startsWith('text:') ? { of: d.unit } : {}) })),
     ...[...x.extra].map(([unit, e]) => ({ key: `u:${unit}`, title: e.title, qty: e.billed })),
   ];
 }

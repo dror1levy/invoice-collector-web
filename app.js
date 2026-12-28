@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=171';
-import { Data } from './data.js?v=171';
-import { timeChart } from './charts.js?v=171';
-import * as M from './money.js?v=171';
-import { account, matchAll, merge, parseStatement } from './card.js?v=171';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=171';
-import * as S from './orders.js?v=171';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=171';
-import * as Pay from './pay.js?v=171';
-import * as R from './rises.js?v=171';
-import { drawOrder } from './orderpic.js?v=171';
+import { CONFIG } from './config.js?v=172';
+import { Data } from './data.js?v=172';
+import { timeChart } from './charts.js?v=172';
+import * as M from './money.js?v=172';
+import { account, matchAll, merge, parseStatement } from './card.js?v=172';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=172';
+import * as S from './orders.js?v=172';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=172';
+import * as Pay from './pay.js?v=172';
+import * as R from './rises.js?v=172';
+import { drawOrder } from './orderpic.js?v=172';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=171';
+} from './logic.js?v=172';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';

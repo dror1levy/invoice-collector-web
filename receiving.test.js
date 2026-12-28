@@ -120,6 +120,22 @@ test('flavors the invoice does not name are marked', () => {
   assert.deepEqual(r.deliveries[0].rows.map((x) => [x.billed, x.unnamed]), [[5, true], [5, true]]);
 });
 
+test('by hand: found by its short name, or as a kind of what the invoice names in general (owner, 2026-12-28)', () => {
+  const s = stateOf({ me: { owner: true }, suppliers: [{ id: '1', title: 'חייל', compare: true }],
+    products: [{ id: 'm:1:pin', sid: '1', name: 'סיכות (סיכת שייטת)', nick: 'סיכת שייטת', manual: true }],
+    reports: [ordered('pin', 'm:1:pin', 3, '2026-12-20'), ...[['nb', 'חם צוואר פרווה שחור', 20], ['ng', 'חם צוואר פרווה ירוק', 20], ['hg', 'כובע פליז ירוק', 10], ['hb', 'כובע פליז שחור', 20], ['x', 'כובע צמר', 4]]
+      .map(([id, text, qty]) => ordered(id, null, qty, '2026-12-20', { text }))] });
+  // "חם צוואר פרווה" is closer, but isn't on this invoice.
+  const sup = supplier([['2026-12-10', { fur: 10, hat: 1 }], ['2026-12-22', { neck: 40, fleece: 30, pin: 3 }]], { name: (k) => ({ fur: 'חם צוואר פרווה', hat: 'כובע', neck: 'חם צוואר', fleece: 'כובע פליס', pin: 'סיכת שייטת' })[k] });
+  const d = of(receiving(s, [sup], new Map(), NOW), '2026-12-20');
+  assert.deepEqual(told(d), ['hb: 20/20/- asOrdered', 'hg: 10/10/- asOrdered', 'nb: 20/20/- asOrdered', 'ng: 20/20/- asOrdered', 'pin: 3/3/- asOrdered', 'x: 4/0/- notOnInvoice']);
+  assert.deepEqual(d.bill.map((x) => [x.key, x.qty]).sort(), [['hb', 20], ['hg', 10], ['nb', 20], ['ng', 20], ['pin', 3]]);
+  assert.deepEqual(d.rows.filter((x) => x.handwritten).map((x) => x.key), ['x']);
+  // Counted before that was known, by the invoice's own products.
+  const c = of(receiving(s, [sup], new Map(), NOW, [came('2026-12-20', { 'u:1:neck': 35, 'u:1:fleece': 30, 'u:1:pin': 3 })]), '2026-12-20');
+  assert.deepEqual(told(c), ['hb: 20/20/20 ok', 'hg: 10/10/10 ok', 'nb: 20/20/20 ok', 'ng: 20/20/15 charged5', 'pin: 3/3/3 ok', 'x: 4/0/0 notSent']);
+});
+
 test('an invoice of goods ordered some other way is not taken for this order', () => {
   const r = run([ordered('m', '1:mango', 10, '2026-12-10')], supplier([['2026-12-12', { mango: 10 }], ['2026-12-20', { berry: 3 }]]));
   assert.deepEqual([r.deliveries.length, r.deliveries[0].invoices.map((c) => c.date)], [1, ['2026-12-12']]);
