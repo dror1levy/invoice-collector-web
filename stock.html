@@ -3757,15 +3757,15 @@
 
     // --- customers' special requests and suggestions for products (owner, 2026-12-15) ---------------
     // One inbox of three (with the suggestions for working better, "הצעות ייעול", owner 2026-12-15: the
-    // employees' ideas for running the store better, with "+1, גם אני בעד"). A request: what a customer asked for, ordered for them, and when it arrives
+    // employees' ideas for running the store better; without votes since 2026-12-28, owner). A request: what a customer asked for, ordered for them, and when it arrives
     // they get a WhatsApp message. A suggestion: what the employees think the store should have, with
     // "+1" each time another customer asks. Everyone sees and changes everything; each thing keeps who
     // did what and when. A change by someone else puts a red dot on the tab until it is seen.
     const ORDER_STEPS = [['new', 'חדשה'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
     const IDEA_STEPS = [['open', 'פתוחה'], ['taken', 'הוכנס לחנות'], ['no', 'לא מתאים']];
     const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'לא מתאים']];
-    /** A suggestion's "+1": how many asked for the product, or are for the idea. */
-    const plusWord = (r, n = r.count) => (r.type === 'improve' ? 'בעד' : n === 1 ? 'ביקש' : 'ביקשו');
+    /** A product suggestion's "+1": how many asked for it. */
+    const plusWord = (r, n = r.count) => (n === 1 ? 'ביקש' : 'ביקשו');
     /** The next step of a request, as its button says it. */
     const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
     const REQ_PILL = { new: 'advance', ordered: 'other', arrived: 'out', told: 'now', collected: 'wage', cancelled: 'low', open: 'advance', taken: 'now', done: 'now', no: 'low' };
@@ -3869,8 +3869,8 @@
           picThumb(r.photos),
           h('div', { class: 't' }, h('div', { class: 'name' }, r.type === 'order' ? r.name : r.what),
             h('div', { class: 'meta' }, meta.filter(Boolean).join(' · '))),
-          r.type !== 'order' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
-        r.type !== 'order' && !r.done ? h('button', { class: 'plus1', 'aria-label': r.type === 'improve' ? 'גם אני בעד' : 'עוד לקוח ביקש', onclick: async () => {
+          r.type === 'idea' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : r.type === 'improve' && !r.done ? null : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
+        r.type === 'idea' && !r.done ? h('button', { class: 'plus1', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
           if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
         } }, '+1') : null);
     }
@@ -3899,11 +3899,12 @@
       const done = all.filter((r) => r.done);
       const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
       const list = open(all);
+      if (kind === 'improves') list.sort((a, b) => b.created.at - a.created.at);
       if (kind === 'improves') return [
         seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
         h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'improve' }; render(); } }, '+ הצעת ייעול חדשה'),
         h('div', { class: 'card' },
-          h('div', { class: 'shift-head' }, h('h2', {}, 'הצעות פתוחות'), list.length ? h('span', { class: 'hrs' }, 'הכי הרבה בעד למעלה') : null),
+          h('h2', {}, 'הצעות פתוחות'),
           list.length ? list.map(reqRow) : h('p', { class: 'muted' }, 'אין הצעות ייעול פתוחות. יש לך רעיון איך לעבוד טוב יותר? הוסיפו הצעה.')),
         done.length ? h('div', { class: 'card' }, h('h2', {}, 'הוחלט'),
           (s.reqAll ? done : done.slice(0, 5)).map(reqRow),
@@ -3925,7 +3926,7 @@
       ].filter(Boolean);
     }
 
-    /** The three lists, each with how many are open. */
+    /** The three lists, with how many are open; the suggestions for working better without (owner, 2026-12-28). */
     // An icon over each kind (owner, 2026-12-17, Tabler's): shopping-bag, shopping-cart-plus and tool.
     const REQ_KIND_ICONS = {
       orders: tabler('M6.331 8h11.339a2 2 0 0 1 1.977 2.304l-1.255 8.152a3 3 0 0 1 -2.966 2.544h-6.852a3 3 0 0 1 -2.965 -2.544l-1.255 -8.152a2 2 0 0 1 1.977 -2.304', 'M9 11v-5a3 3 0 0 1 6 0v5'),
@@ -3933,7 +3934,7 @@
       improves: tabler('M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5'),
     };
     const reqKinds = (d, open) => [['orders', `בקשות לקוחות (${open(d.orders).length})`, REQ_KIND_ICONS.orders],
-      ['ideas', `הצעות למוצרים (${open(d.ideas).length})`, REQ_KIND_ICONS.ideas], ['improves', `הצעות ייעול (${open(d.improves).length})`, REQ_KIND_ICONS.improves]];
+      ['ideas', `הצעות למוצרים (${open(d.ideas).length})`, REQ_KIND_ICONS.ideas], ['improves', 'הצעות ייעול', REQ_KIND_ICONS.improves]];
 
     /** The WhatsApp message to the customer that what they asked for arrived; written down as "the customer was told". */
     function tellCustomer(r) {
@@ -3960,7 +3961,7 @@
         r.status === 'arrived' ? h('button', { class: r.phone ? 'ghost' : 'primary', onclick: () => step('told') }, r.phone ? 'עדכנתי אותו בדרך אחרת' : 'הלקוח עודכן (בטלפון או בחנות)') : null,
         next ? h('button', { class: 'primary', onclick: () => step(next[0]) }, next[1]) : null,
       ] : [
-        !r.done ? h('button', { class: 'primary', onclick: async () => { if (await reqCall('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } } }, improve ? '+1, גם אני בעד' : '+1, עוד לקוח ביקש') : null,
+        !r.done && !improve ? h('button', { class: 'primary', onclick: async () => { if (await reqCall('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } } }, '+1, עוד לקוח ביקש') : null,
         !r.done ? h('div', { class: 'two' },
           improve ? h('button', { class: 'ghost', onclick: () => step('done') }, 'יושם') : h('button', { class: 'ghost', onclick: () => step('taken') }, 'הוכנס לחנות'),
           h('button', { class: 'ghost', onclick: () => step('no') }, 'לא מתאים')) : null,
@@ -3970,7 +3971,7 @@
         h('div', { class: 'card' },
           h('div', { class: 'day-top' }, h('div', { class: 't' }, h('div', { class: 'd' }, order ? r.name : r.what),
             order ? (r.phone ? h('a', { class: 'n', href: `tel:${r.phone}`, style: 'color:var(--primary);direction:ltr;display:inline-block' }, r.phone) : h('div', { class: 'n' }, 'אין טלפון'))
-              : h('div', { class: 'n' }, `${r.count} ${plusWord(r)}${improve ? ` · הציע ${who(r.created)}` : ''}`)),
+              : h('div', { class: 'n' }, improve ? (r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`) : `${r.count} ${plusWord(r)}`)),
             ro ? null : h('button', { class: 'chip-btn', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'עריכה')),
           // Deleted (owner, 2026-12-21): who deleted it; only read.
           ro ? h('div', { class: 'error' }, `נמחקה על ידי ${who(r.deleted)} · ${whenText(r.deleted.at)}. לקריאה בלבד.`) : null,
@@ -4027,14 +4028,14 @@
             ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit, item } : {}) });
           if (!x) return;
           s.rs = null;
-          if (x.merged) { toast(`ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`); }
+          if (x.merged) { toast(improve ? 'ההצעה כבר קיימת' : `ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`); }
           else toast(ex ? 'נשמר' : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
           if (!ex && !x.merged) { s.reqId = null; s.req = null; }
           render();
         }
         if (!rs.drawn) { rs.drawn = true; setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50); }
         body = [h('h3', {}, ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : improve ? 'הצעת ייעול חדשה' : 'הצעה חדשה למוצר'),
-          !order && !ex ? h('div', { class: 'sub' }, improve ? 'איך אפשר לעבוד בחנות טוב יותר, מהר יותר או בפחות טעויות. כולם יראו ויוכלו לסמן +1.'
+          !order && !ex ? h('div', { class: 'sub' }, improve ? 'איך אפשר לעבוד בחנות טוב יותר, מהר יותר או בפחות טעויות. כולם יראו אותה.'
             : 'רעיון שלך או משהו שלקוחות מבקשים ואין בחנות. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
           order ? h('label', { class: 'field' }, 'שם הלקוח', nameIn) : null,
           order ? h('label', { class: 'field' }, 'טלפון', phoneIn) : null,

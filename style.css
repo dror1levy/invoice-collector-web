@@ -800,11 +800,6 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-tabs { display: flex; background: var(--surface-3); border-radius: 999px; padding: 4px; }
 .emp-tabs a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 999px; padding: 0 6px; color: var(--ink-2); font-weight: 600; font-size: 15px; }
 .emp-tabs a.on { background: var(--surface); color: var(--ink); }
-.today-card { background: var(--primary-container); color: var(--primary-ink); border-radius: 22px; padding: 14px 16px; display: grid; gap: 10px; }
-.today-card a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.today-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-.today-slot { background: var(--surface); color: var(--ink); border-radius: 14px; padding: 8px 12px; display: flex; flex-direction: column; }
-.today-slot b { font-size: 18px; }
 .emp-h { font-size: 20px; font-weight: 700; }
 .card.team-card, .card.set-card, .card.fold-card { padding: 4px 16px; gap: 0; }
 .team-row { display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 8px 0; color: var(--ink); }

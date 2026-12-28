@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=161';
-import { Data } from './data.js?v=161';
-import { timeChart } from './charts.js?v=161';
-import * as M from './money.js?v=161';
-import { account, matchAll, merge, parseStatement } from './card.js?v=161';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=161';
-import * as S from './orders.js?v=161';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=161';
-import * as Pay from './pay.js?v=161';
-import * as R from './rises.js?v=161';
-import { drawOrder } from './orderpic.js?v=161';
+import { CONFIG } from './config.js?v=163';
+import { Data } from './data.js?v=163';
+import { timeChart } from './charts.js?v=163';
+import * as M from './money.js?v=163';
+import { account, matchAll, merge, parseStatement } from './card.js?v=163';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=163';
+import * as S from './orders.js?v=163';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=163';
+import * as Pay from './pay.js?v=163';
+import * as R from './rises.js?v=163';
+import { drawOrder } from './orderpic.js?v=163';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=161';
+} from './logic.js?v=163';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3588,18 +3588,18 @@ const ROSTER_ERRORS = {
   'nothing to copy': 'בשבוע הקודם אין סידור להעתיק.', 'unknown person': 'אחד העובדים כבר לא ברשימה. רענן.', 'too many': 'במשמרת יש רק עובד אחד.',
   'bad time': 'השעה לא תקינה.', 'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no person': 'אין אף אחד במשמרת: קודם בוחרים מי בה.',
 };
-const roster = { week: null, w: undefined, now: null, loading: false, busy: false };
+const roster = { week: null, w: undefined, loading: false, busy: false };
 function rosterLoad() {
   if (roster.loading || !ordConfigured()) return;
   roster.loading = true;
-  shiftApi('shifts', roster.week ? { week: roster.week } : {}).then((r) => { roster.w = r.shifts; roster.week = r.shifts.week; if (r.shifts.week === r.shifts.now) roster.now = r.shifts; }, (e) => { roster.w = { error: e.message }; })
+  shiftApi('shifts', roster.week ? { week: roster.week } : {}).then((r) => { roster.w = r.shifts; roster.week = r.shifts.week; }, (e) => { roster.w = { error: e.message }; })
     .finally(() => { roster.loading = false; empRedraw(); });
 }
 /** Sends a change; the answer is the week again. False when refused. */
 async function rosterAct(op, body) {
   if (roster.busy) return false;
   roster.busy = true;
-  try { const r = await shiftApi(op, { week: roster.week, ...body }); roster.w = r.shifts; roster.week = r.shifts.week; if (r.shifts.week === r.shifts.now) roster.now = r.shifts; cashState.days = {}; delete cashState.misc.shutDays; return true; }
+  try { const r = await shiftApi(op, { week: roster.week, ...body }); roster.w = r.shifts; roster.week = r.shifts.week; cashState.days = {}; delete cashState.misc.shutDays; return true; }
   catch (e) { alert(ROSTER_ERRORS[e.message] ?? e.message); return false; }
   finally { roster.busy = false; }
 }
@@ -4046,7 +4046,7 @@ function voiceField(start = null, changed = () => {}) {
   draw();
   return { els, voice: () => voice, busy: () => state !== 'idle', cancel };
 }
-const plusWord = (r, n = r.count) => (r.type === 'improve' ? 'בעד' : n === 1 ? 'ביקש' : 'ביקשו');
+const plusWord = (r, n = r.count) => (n === 1 ? 'ביקש' : 'ביקשו');
 const byWho = (x) => (x.mine ? 'אתה' : x.name);
 const reqs = { list: undefined, loading: false, all: false, got: {}, busy: false };
 function reqsLoad() {
@@ -4086,6 +4086,8 @@ function requestsTab(link, kind) {
   const open = (list) => (list ?? []).filter((r) => !r.done);
   const all = d[kind] ?? [];
   const list = open(all), done = all.filter((r) => r.done);
+  // The suggestions for working better have no votes (owner, 2026-12-28; before, "+1, גם אני בעד"): the newest first.
+  if (kind === 'improves') list.sort((a, b) => b.created.at - a.created.at);
   const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
   const row = (r) => h('div', { class: 'rq-row' },
     h('a', { class: 'rq-main', href: reqLink(link, r.id, r.type) },
@@ -4095,8 +4097,8 @@ function requestsTab(link, kind) {
           ? [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
           : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgoText(r.created.at) : `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
             r.last && !['new', 'plus'].includes(r.last.kind) ? `${byWho(r.last)}: ${r.last.text}` : null]).filter(Boolean).join(' · '))),
-      r.type !== 'order' && !r.done ? h('span', { class: 'rq-count' }, String(r.count), h('small', {}, plusWord(r))) : pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
-    r.type !== 'order' && !r.done ? h('button', { class: 'rq-plus', type: 'button', 'aria-label': r.type === 'improve' ? 'גם אני בעד' : 'עוד לקוח ביקש', onclick: async () => {
+      r.type === 'idea' && !r.done ? h('span', { class: 'rq-count' }, String(r.count), h('small', {}, plusWord(r))) : r.type === 'improve' && !r.done ? null : pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
+    r.type === 'idea' && !r.done ? h('button', { class: 'rq-plus', type: 'button', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
       if (await reqAct('requestPlus', { id: r.id })) { toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
     } }, '+1') : null);
   const ideas = kind === 'ideas', improve = kind === 'improves';
@@ -4105,7 +4107,7 @@ function requestsTab(link, kind) {
     h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, improve ? 'improve' : ideas ? 'idea' : 'order', null) },
       oicon('add'), improve ? 'הצעת ייעול חדשה' : ideas ? 'הצעה חדשה למוצר' : 'בקשה חדשה מלקוח'),
     h('div', { class: 'rq-head' }, h('h3', { class: 'grow' }, kind === 'orders' ? 'בקשות פתוחות' : 'הצעות פתוחות'),
-      list.length && kind !== 'orders' ? h('span', { class: 'mn-small muted' }, improve ? 'הכי הרבה בעד למעלה' : 'הכי מבוקש למעלה') : null),
+      list.length && ideas ? h('span', { class: 'mn-small muted' }, 'הכי מבוקש למעלה') : null),
     list.length ? list.map(row) : h('p', { class: 'muted' }, improve ? 'אין הצעות ייעול פתוחות.' : ideas ? 'אין הצעות פתוחות.' : 'אין בקשות פתוחות.'),
     done.length ? [h('h3', {}, kind === 'orders' ? 'סגורות' : 'הוחלט'),
       (reqs.all ? done : done.slice(0, 5)).map(row),
@@ -4138,7 +4140,7 @@ function requestCard(link, id) {
     r.status === 'arrived' ? btn(r.phone ? 'עדכנתי אותו בדרך אחרת' : 'הלקוח עודכן (בטלפון או בחנות)', () => step('told'), r.phone ? 'button outlined' : 'button primary') : null,
     next ? btn(next[1], () => step(next[0]), 'button primary') : null,
   ] : [
-    !r.done ? btn(improve ? '+1, גם אני בעד' : '+1, עוד לקוח ביקש', async () => { if (await reqAct('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } }, 'button primary') : null,
+    !r.done && !improve ? btn('+1, עוד לקוח ביקש', async () => { if (await reqAct('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } }, 'button primary') : null,
     !r.done ? (improve ? btn('יושם', () => step('done')) : btn('הוכנס לחנות', () => step('taken'))) : null,
     !r.done ? btn('לא מתאים', () => step('no')) : null,
   ];
@@ -4146,7 +4148,7 @@ function requestCard(link, id) {
     back,
     h('div', { class: 'card-title cc-title' }, h('h2', { class: 'grow' }, order ? r.name : r.what), btn('עריכה', () => reqSaveDialog(link, r.type, r), 'text')),
     order ? h('p', { class: 'muted' }, r.phone ? h('a', { href: `tel:${r.phone}` }, ltr(r.phone)) : 'אין טלפון')
-      : h('p', { class: 'muted' }, `${r.count} ${plusWord(r)}${improve ? ` · הציע ${byWho(r.created)}` : ''}`),
+      : h('p', { class: 'muted' }, improve ? (r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`) : `${r.count} ${plusWord(r)}`),
     order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.item ? [' · ', pill(r.item.kindText, r.item.kind === 'unheld' ? 'info' : 'danger')] : null, r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
     r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
     photoStrip(r.photos),
@@ -4181,11 +4183,11 @@ function reqSaveDialog(link, type, ex) {
     const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), photos: pics.photos(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
     if (!x) return;
     dlg.close();
-    toast(ex ? 'נשמר' : x.merged ? `ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})` : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
+    toast(ex ? 'נשמר' : x.merged ? (improve ? 'ההצעה כבר קיימת' : `ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`) : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
     if (!ex) location.hash = reqLink(link, x.request.id, type); else render();
   };
   ordDialog(ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : improve ? 'הצעת ייעול חדשה' : 'הצעה חדשה למוצר', h('div', { class: 'mn-form' },
-    !ex && !order ? h('p', { class: 'mn-small muted' }, improve ? 'איך לעבוד טוב יותר. אם כבר יש הצעה כזו, יתווסף לה +1.'
+    !ex && !order ? h('p', { class: 'mn-small muted' }, improve ? 'איך לעבוד טוב יותר.'
       : 'משהו שאין בחנות ושווה להכניס. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
     order ? field('שם הלקוח', nameIn) : null,
     order ? field('טלפון', phoneIn) : null,
@@ -5043,28 +5045,7 @@ function payView(ym, today, link) {
 // --- the team: the employees, their personal links and hourly rates ---------------------------
 /** The employees and their personal links: sent again, cancelled, or a new one; each one's hourly rate; a name opens their page. */
 const shareLink = (name, key) => ordShare(`היי ${name}, זה הקישור האישי שלך לאפליקציה של החנות (קופה ומלאי):\n${ORD_PAGE}#k=${key}\nכדאי להוסיף אותו למסך הבית (בתפריט הדפדפן: "הוסף למסך הבית").`);
-/** Who is in the store today, from this week's shifts. */
-function todayCard(link) {
-  if (roster.w === undefined) rosterLoad();
-  const d = roster.now?.days.find((x) => x.today);
-  if (!d) return null;
-  return h('section', { class: 'today-card' },
-    h('div', { class: 'mn-row' }, h('b', { class: 'grow' }, `היום, יום ${d.name} ${shortDate(d.date)}`), h('a', { href: link(1) }, 'לסידור')),
-    d.closed ? h('div', { class: 'today-slot' }, h('b', {}, 'החנות סגורה')) : h('div', { class: 'today-slots' }, shiftBoxes(d).map(([, name, c]) => h('div', { class: 'today-slot' },
-      h('span', { class: 'muted' }, name, ' ', c.people.length ? shiftHours(c.from, c.to) : null), h('b', { class: c.people.length ? '' : 'mn-bad' }, c.people.map((p) => p.name).join(', ') || 'אין אף אחד')))));
-}
-/** Their next shift this week, in words; null when the week isn't read. */
-function nextShift(key) {
-  const days = roster.now?.days;
-  if (!days) return null;
-  const at = days.findIndex((d) => d.today);
-  for (let i = Math.max(0, at); i < days.length; i++) {
-    const slots = SLOTS.filter(([slot]) => days[i].slots[slot].people.some((p) => p.key === key));
-    if (slots.length) return `${slots.length > 1 ? 'משמרת כפולה' : `משמרת ${slots[0][1]}`} ${i === at ? 'היום' : i === at + 1 ? 'מחר' : `ביום ${days[i].name}`}`;
-  }
-  return 'אין עוד משמרת השבוע';
-}
-/** The team (owner, 2026-12-28): who works today, and a row each with their next shift and the month's sum; on a wide window the one chosen is open beside it. */
+/** The team (owner, 2026-12-28): a row each with the month's sum, and no shifts (their own tab); on a wide window the one chosen is open beside it. */
 function teamTab(person, ym, today, link, view) {
   const hire = () => {
     const input = h('input', { class: 'search' });
@@ -5091,22 +5072,25 @@ function teamTab(person, ym, today, link, view) {
   const st = cashStaff();
   const ok = st && !st.error ? st : null;
   const now = today.slice(0, 7), month = cashMonth(now);
-  const on = ord.employees.filter((e) => e.active !== false), off = ord.employees.filter((e) => e.active === false);
+  // The shop's owner is no employee (owner, 2026-12-28): with the folded ones, so their link and role can still be reached.
+  const isOwner = (e) => e.role === 'owner' && e.active !== false;
+  const on = ord.employees.filter((e) => e.active !== false && e.role !== 'owner'), owners = ord.employees.filter(isOwner);
+  const off = [...owners, ...ord.employees.filter((e) => e.active === false)];
   const sumOf = (e) => { const p = month && !month.error ? month.people.find((x) => x.key === e.key) ?? month.people.find((x) => x.name === e.name) : null; return p ? personTotal(p) : 0; };
   const paid = !!month && !month.error;
   // Nobody chosen: the first one is beside the list, where there is room for it.
   const name = person ?? on[0]?.name ?? null;
   const row = (e) => {
-    const boss = e.role === 'owner', kind = boss ? 'בעלים' : KIND_SEG.find(([k]) => k === ok?.staff[e.key]?.kind)?.[1];
+    const kind = KIND_SEG.find(([k]) => k === ok?.staff[e.key]?.kind)?.[1];
     return h('a', { class: 'team-row' + (e.name === name ? ' on' : ''), href: personLink(e.name, person ? ym : now) },
       h('span', { class: 'grow' }, h('span', { class: 'team-name' }, h('b', {}, e.name),
-        ok && !boss && !ok.rates[e.key] && ok.staff[e.key]?.kind !== 'none' ? pill('חסר שכר שעתי', 'warning') : null),
-      h('span', { class: 'muted' }, [kind, nextShift(e.key), e.birthday && e.birthday.slice(5) === today.slice(5) ? 'יום הולדת היום' : null].filter(Boolean).join(' · '))),
-      paid && !boss ? h('b', { class: 'team-sum' }, money(sumOf(e))) : null, h('span', { class: 'set-go', 'aria-hidden': 'true' }, '‹'));
+        ok && !ok.rates[e.key] && ok.staff[e.key]?.kind !== 'none' ? pill('חסר שכר שעתי', 'warning') : null),
+      h('span', { class: 'muted' }, [kind, e.birthday && e.birthday.slice(5) === today.slice(5) ? 'יום הולדת היום' : null].filter(Boolean).join(' · '))),
+      paid ? h('b', { class: 'team-sum' }, money(sumOf(e))) : null, h('span', { class: 'set-go', 'aria-hidden': 'true' }, '‹'));
   };
   const who = ord.employees.find((e) => e.name === name);
   return h('div', { class: 'emp-split' + (person ? ' chosen' : '') },
-    h('div', { class: 'mn emp-list' }, todayCard(link),
+    h('div', { class: 'mn emp-list' },
       h('div', { class: 'mn-row' }, h('h2', { class: 'grow emp-h' }, 'הצוות'), h('button', { class: 'text', type: 'button', onclick: hire }, oicon('add'), ' הוסף עובד')),
       ord.error ? h('p', { class: 'error' }, ord.error) : null,
       st?.error ? h('p', { class: 'error' }, st.error) : null,
@@ -5115,8 +5099,8 @@ function teamTab(person, ym, today, link, view) {
       on.length && paid ? h('p', { class: 'mn-small muted' }, 'הסכום ליד כל שם: מקדמות ושכר יומי מתחילת החודש.') : null,
       // The inactive ones, folded under the list (owner, 2026-12-22); their page turns them back on.
       off.length ? h('details', { class: 'emp-off', open: teamOffOpen, ontoggle: (ev) => { teamOffOpen = ev.target.open; } },
-        h('summary', {}, h('span', { class: 'muted' }, `לא פעילים (${off.length})`)),
-        h('section', { class: 'card team-card' }, off.map((e) => h('a', { class: 'team-row off', href: `${personLink(e.name, now)}&v=details` }, h('b', { class: 'grow' }, e.name), h('span', { class: 'set-go', 'aria-hidden': 'true' }, '‹'))))) : null),
+        h('summary', {}, h('span', { class: 'muted' }, owners.length ? (off.length > owners.length ? `בעלים ולא פעילים (${off.length})` : 'בעלים') : `לא פעילים (${off.length})`)),
+        h('section', { class: 'card team-card' }, off.map((e) => h('a', { class: 'team-row off', href: `${personLink(e.name, now)}&v=details` }, h('b', { class: 'grow' }, e.name), isOwner(e) ? h('span', { class: 'muted' }, 'בעלים') : null, h('span', { class: 'set-go', 'aria-hidden': 'true' }, '‹'))))) : null),
     name ? personBody(who ? { key: who.key, name } : null, name, person ? ym : now, today, link, view) : null);
 }
 /** What the owner is writing: kept while the screen is drawn again. [off]: those not to get it; null until touched. [pics], [said]: the fields of its photos and its recording (owner, 2026-12-28), the same ones each time. */
@@ -5295,7 +5279,7 @@ function messagesTab(link, sub) {
   if (reqs.list === undefined) reqsLoad();
   const improves = sub === 'improves';
   // What the employees suggest is beside what is sent to them (owner, 2026-12-28; before, with the customers' requests).
-  return [segLinks([['הודעות שלי', link(3), !improves], [`הצעות ייעול${openCount(reqs.list?.improves)}`, `${link(3)}&s=improves`, improves]]),
+  return [segLinks([['הודעות שלי', link(3), !improves], ['הצעות ייעול', `${link(3)}&s=improves`, improves]]),
     improves ? requestsTab(link, 'improves') : messagesList()];
 }
 function messagesList() {
