@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=172';
-import { Data } from './data.js?v=172';
-import { timeChart } from './charts.js?v=172';
-import * as M from './money.js?v=172';
-import { account, matchAll, merge, parseStatement } from './card.js?v=172';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=172';
-import * as S from './orders.js?v=172';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=172';
-import * as Pay from './pay.js?v=172';
-import * as R from './rises.js?v=172';
-import { drawOrder } from './orderpic.js?v=172';
+import { CONFIG } from './config.js?v=173';
+import { Data } from './data.js?v=173';
+import { timeChart } from './charts.js?v=173';
+import * as M from './money.js?v=173';
+import { account, matchAll, merge, parseStatement } from './card.js?v=173';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=173';
+import * as S from './orders.js?v=173';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=173';
+import * as Pay from './pay.js?v=173';
+import * as R from './rises.js?v=173';
+import { drawOrder } from './orderpic.js?v=173';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=172';
+} from './logic.js?v=173';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5911,13 +5911,18 @@ const ordKey = () => localGet('stock-key');
 const ordConfigured = () => !!(ord.dev || ordKey() || savedToken());
 const onOrders = () => /^#\/orders/.test(location.hash);
 
+/** The server's refusals, in words. */
+const ORD_ERRORS = {
+  'unknown report': 'השורה הזו כבר שויכה למוצר או ירדה מההזמנה.', 'product exists': 'כבר יש לספק הזה מוצר בשם הזה. שייך את השורה למוצר הקיים.',
+  'unknown product': 'המוצר כבר לא ברשימה.',
+};
 async function ordCall(op, body = {}) {
   if (ord.dev) return ord.dev.call(op, body);
   const r = await fetch(STOCK_API, { method: 'POST', headers: stockHeaders(), body: JSON.stringify({ op, ...body }) });
   const j = await r.json().catch(() => ({}));
   // Signed out by the hour: whatever the server answered (401, or "not allowed" for a key of an
   // employee kept in this browser), the cause is the sign-in.
-  if (!r.ok) throw new Error(r.status === 401 || signInExpired() ? stockRefused() : j.error || `stock ${r.status}`);
+  if (!r.ok) throw new Error(r.status === 401 || signInExpired() ? stockRefused() : ORD_ERRORS[j.error] || j.error || `stock ${r.status}`);
   return j;
 }
 
@@ -6134,6 +6139,7 @@ function ordersBell(s, fresh) {
 function openOrdersTab(s, fresh) {
   const orders = S.openOrders(s);
   const out = [];
+  if (s.codeAsks.length) out.push(codeAsksCard(s));
   // Products are put in an order on the employees' page or from a product here, not typed.
   if (!orders.length) {
     out.push(sectionCard({ tone: 'success' }, h('p', { class: 'ord-empty' }, 'אין כרגע מוצרים שדווחו'),
@@ -6231,7 +6237,8 @@ function orderLine(l, order, s, fresh) {
         h('span', { class: 'grow' }), otherSupplierMenu(r, order.supplier?.id ?? null, s)),
       h('div', { class: 'ord-line-pills' }, isNew ? pill('חדש', 'primary') : null, levelPill(r.level), meta ? h('span', { class: 'muted ord-meta' }, meta) : null),
       r.note ? h('div', { class: 'muted ord-note' }, r.note) : null,
-      p ? supplierSwitch(p, r, order.supplier?.id ?? null, s) : null),
+      p ? supplierSwitch(p, r, order.supplier?.id ?? null, s)
+        : h('button', { class: 'text ord-switch', type: 'button', onclick: (e) => { e.stopPropagation(); lineDialog(l); } }, askOf(r, s) ? `הוצע: ${S.shown(askOf(r, s).product)} · לאישור` : 'שייך למוצר')),
     qtyStepper(l));
 }
 
@@ -6274,6 +6281,98 @@ function supplierSwitch(p, r, current, s) {
     ]));
 }
 
+// --- a barcode's product: the employees suggest it, the owner approves (owner, 2026-12-28) ---
+/** The product suggested for this line's barcode, with who suggested it; null for none. */
+const askOf = (r, s) => s.codeAsks.find((a) => a.report?.id === r.id) ?? null;
+const approveAsk = (a) => ordChange('link', { pid: a.product.id, code: a.code, keep: a.keep });
+const rejectAsk = (a) => ordChange('codeAskOff', { code: a.code });
+
+/** One suggestion: the product, its barcode and who suggested it; approve or turn down. */
+function askView(a, done) {
+  const act = (f) => (e) => { e.stopPropagation(); done?.(e); f(a); };
+  return h('div', { class: 'ord-ask' },
+    a.product.image ? h('img', { class: 'thumb', src: a.product.image, alt: '' }) : null,
+    h('div', { class: 'grow' }, h('div', { class: 'strong' }, S.shown(a.product)),
+      h('div', { class: 'muted small' }, 'ברקוד ', ltr(a.code), a.by ? ` · הציע ${a.by}` : ''),
+      a.from ? h('div', { class: 'small ord-ask-from' }, `הברקוד יוסר מ"${S.shown(a.from)}"`) : null),
+    h('div', { class: 'ord-ask-acts' }, h('button', { class: 'button primary', type: 'button', onclick: act(approveAsk) }, 'אשר'),
+      h('button', { class: 'text danger', type: 'button', onclick: act(rejectAsk) }, 'דחה')));
+}
+
+/** All the barcodes waiting for approval; one reported as missing also opens its line. */
+function codeAsksCard(s) {
+  const few = ord.allAsks ? s.codeAsks : s.codeAsks.slice(0, 4);
+  return sectionCard({ title: `ברקודים לאישור (${s.codeAsks.length})`, tone: 'info' },
+    h('p', { class: 'muted small' }, 'העובדים הציעו לאיזה מוצר כל ברקוד שייך. הוא יישמר רק אחרי שתאשר.'),
+    few.map((a) => h('div', { class: 'ord-ask-row' }, a.report?.photo ? picThumb([a.report.photo]) : null, askView(a))),
+    s.codeAsks.length > few.length ? h('button', { class: 'text', type: 'button', onclick: () => { ord.allAsks = true; render(); } }, `הצג את כל ${s.codeAsks.length}`) : null);
+}
+
+/** Which product a line of none is: what was suggested, another of the list, or a new one. */
+function identifyBox(l, s) {
+  const r = l.report, a = askOf(r, s);
+  const shut = (e) => e.currentTarget.closest('dialog').close();
+  return h('div', { class: 'ord-identify' },
+    a ? [h('div', { class: 'field-label' }, 'המוצר שהוצע'), askView(a, shut)] : null,
+    h('div', { class: 'ord-identify-acts' },
+      h('button', { class: 'button outlined', type: 'button', onclick: (e) => { shut(e); pickProduct(l, s); } }, a ? 'שייך למוצר אחר' : 'שייך למוצר קיים'),
+      h('button', { class: 'button outlined', type: 'button', onclick: (e) => { shut(e); newProduct(l, s); } }, 'הוסף כמוצר חדש')));
+}
+
+/** What is known of a line of no product: its photo and barcode. */
+const lineFacts = (r) => [r.photo ? photoStrip([r.photo]) : null, r.code ? h('p', { class: 'muted small' }, 'ברקוד ', ltr(r.code)) : null];
+
+/** The list's products by a search; the one picked gets the line's barcode, and the line becomes its. */
+function pickProduct(l, s) {
+  const r = l.report;
+  const list = h('div', { class: 'ord-menu ord-pick' });
+  const draw = (q) => {
+    const found = q.length < 2 ? [] : S.oneEach(s.products.filter((p) => !p.hidden && S.matches(p, q, s.supplier(p.sid)?.title ?? ''))).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 40);
+    list.replaceChildren(...(found.length ? found.map((p) => h('button', { class: 'menu-item', type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); ordChange('identify', { id: r.id, pid: p.id }); } },
+      p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+      h('span', { class: 'grow' }, h('div', {}, S.shown(p)), h('div', { class: 'muted small' }, s.supplier(p.sid)?.title ?? ''))))
+      : [h('p', { class: 'muted small' }, q.length < 2 ? 'כתוב לפחות שתי אותיות.' : 'לא נמצא מוצר כזה.')]));
+  };
+  const input = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש לפי שם או ספק', oninput: (e) => draw(e.target.value.trim()) });
+  draw('');
+  ordDialog('לאיזה מוצר לשייך?', h('div', { class: 'mn-form' }, lineFacts(r), input, list,
+    h('p', { class: 'muted small' }, r.code ? 'הברקוד יישמר על המוצר שתבחר, והשורה תעבור אליו.' : 'השורה תעבור למוצר שתבחר.')), [dlgButton('ביטול')]);
+  input.focus();
+}
+
+/** A line of no product becomes a new one of the list, with its barcode and photo. */
+function newProduct(l, s) {
+  const r = l.report, NEW = '+';
+  const opt = (v, t, on) => h('option', { value: v, selected: on || null }, t);
+  const name = h('input', { class: 'search', value: r.text.startsWith('מוצר לא מזוהה') ? '' : r.text, maxlength: 80 });
+  const known = r.to ?? r.sid ?? '';
+  const sup = h('select', { class: 'search' }, opt('', 'בחר ספק'), [...s.suppliers].sort((a, b) => a.title.localeCompare(b.title, 'he')).map((x) => opt(x.id, x.title, x.id === known)), opt(NEW, 'ספק חדש…'));
+  const supName = h('input', { class: 'search', placeholder: 'שם הספק החדש', maxlength: 60, hidden: true });
+  const cat = h('select', { class: 'search' }, opt('', 'בחר קטגוריה'), s.categories.map((c) => opt(c.name, c.name)));
+  const sub = h('select', { class: 'search' });
+  const subRow = h('label', { class: 'form-row', hidden: true }, h('span', { class: 'muted' }, 'תת-קטגוריה'), sub);
+  const price = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', placeholder: 'לא חובה' });
+  const save = dlgButton('הוסף מוצר', async () => {
+    const body = { report: r.id, name: name.value.trim(), sid: sup.value, cat: cat.value, sub: sub.value, price: priceTyped(price.value) };
+    if (sup.value === NEW) {
+      try { body.sid = (await ordCall('supplier', { title: supName.value.trim() })).id; } catch (e) { ord.error = e.message; render(); return; }
+    }
+    ordChange('create', body);
+  }, 'button primary');
+  const sync = () => { save.disabled = !name.value.trim() || !sup.value || !cat.value || (sup.value === NEW && !supName.value.trim()) || Number.isNaN(priceTyped(price.value)); };
+  sup.addEventListener('change', () => { supName.hidden = sup.value !== NEW; if (!supName.hidden) supName.focus(); });
+  cat.addEventListener('change', () => {
+    const subs = s.categories.find((c) => c.name === cat.value)?.subs ?? [];
+    sub.replaceChildren(opt('', 'בלי'), ...subs.map((x) => opt(x, x)));
+    subRow.hidden = !subs.length;
+  });
+  const row = (label, ...field) => h('label', { class: 'form-row' }, h('span', { class: 'muted' }, label), field);
+  const form = h('div', { class: 'mn-form', oninput: sync, onchange: sync }, lineFacts(r), row('שם המוצר', name), row('ספק', sup), supName, row('קטגוריה', cat), subRow, row('מחיר לצרכן', price));
+  sync();
+  ordDialog('מוצר חדש', form, [dlgButton('ביטול'), save]);
+  if (!name.value) name.focus();
+}
+
 /** A line: low or out, how many are left, its note, or out of the order. */
 function lineDialog(l) {
   const r = l.report, p = l.product;
@@ -6291,8 +6390,7 @@ function lineDialog(l) {
   draw();
   ordDialog(l.title, h('div', { class: 'mn-form' },
     p ? h('p', { class: 'muted small' }, `בחשבונית: ${p.name}`) : null,
-    !p && r.photo ? photoStrip([r.photo]) : null,
-    !p && r.code ? h('p', { class: 'muted small' }, 'ברקוד ', h('bdi', { dir: 'ltr' }, r.code)) : null,
+    p ? null : [lineFacts(r), identifyBox(l, ord.state)],
     segs,
     h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'נשארו על המדף'), left),
     h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'הערה'), note),

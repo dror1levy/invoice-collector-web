@@ -215,6 +215,8 @@ export function stateOf(raw) {
     facts: x.facts?.items?.length ? { title: x.facts.title ?? '', items: x.facts.items.map((f) => [f.k ?? '', f.v ?? '']) } : null,
     swatches: strings(x.swatches).map((s) => parseInt(s.replace(/^#/, ''), 16)).filter(Number.isFinite),
     sameAs: x.sameAs ?? '', alsoFrom: strings(x.alsoFrom), price: numOrNull(x.price) > 0 ? +x.price : null,
+    // Barcodes the employees suggested for it, waiting for the owner (cloud/stock/barcodes.js).
+    codeAsks: (x.codeAsks ?? []).map((a) => ({ code: String(a.code ?? ''), by: a.by ?? '', at: numOrNull(a.at), keep: !!a.keep })).filter((a) => a.code),
   }));
   const s = {
     me: raw.me?.name ?? '', owner: !!raw.me?.owner,
@@ -239,6 +241,14 @@ export function stateOf(raw) {
   const byId = new Map(all.map((p) => [p.id, p]));
   /** The product; a linked one stands for the product it is linked into. */
   s.product = (id) => { const p = id == null ? null : byId.get(id); return p?.sameAs ? byId.get(p.sameAs) ?? p : p ?? null; };
+  /**
+   * The barcodes waiting for the owner's approval, newest first: the product suggested, who suggested it, the
+   * open report made by this barcode (or null), and the product it is taken off when approved (or null).
+   */
+  s.codeAsks = all.flatMap((p) => p.codeAsks.map((ask) => ({ ...ask, product: s.product(p.id) ?? p,
+    report: s.reports.find((r) => !r.closed && !r.pid && barcodeKey(r.code) === barcodeKey(ask.code)) ?? null,
+    from: ask.keep ? null : all.find((o) => o !== p && o.codes.some((c) => barcodeKey(c) === barcodeKey(ask.code))) ?? null })))
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   s.supplier = (id) => (id == null ? null : s.suppliers.find((x) => x.id === id) ?? null);
   /** The products linked into [p]: the same item from other suppliers. */
   s.linkedTo = (p) => s.linked.filter((x) => x.sameAs === p.id);
@@ -429,7 +439,7 @@ export function devStock() {
       { id: '101:b1', sid: '101', name: 'כומתה גולני', nick: 'כומתה חומה', sku: 'B-1', last: '2026-11-01', lastQty: 12, count: 14, cat: 'ציוד טקטי', sub: 'כומתות וסיכות', spec: 'מידות: 54–60\nבד: צמר\nלכבס ביד בלבד.' },
       { id: '101:b2', sid: '101', name: 'סיכת לוחם חוד', sku: 'B-2', last: '2026-11-01', lastQty: 20, count: 6, cat: 'ציוד טקטי', sub: 'כומתות וסיכות', series: 'סיכות כומתה / סיכת לוחם', codes: ['7290009990012'] },
       { id: '101:b3', sid: '101', name: 'סיכת לוחם זהב', sku: 'B-3', last: '2026-10-11', lastQty: 20, count: 5, cat: 'ציוד טקטי', sub: 'כומתות וסיכות', series: 'סיכות כומתה / סיכת לוחם' },
-      { id: '101:c1', sid: '101', name: 'רצועה לנשק מולטיקאם', sku: 'C-1', last: '2026-08-01', lastQty: 3, count: 2, cat: 'ציוד טקטי', sub: '' },
+      { id: '101:c1', sid: '101', name: 'רצועה לנשק מולטיקאם', sku: 'C-1', last: '2026-08-01', lastQty: 3, count: 2, cat: 'ציוד טקטי', sub: '', codeAsks: [{ code: '7290009990012', by: 'אורי', at: now - 5 * H }] },
       { id: '104:c1', sid: '104', name: 'Weapon Sling Multicam', sku: '55-01', last: '2026-11-25', lastQty: 4, count: 1, sameAs: '101:c1' },
       { id: '102:v1', sid: '102', name: 'OXVA Xlim Go 30W Pod Kit (Black)', sku: '6941291500011', last: '2026-11-28', lastQty: 5, count: 7, cat: 'אידוי', sub: 'מכשירים', series: 'Oxva Xlim Go', image: svg('#222'),
         facts: { title: 'Xlim Go', items: [{ k: 'הספק', v: '5–30W' }, { k: 'סוללה', v: '1000mAh' }] } },
@@ -446,6 +456,7 @@ export function devStock() {
       { id: '103:d2', sid: '103', name: 'מים מינרליים 1.5 ליטר', sku: '7290000066', last: '2026-12-01', lastQty: 24, count: 18, cat: 'שתייה' },
       { id: '103:x1', sid: '103', name: 'שקית משלוח', sku: '', last: '2026-12-01', count: 20, hidden: true },
       { id: '103:x2', sid: '103', name: 'מצית גז', sku: 'Z-9', last: '2026-07-01', lastQty: 50, count: 2, cat: '' },
+      { id: '103:s1', sid: '103', name: 'ביסלי גריל 70 גרם', last: '2026-12-01', lastQty: 24, count: 9, cat: 'שתייה', codeAsks: [{ code: '7290000111117', by: 'נועה', at: now - 0.3 * H }] },
     ],
     reports: [
       { id: 'r1', pid: '101:a2', level: 'out', left: 0, by: 'נועה', at: now - 2 * H, note: 'לקוחות שאלו גם על L' },
@@ -454,6 +465,7 @@ export function devStock() {
       { id: 'r4', pid: '102:v1', level: 'low', left: 2, by: 'אורי', at: now - 3 * 24 * H },
       { id: 'r5', pid: '102:l2', level: 'out', by: 'בעל החנות', at: now - 5 * H, qty: 12 },
       { id: 'r6', pid: null, sid: null, text: 'מטען USB-C לרכב', code: '7290012345678', level: 'low', by: 'נועה', at: now - 0.5 * H },
+      { id: 'r9', pid: null, sid: null, text: 'מוצר לא מזוהה (ברקוד 7290000111117)', code: '7290000111117', level: 'out', left: 0, by: 'נועה', at: now - 0.4 * H, photo: svg('#E8B23A') },
       { id: 'r7', pid: '103:d1', level: 'low', left: 6, by: 'אורי', at: now - 2 * 24 * H, closed: true, orderedAt: now - 26 * H, qty: 48 },
       { id: 'r8', pid: '102:l1', level: 'out', by: 'נועה', at: now - 4 * 24 * H, closed: true, orderedAt: now - 3 * 24 * H },
     ],
@@ -496,7 +508,20 @@ export function devStock() {
     reopen: (b) => { Object.assign(report(b.id), { closed: false, orderedAt: null }); },
     note: (b) => { Object.assign(report(b.id), { left: b.left, note: b.note }, b.level ? { level: b.level } : {}); },
     route: (b) => { report(b.id).to = b.to; },
-    link: (b) => { for (const p of data.products) p.codes = (p.codes ?? []).filter((c) => c !== b.code); (product(b.pid).codes ??= []).push(b.code); },
+    link: (b) => {
+      for (const p of data.products) { if (!b.keep) p.codes = (p.codes ?? []).filter((c) => c !== b.code); p.codeAsks = (p.codeAsks ?? []).filter((a) => a.code !== b.code); }
+      (product(b.pid).codes ??= []).push(b.code);
+      for (const r of data.reports) if (!r.pid && r.code === b.code) Object.assign(r, { pid: b.pid, text: '', code: '' });
+    },
+    codeAskOff: (b) => { for (const p of data.products) p.codeAsks = (p.codeAsks ?? []).filter((a) => a.code !== b.code); },
+    identify: (b) => { const r = report(b.id); if (r.code) ops.link({ pid: b.pid, code: r.code }); else Object.assign(r, { pid: b.pid, text: '' }); },
+    create: (b) => {
+      const r = report(b.report), id = 'm:' + ++seq;
+      data.products.push({ id, sid: b.sid, name: b.name, manual: true, cat: b.cat, sub: b.sub, price: b.price ?? null, image: r.photo ?? '' });
+      ops.identify({ id: r.id, pid: id });
+      return { id };
+    },
+    supplier: (b) => { const id = 's' + ++seq; data.suppliers.push({ id, title: b.title, phone: '' }); return { id }; },
     edit: (b) => {
       if (b.sid != null) { const { sid, ...set } = b; Object.assign(data.suppliers.find((x) => x.id === sid), set); return; }
       const { pid, ...rest } = b; Object.assign(product(pid), rest);

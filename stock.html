@@ -1144,6 +1144,22 @@
       const devAsks = JSON.parse(localStorage.getItem('dev-asks') ?? '{}');
       if (op === 'priceAsk') { for (const id of body.pids ?? [body.pid]) devAsks[id] = { price: Math.round(body.price * 100) / 100, by: me.name, at: Date.now(), ...(body.pids?.length > 1 ? { line: body.line } : {}) }; localStorage.setItem('dev-asks', JSON.stringify(devAsks)); return {}; }
       for (const p of devProducts) if (devAsks[p.id]) p.ask = devAsks[p.id];
+      // The barcodes tied and suggested here (cloud/stock/barcodes.js), kept in this browser (?dev only).
+      const devCodes = JSON.parse(localStorage.getItem('dev-codes') ?? '{}');
+      for (const p of devProducts) Object.assign(p, devCodes[p.id]);
+      if (op === 'link' || op === 'unlink') {
+        const B = await import('../cloud/stock/barcodes.js');
+        const ties = me.owner || me.role === 'owner';
+        if (op === 'unlink') { const p = devProducts.find((x) => x.id === body.pid); p.codes = p.codes.filter((x) => x !== body.code); }
+        else if (ties) B.tieCode(devProducts, body.pid, body.code, body.keep);
+        else if (B.askCode(devProducts, body.pid, body.code, me.name, body.keep)) console.log('owner told: barcode', body.code, body.pid);
+        localStorage.setItem('dev-codes', JSON.stringify(Object.fromEntries(devProducts.map((p) => [p.id, { codes: p.codes, codesOff: p.codesOff, codeAsks: p.codeAsks }]))));
+        if (op === 'unlink') return {};
+        if (!ties) return { asked: true };
+        const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
+        localStorage.setItem('dev-reports', JSON.stringify(list.map((r) => (!r.pid && B.sameCode(r.code, body.code) ? { ...r, pid: body.pid, text: '', code: '' } : r))));
+        return {};
+      }
       // The stock reports, kept in this browser (?dev only).
       if (['report', 'cancel'].includes(op)) {
         const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
@@ -1174,8 +1190,7 @@
         if (!saved.receipts || !Object.keys(saved.receipts).length) await ops.bills({ owner: true }, { bills: [{ id: `s1_${G.dayOf(Date.now())}`, number: '4512', date: G.dayOf(Date.now()), rows: [{ key: 'g1', title: 'x', qty: 8 }, { key: 'g2', title: 'x', qty: 9 }, { key: 'u:d10', title: 'x', qty: 3 }] }] });
         return structuredClone(await ops[op](me, body));
       }
-      if (op === 'link' || op === 'unlink') return {};
-      if (op === 'init') return { me: { name: me.name, owner: me.owner }, suppliers: [{ id: 's1', withCodes: true, title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })), attrTypes: devTypes,
+      if (op === 'init') return { me: { name: me.name, owner: me.owner, ...(me.owner || me.role === 'owner' ? { ties: true } : {}) }, suppliers: [{ id: 's1', withCodes: true, title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })), attrTypes: devTypes,
         reports: JSON.parse(localStorage.getItem('dev-reports') ?? '[]').map((r) => ({ ...r, mine: r.byKey === (me.key ?? 'owner') })) };
       if (!devOps) {
         const C = await import('../cloud/stock/cash.js');
@@ -1280,6 +1295,7 @@
           // Scanned codes and the invoices' catalog numbers stay apart: a catalog number is only a guess (owner, 2026-12-10).
           keep.codes = [...new Set([...(keep.codes ?? []), ...rest.flatMap((x) => x.codes ?? [])])];
           keep.invoiceCodes = [...new Set(g.flatMap(invoiceCodes))];
+          keep.codeAsks = g.flatMap((x) => x.codeAsks ?? []);
           keep.skus = g.map((x) => ({ sid: x.sid, sku: x.sku }));
           keep.aliases = [...new Set([...(keep.aliases ?? []), ...rest.flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.learned ?? [])])])];
           keep.image ||= rest.find((x) => x.image)?.image ?? '';
@@ -1478,27 +1494,37 @@
     /** Found only by an invoice's catalog number (a guess): the page offers "it's another product" (owner, 2026-12-20). */
     const byInvoiceOnly = (code, p) => !!p && !scannedOwner(code);
 
+    /** Theirs ties a barcode at once: the owner's. An employee's waits for the owner's approval (owner, 2026-12-28). */
+    const ties = () => !!(s.data?.me.owner || s.data?.me.ties);
+    /** The product suggested for this barcode, waiting for the owner's approval; null for none. */
+    const suggested = (code) => (code ? s.data?.products.find((p) => p.codeAsks?.some((a) => noZeros(a.code) === noZeros(code))) ?? null : null);
+
     /**
      * Ties a scanned barcode to a product, only after the employee said yes to it (owner, 2026-12-20: a code
      * waiting to be tied went to whichever product was opened next, and lemonade's ended up on lychee).
+     * An employee's yes is a suggestion: the barcode is saved on no product until the owner approves it
+     * (owner, 2026-12-28), and what was reported by it stays as it is until then. "moved": the report of
+     * this barcode is dealt with, nothing more to report here.
      */
     async function linkCode(p, code, keep = false) {
       const c = digits(code) || code;
       if ((p.codes ?? []).some((x) => noZeros(x) === noZeros(c))) { toast('הברקוד כבר שמור על המוצר הזה'); return true; }
-      try { await call('link', { pid: p.id, code: c, keep }); }
-      catch (e) { alert(`הברקוד לא נשמר: ${e.message}`); return false; }
+      const r = s.data.reports.find((x) => !x.closed && !x.pid && !x.orderedAt && x.code && noZeros(x.code) === noZeros(c));
+      if (!ties() && suggested(c) === p) { toast('הברקוד כבר ממתין לאישור המנהל'); return r ? 'moved' : true; }
+      let asked;
+      try { ({ asked } = await call('link', { pid: p.id, code: c, keep })); }
+      catch (e) { alert(`${ties() ? 'הברקוד לא נשמר' : 'ההצעה לא נשלחה'}: ${e.message}`); return false; }
+      if (asked) {
+        for (const o of s.data.products) if (o.codeAsks?.length) o.codeAsks = o.codeAsks.filter((a) => noZeros(a.code) !== noZeros(c));
+        p.codeAsks = [...(p.codeAsks ?? []), { code: c, by: s.data.me.name, at: Date.now() }];
+        toast('ההצעה נשלחה לאישור המנהל');
+        return r ? 'moved' : true;
+      }
       // The server takes it off any other product (unless kept on both): so does this phone.
       if (!keep) for (const o of s.data.products) if (o !== p && o.codes?.some((x) => noZeros(x) === noZeros(c))) { o.codes = o.codes.filter((x) => noZeros(x) !== noZeros(c)); hayCache.delete(o); }
       p.codes = [...(p.codes ?? []), c]; hayCache.delete(p);
-      // Reported before by this barcode alone: from now on the report is the product's.
-      const r = s.data.reports.find((x) => !x.closed && !x.pid && !x.orderedAt && x.code && noZeros(x.code) === noZeros(c));
+      // Reported before by this barcode alone: the server moved the report to the product.
       if (r) {
-        try {
-          // A report the product has already stays as it is, unless this one says it is out.
-          const has = openReport(p.id);
-          if (!has || (r.level === 'out' && has.level !== 'out')) await call('report', { pid: has?.pid ?? p.id, level: r.level, left: r.left ?? undefined, note: r.note || has?.note || '' });
-          await call('cancel', { id: r.id });
-        } catch (e) { alert(`הברקוד נשמר, אבל הדיווח לא עבר למוצר: ${e.message}`); return true; }
         toast(`הברקוד נשמר, והדיווח עבר ל"${shown(p)}"`);
         await load();
         return 'moved';
@@ -1515,7 +1541,8 @@
         if (others.length) {
           const i = await choose(`הברקוד כבר שמור על ${others.map((o) => `"\u2068${shown(o)}\u2069"`).join(' ועל ')}`,
             'טעם שיש בשתי סדרות (כמו סוויט 60 ו-100) מגיע עם אותו ברקוד.',
-            [{ label: 'שמור על שניהם', yes: true }, { label: `העבר ל"\u2068${shown(p)}\u2069" בלבד` }]);
+            ties() ? [{ label: 'שמור על שניהם', yes: true }, { label: `העבר ל"\u2068${shown(p)}\u2069" בלבד` }]
+              : [{ label: 'הצע לשמור על שניהם', yes: true }, { label: `הצע להעביר ל"\u2068${shown(p)}\u2069" בלבד` }]);
           if (i < 0) return;
           keep = i === 0;
         }
@@ -1526,17 +1553,19 @@
     /** The box asking whether to tie a barcode to this product; [yes] and [no] are what happens next. */
     function askLink(code, p, yes, no, text) {
       return h('div', { class: 'ask-link' },
-        h('div', {}, text ?? 'לשייך את הברקוד', h('br'), h('b', {}, code), h('br'), `ל"${shown(p)}"?`),
+        h('div', {}, text ?? (ties() ? 'לשייך את הברקוד' : 'להציע לשייך את הברקוד'), h('br'), h('b', {}, code), h('br'), `ל"${shown(p)}"?`),
+        ties() ? null : h('small', {}, 'הברקוד יישמר אחרי שהמנהל יאשר.'),
         h('div', { class: 'row' },
-          h('button', { class: 'yes', onclick: yes }, 'כן, שייך'),
+          h('button', { class: 'yes', onclick: yes }, ties() ? 'כן, שייך' : 'כן, הצע'),
           h('button', { onclick: no }, 'לא, זה מוצר אחר')));
     }
     /** "Found by the invoice": this is it (scanned now, so it's sure), or another product to find. */
     function askInvoice(code, p, yes, other) {
       return h('div', { class: 'ask-link' },
         h('div', {}, `נמצא לפי מספר מהחשבונית של הספק (${code}). זה המוצר שסרקת?`),
+        ties() ? null : h('small', {}, 'הברקוד יישמר אחרי שהמנהל יאשר.'),
         h('div', { class: 'row' },
-          h('button', { class: 'yes', onclick: yes }, 'כן, שמור'),
+          h('button', { class: 'yes', onclick: yes }, ties() ? 'כן, שמור' : 'כן, זה המוצר'),
           h('button', { onclick: other }, 'זה מוצר אחר')));
     }
 
@@ -1991,7 +2020,7 @@
         h('div', { class: 't' },
           h('div', { class: 'name' }, p ? shown(p) : r.text, p ? colorTagView(p) : colorTagView(null, r.text)),
           h('div', { class: 'meta' }, (ordered ? [`הוזמן ${when(r.orderedAt)}`]
-            : [unnamed(r) ? 'הקש כדי לזהות' : null, r.level === 'out' ? null : r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)]).filter(Boolean).join(' · '))),
+            : [suggested(!p && r.code) ? `הוצע: ${shown(suggested(r.code))}, ממתין לאישור` : unnamed(r) ? 'הקש כדי לזהות' : null, r.level === 'out' ? null : r.left != null ? `נשארו ${r.left}` : null, r.mine ? 'אתה' : r.by, when(r.at)]).filter(Boolean).join(' · '))),
         h('span', { class: `pill ${ordered ? 'ord' : r.level}` }, ordered ? 'הוזמן' : levelText(r.level)));
     }
 
@@ -2438,6 +2467,8 @@
       const p = o.pid ? product(o.pid) : null;
       const existing = o.pid ? openReport(o.pid) : o.report ? s.data.reports.find((r) => r.id === o.report) : null;
       const free = !p;
+      // The product suggested for this report's barcode, waiting for the owner.
+      const hinted = free ? suggested(existing?.code) : null;
       let level = existing?.level ?? o.level ?? 'low';
       let left = existing?.left ?? null;
       const nameIn = free && (!existing || unnamed(existing)) ? h('input', { placeholder: 'שם המוצר', value: o.text ?? '' }) : null;
@@ -2521,12 +2552,14 @@
       const offBtn = (x) => editing ? h('button', { class: 'ghost danger-text', onclick: () => { s.unlinking = x; render(); } }, 'הסר') : null;
       const scanned = p?.codes ?? [];
       const fromInvoice = p ? invoiceCodes(p).filter((x) => !scanned.length || (editing && !scanned.some((y) => noZeros(y) === noZeros(x)))) : [];
-      const codes = p && hasCode(p) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
+      const waiting = p?.codeAsks ?? [];
+      const codes = p && (hasCode(p) || waiting.length) ? h('div', { class: 'codes' }, h('div', { class: 'ct' }, 'ברקודים'),
           fromInvoice.map((x) => s.unlinking === x ? confirmOff(x, true)
             : h('div', { class: 'code' }, h('b', {}, x), h('span', { class: 'ct' }, 'מהחשבונית של הספק · לא אומת, סרקו את המוצר'), offBtn(x))),
           scanned.map((x) => s.unlinking === x ? confirmOff(x, false)
             : h('div', { class: 'code' }, h('b', {}, x),
-                h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), offBtn(x)))) : null;
+                h('span', { class: 'ct' }, invoiceCodes(p).some((y) => noZeros(y) === noZeros(x)) ? 'נסרק בחנות · זהה לחשבונית' : 'נסרק בחנות'), offBtn(x))),
+          waiting.map((a) => h('div', { class: 'code' }, h('b', {}, a.code), h('span', { class: 'ct' }, `ממתין לאישור המנהל · הציע ${a.by}`)))) : null;
       if (codes) details.push(codes);
       // A product opened by a scan or from the list is first only looked at: its picture, price and
       // spec; under them the two levels report at once (owner, 2026-12-20). A report already in the
@@ -2554,10 +2587,10 @@
           })) : null),
           // A barcode waiting to be tied: tied to this product only on "yes" (owner, 2026-12-20).
           p && s.linking ? askLink(s.linking, p,
-            async () => { const ok = await linkCode(p, s.linking); if (ok) { s.linking = null; s.linkLevel = null; if (ok === 'moved') s.open = null; } render(); },
+            async () => { const ok = await linkCode(p, s.linking); if (ok) { s.linking = null; s.linkLevel = null; if (ok === 'moved') { s.open = null; s.query = ''; s.stockView = 'missing'; } } render(); },
             () => { s.open = null; render(); }) : null,
           // Found by an invoice's catalog number only: confirm it, or find the product it really is.
-          p && !s.linking && o.invoice ? askInvoice(o.invoice, p,
+          p && !s.linking && o.invoice && suggested(o.invoice) !== p ? askInvoice(o.invoice, p,
             async () => { if (await linkCode(p, o.invoice)) o.invoice = null; render(); },
             () => { s.linking = o.invoice; s.open = null; render(); }) : null,
           free && (existing?.code || s.linking) ? h('div', { class: 'sub' }, `ברקוד ${existing?.code || s.linking}`) : null,
@@ -2575,8 +2608,9 @@
             h('button', { class: 'ghost', onclick: close }, 'סגור'),
           ] : [
           free && existing?.photo ? photoStrip([existing.photo]) : null,
+          hinted ? h('div', { class: 'was' }, `הוצע: ${shown(hinted)} · ממתין לאישור המנהל`) : null,
           // Reported by its barcode alone: it is a product of the list, or gets a name here.
-          free && existing?.code && !existing.orderedAt ? h('button', { class: 'ghost', onclick: () => { s.linking = existing.code; s.linkLevel = existing.level; s.open = null; s.stockView = 'all'; render(); scrollTo(0, 0); } }, 'מצא אותו ברשימת המוצרים') : null,
+          free && existing?.code && !existing.orderedAt ? h('button', { class: 'ghost', onclick: () => { s.linking = existing.code; s.linkLevel = existing.level; s.open = null; s.stockView = 'all'; render(); scrollTo(0, 0); } }, hinted ? 'זה מוצר אחר? מצא אותו ברשימה' : 'מצא אותו ברשימת המוצרים') : null,
           nameIn ? h('label', { class: 'field' }, existing ? 'או כתוב את שמו' : 'שם המוצר', nameIn) : null,
           h('div', { class: 'levels' }, btn('low'), btn('out')),
           stepper,
@@ -4472,7 +4506,8 @@
             h('span', { class: 'basket', 'aria-hidden': 'true', html: BASKET })),
           h('div', { class: 'note-line' }, 'סורקים או מחפשים מוצר, וכותבים כמה יחידות יש על המדף. מוצר שנמצא בכמה מקומות סופרים בכל מקום, והכמויות מתחברות.')),
         waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, `${waiting === 1 ? 'שורה אחת ממתינה' : `${waiting} שורות ממתינות`} לשליחה. הן נשמרו בטלפון וישלחו לבד.`)) : null,
-        s.cntLinking ? h('div', { class: 'banner' }, h('div', { class: 't' }, `ברקוד ${s.cntLinking} עוד לא מוכר. חפש את המוצר, אשר שזה הוא, והברקוד יישמר. או רשום אותו בשם.`),
+        s.cntLinking ? h('div', { class: 'banner' }, h('div', { class: 't' }, suggested(s.cntLinking) ? [`ברקוד ${s.cntLinking} הוצע ל"${shown(suggested(s.cntLinking))}" וממתין לאישור המנהל. `, h('button', { class: 'link', onclick: () => countPick(suggested(s.cntLinking)) }, 'לספור אותו'), ' או לחפש מוצר אחר.']
+          : `ברקוד ${s.cntLinking} עוד לא מוכר. חפש את המוצר ואשר שזה הוא, ${ties() ? 'והברקוד יישמר' : 'וההצעה תישלח למנהל'}. או רשום אותו בשם.`),
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.ct = { text: '', code: s.cntLinking }; s.cntLinking = null; render(); } }, 'לא ברשימה'),
             h('button', { onclick: () => { s.cntLinking = null; render(); } }, 'ביטול'))) : null,
@@ -4585,7 +4620,7 @@
         countSend('countDelete', { lid: line.lid });
         s.ct = null; toast('השורה נמחקה'); render();
       }
-      if (!(p && (ct.link || ct.invoice))) setTimeout(() => (nameIn && !nameIn.value ? nameIn : qtyIn).focus(), 50);
+      if (!(p && (ct.link || (ct.invoice && suggested(ct.invoice) !== p)))) setTimeout(() => (nameIn && !nameIn.value ? nameIn : qtyIn).focus(), 50);
       return [
         h('div', { class: 'scrim', onclick: close }),
         h('div', { class: 'sheet', role: 'dialog' },
@@ -4597,7 +4632,7 @@
           p && ct.link ? askLink(ct.link, p,
             async () => { if (await linkCode(p, ct.link)) ct.link = undefined; render(); },
             () => { s.cntLinking = ct.link; s.ct = null; render(); }) : null,
-          p && !ct.link && ct.invoice ? askInvoice(ct.invoice, p,
+          p && !ct.link && ct.invoice && suggested(ct.invoice) !== p ? askInvoice(ct.invoice, p,
             async () => { if (await linkCode(p, ct.invoice)) ct.invoice = undefined; render(); },
             () => { s.cntLinking = ct.invoice; s.ct = null; render(); }) : null,
           code && free ? h('div', { class: 'sub' }, `ברקוד ${code}`) : null,
@@ -5675,7 +5710,8 @@
       app.append(...[
         header,
         s.error ? h('div', { class: 'error' }, s.error) : null,
-        s.linking ? h('div', { class: 'banner' }, linkPhoto ? picThumb([linkPhoto]) : null, h('div', { class: 't' }, `ברקוד ${s.linking} עוד לא מוכר. מצא את המוצר (בחיפוש או בקטגוריות), אשר שזה הוא, והברקוד יישמר.`),
+        s.linking ? h('div', { class: 'banner' }, linkPhoto ? picThumb([linkPhoto]) : null, h('div', { class: 't' }, suggested(s.linking) ? `ברקוד ${s.linking} הוצע ל"${shown(suggested(s.linking))}" וממתין לאישור המנהל. אם זה מוצר אחר, מצא אותו.`
+            : `ברקוד ${s.linking} עוד לא מוכר. מצא את המוצר (בחיפוש או בקטגוריות) ואשר שזה הוא, ${ties() ? 'והברקוד יישמר' : 'וההצעה תישלח למנהל'}.`),
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.open = { text: '', level: s.linkLevel }; render(); } }, 'לא ברשימה'),
             h('button', { onclick: () => { s.linking = null; s.linkLevel = null; render(); } }, 'ביטול'))) : null,

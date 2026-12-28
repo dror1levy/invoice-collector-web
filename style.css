@@ -709,6 +709,19 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .ord-levels { display: flex; }
 .ord-levels .seg { flex: 1; }
 .ord-remove { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding-inline: 4px; }
+/* A barcode an employee suggested a product for: approve or turn down (owner, 2026-12-28). */
+.ord-ask-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--grid); }
+.ord-ask-row .ord-ask { flex: 1; min-width: 0; }
+.ord-ask { display: flex; align-items: center; gap: 8px; }
+.ord-ask .grow { min-width: 0; }
+.ord-ask-acts { display: flex; align-items: center; gap: 4px; flex: none; }
+.ord-ask-from { color: var(--danger); font-size: 12px; }
+.ord-identify { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--grid); }
+.ord-identify-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ord-identify-acts .button { flex: 1; justify-content: center; text-align: center; white-space: nowrap; }
+.ord-pick { max-height: 40vh; }
+.ord-dialog .form-row[hidden] { display: none; }
+.ord-pick .menu-item { display: flex; align-items: center; gap: 8px; text-align: start; }
 .ord-wide { align-self: stretch; justify-content: center; }
 .ord-tiles { gap: 8px; }
 .ord-tile { --bg-t: var(--pb); --fg-t: var(--pf); display: flex; align-items: center; gap: 8px; min-height: 72px; padding: 10px; border: 0; border-radius: 16px; background: var(--bg-t); color: var(--fg-t); text-align: start; }
