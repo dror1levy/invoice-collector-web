@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=174';
-import { Data } from './data.js?v=174';
-import { timeChart } from './charts.js?v=174';
-import * as M from './money.js?v=174';
-import { account, matchAll, merge, parseStatement } from './card.js?v=174';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=174';
-import * as S from './orders.js?v=174';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=174';
-import * as Pay from './pay.js?v=174';
-import * as R from './rises.js?v=174';
-import { drawOrder } from './orderpic.js?v=174';
+import { CONFIG } from './config.js?v=175';
+import { Data } from './data.js?v=175';
+import { timeChart } from './charts.js?v=175';
+import * as M from './money.js?v=175';
+import { account, matchAll, merge, parseStatement } from './card.js?v=175';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=175';
+import * as S from './orders.js?v=175';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=175';
+import * as Pay from './pay.js?v=175';
+import * as R from './rises.js?v=175';
+import { drawOrder } from './orderpic.js?v=175';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=174';
+} from './logic.js?v=175';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3631,7 +3631,7 @@ async function devReqs(op, body) {
   if (!devReqOps) {
     const RQ = await import('../cloud/stock/requests.js');
     const saved = JSON.parse(localGet('dev-requests') ?? '{}');
-    devReqOps = RQ.requestOps(RQ.memoryRequests(saved, () => localSet('dev-requests', JSON.stringify(saved))), async () => {});
+    devReqOps = RQ.requestOps(RQ.memoryRequests(saved, () => localSet('dev-requests', JSON.stringify(saved))), async () => {}, {}, async (key, m) => { console.log('employee told:', m); return { name: 'נועה', phones: 1 }; });
   }
   return structuredClone(await devReqOps[op](OWNER_ME, body));
 }
@@ -3971,7 +3971,7 @@ const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'ל�
 const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
 const REQ_TONE = { new: 'info', ordered: 'warning', arrived: 'danger', told: 'primary', collected: 'success', cancelled: 'neutral', open: 'info', taken: 'success', done: 'success', no: 'neutral' };
 const REQ_ERRORS = { 'no what': 'כתוב מה הבקשה.', 'no name': 'כתוב את שם הלקוח.', 'bad phone': 'מספר הטלפון לא תקין.', 'bad amount': 'הסכום לא תקין.',
-  'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).',
+  'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).', 'unknown note': 'ההערה השתנתה בינתיים. רענן את הדף.',
   'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.' };
 
 // Photos on a request or a suggestion (owner, 2026-12-17; the employees' page has its own copy):
@@ -4111,7 +4111,6 @@ function voiceField(start = null, changed = () => {}) {
   draw();
   return { els, voice: () => voice, busy: () => state !== 'idle', cancel };
 }
-const plusWord = (r, n = r.count) => (n === 1 ? 'ביקש' : 'ביקשו');
 const byWho = (x) => (x.mine ? 'אתה' : x.name);
 const reqs = { list: undefined, loading: false, all: false, decided: false, got: {}, busy: false };
 function reqsLoad() {
@@ -4163,48 +4162,73 @@ function improvesTab(link) {
       r.note ? h('span', { class: 'imp-note' }, r.note) : null,
       picThumb(r.photos),
       r.last?.kind === 'note' ? h('span', { class: 'imp-answer' }, h('b', {}, r.last.mine ? 'התשובה שלך' : r.last.name), r.last.text) : null));
-  const gone = (r) => h('a', { class: `imp-done${r.status === 'done' ? ' yes' : ''}`, href: reqLink(link, r.id, r.type) },
-    h('span', { class: 'imp-mark', 'aria-hidden': 'true' }, r.status === 'done' ? '✓' : '✕'),
-    h('span', { class: 'grow' }, h('span', { class: 'imp-text' }, r.what), h('span', { class: 'imp-meta' }, `${r.statusText}, ${byWho(r.created)}`)));
   return [
     card(open.length ? h('div', { class: 'imp-list' }, open.map(item))
       : h('p', { class: 'muted' }, 'אין הצעות שמחכות להחלטה. הצעה שעובד יכתוב תופיע כאן.')),
-    done.length ? h('details', { class: 'section emp-off imp-off', open: reqs.decided, ontoggle: (e) => { reqs.decided = e.currentTarget.open; } }, h('summary', {}, 'הצעות שהוחלט עליהן'),
-      h('section', { class: 'card cc-card' }, h('div', { class: 'imp-dones' }, done.map(gone)))) : null];
+    decidedFold(link, done)];
 }
 
-function requestsTab(link, kind) {
+/** The suggestions already decided, of either kind, folded under the open ones. */
+function decidedFold(link, done) {
+  if (!done.length) return null;
+  const yes = (r) => ['done', 'taken'].includes(r.status);
+  const row = (r) => h('a', { class: `imp-done${yes(r) ? ' yes' : ''}`, href: reqLink(link, r.id, r.type) },
+    h('span', { class: 'imp-mark', 'aria-hidden': 'true' }, yes(r) ? '✓' : '✕'),
+    h('span', { class: 'grow' }, h('span', { class: 'imp-text' }, r.what), h('span', { class: 'imp-meta' }, `${r.statusText}, ${byWho(r.created)}`)));
+  return h('details', { class: 'section emp-off imp-off', open: reqs.decided, ontoggle: (e) => { reqs.decided = e.currentTarget.open; } }, h('summary', {}, 'הצעות שהוחלט עליהן'),
+    h('section', { class: 'card cc-card' }, h('div', { class: 'imp-dones' }, done.map(row))));
+}
+
+/**
+ * The suggestions for products (owner, 2026-12-28: no counts, and not a plain list): a board of cards,
+ * the newest first. The photo is the card; without one, the product's name is.
+ */
+function ideasTab(link) {
+  const d = reqs.list;
+  if (d === undefined) reqsLoad();
+  const card = (...body) => h('section', { class: 'card cc-card imp-card' },
+    h('div', { class: 'imp-head' }, h('h2', { class: 'grow' }, 'הצעות למוצרים'),
+      h('button', { class: 'text emp-add', type: 'button', onclick: () => reqSaveDialog(link, 'idea', null) }, oicon('add'), 'הצעה חדשה')), ...body);
+  if (!d) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
+  if (d.error) return card(h('p', { class: 'error' }, d.error));
+  const all = d.ideas ?? [];
+  const open = all.filter((r) => !r.done).sort((a, b) => b.created.at - a.created.at);
+  const tile = (r) => h('a', { class: `idea${r.photos?.length ? '' : ' plain'}`, href: reqLink(link, r.id, r.type) },
+    r.photos?.length ? h('img', { src: r.photos[0], alt: '', loading: 'lazy' }) : null,
+    h('span', { class: 'idea-body' },
+      h('span', { class: 'idea-name' }, r.what),
+      r.note ? h('span', { class: 'idea-note' }, r.note) : null,
+      h('span', { class: 'idea-by' }, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`)));
+  return [
+    card(open.length ? h('div', { class: 'ideas' }, open.map(tile))
+      : h('p', { class: 'muted' }, 'אין הצעות פתוחות. מוצר שלקוח ביקש ואין בחנות יופיע כאן.')),
+    decidedFold(link, all.filter((r) => r.done))];
+}
+
+/** What customers asked for: the open requests, and the closed ones under them. */
+function requestsTab(link) {
   const d = reqs.list;
   if (d === undefined) reqsLoad();
   const card = (...body) => h('section', { class: 'card cc-card' },
-    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('cart')), h('h2', {}, { orders: 'בקשות לקוחות', ideas: 'הצעות למוצרים' }[kind])), ...body);
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('cart')), h('h2', {}, 'בקשות לקוחות')), ...body);
   if (!d) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
   if (d.error) return card(h('p', { class: 'error' }, d.error));
-  const open = (list) => (list ?? []).filter((r) => !r.done);
-  const all = d[kind] ?? [];
-  const list = open(all), done = all.filter((r) => r.done);
-  const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
+  const all = d.orders ?? [];
+  const list = all.filter((r) => !r.done), done = all.filter((r) => r.done);
+  const waiting = list.filter((r) => r.status === 'arrived').length;
   const row = (r) => h('div', { class: 'rq-row' },
     h('a', { class: 'rq-main', href: reqLink(link, r.id, r.type) },
       picThumb(r.photos),
-      h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.type === 'order' ? r.name : r.what),
-        h('div', { class: 'mn-small muted' }, (r.type === 'order'
-          ? [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
-          : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
-            r.last && !['new', 'plus'].includes(r.last.kind) ? `${byWho(r.last)}: ${r.last.text}` : null]).filter(Boolean).join(' · '))),
-      r.type === 'idea' && !r.done ? h('span', { class: 'rq-count' }, String(r.count), h('small', {}, plusWord(r))) : pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
-    r.type === 'idea' && !r.done ? h('button', { class: 'rq-plus', type: 'button', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
-      if (await reqAct('requestPlus', { id: r.id })) { toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
-    } }, '+1') : null);
-  const ideas = kind === 'ideas';
+      h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.name),
+        h('div', { class: 'mn-small muted' }, [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null,
+          `${byWho(r.created)}, ${daysAgoText(r.created.at)}`].filter(Boolean).join(' · '))),
+      pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')));
   return card(
-    !ideas && waiting ? sectionCard({ tone: 'info' }, h('p', {}, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
-    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, ideas ? 'idea' : 'order', null) },
-      oicon('add'), ideas ? 'הצעה חדשה למוצר' : 'בקשה חדשה מלקוח'),
-    h('div', { class: 'rq-head' }, h('h3', { class: 'grow' }, kind === 'orders' ? 'בקשות פתוחות' : 'הצעות פתוחות'),
-      list.length && ideas ? h('span', { class: 'mn-small muted' }, 'הכי מבוקש למעלה') : null),
-    list.length ? list.map(row) : h('p', { class: 'muted' }, ideas ? 'אין הצעות פתוחות.' : 'אין בקשות פתוחות.'),
-    done.length ? [h('h3', {}, kind === 'orders' ? 'סגורות' : 'הוחלט'),
+    waiting ? sectionCard({ tone: 'info' }, h('p', {}, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
+    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, 'order', null) }, oicon('add'), 'בקשה חדשה מלקוח'),
+    h('div', { class: 'rq-head' }, h('h3', { class: 'grow' }, 'בקשות פתוחות')),
+    list.length ? list.map(row) : h('p', { class: 'muted' }, 'אין בקשות פתוחות.'),
+    done.length ? [h('h3', {}, 'סגורות'),
       (reqs.all ? done : done.slice(0, 5)).map(row),
       done.length > 5 && !reqs.all ? h('button', { class: 'text', type: 'button', onclick: () => { reqs.all = true; render(); } }, `הצג את כל ${done.length}`) : null] : null);
 }
@@ -4229,13 +4253,13 @@ function requestCard(link, id) {
   const at = steps.findIndex(([v]) => v === r.status);
   const step = async (status, note) => { if (await reqAct('requestStatus', { id: r.id, status, note })) { toast('נשמר'); render(); } };
   const next = order ? ORDER_NEXT[r.status] : null;
+  const notes = r.log.filter((x) => x.note);
   const btn = (label, onclick, cls = 'button outlined') => h('button', { class: cls, type: 'button', onclick }, label);
   const actions = order ? [
     r.status === 'arrived' && r.phone ? btn([debtIcon('whatsapp'), 'שלח ללקוח הודעה בוואטסאפ'], () => tellCustomer(r), 'button primary') : null,
     r.status === 'arrived' ? btn(r.phone ? 'עדכנתי אותו בדרך אחרת' : 'הלקוח עודכן (בטלפון או בחנות)', () => step('told'), r.phone ? 'button outlined' : 'button primary') : null,
     next ? btn(next[1], () => step(next[0]), 'button primary') : null,
   ] : [
-    !r.done && !improve ? btn('+1, עוד לקוח ביקש', async () => { if (await reqAct('requestPlus', { id: r.id })) { toast('נרשם +1'); render(); } }, 'button primary') : null,
     !r.done ? (improve ? btn('יושם', () => step('done')) : btn('הוכנס לחנות', () => step('taken'))) : null,
     !r.done ? btn('לא מתאים', () => step('no')) : null,
   ];
@@ -4243,7 +4267,7 @@ function requestCard(link, id) {
     back,
     h('div', { class: 'card-title cc-title' }, h('h2', { class: 'grow' }, order ? r.name : r.what), btn('עריכה', () => reqSaveDialog(link, r.type, r), 'text')),
     order ? h('p', { class: 'muted' }, r.phone ? h('a', { href: `tel:${r.phone}` }, ltr(r.phone)) : 'אין טלפון')
-      : h('p', { class: 'muted' }, improve ? (r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`) : `${r.count} ${plusWord(r)}`),
+      : h('p', { class: 'muted' }, r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`),
     order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.item ? [' · ', pill(r.item.kindText, r.item.kind === 'unheld' ? 'info' : 'danger')] : null, r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
     r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
     photoStrip(r.photos),
@@ -4252,8 +4276,12 @@ function requestCard(link, id) {
     h('div', { class: 'debt-actions' }, actions.filter(Boolean),
       btn('הוספת הערה', () => reqNoteDialog(r)),
       btn('שינוי מצב', () => reqStatusDialog(r))),
+    notes.length ? [h('h3', {}, 'הערות'), h('div', { class: 'rq-notes' }, notes.map((x) => h('div', { class: 'rq-note' },
+      h('div', { class: 'rq-note-top' }, h('b', {}, byWho(x)), h('span', { class: 'grow' }, whenText(x.at) + (x.edited ? ', נערכה' : '')),
+        x.mayEdit ? h('button', { class: 'text', type: 'button', 'aria-label': `עריכת ההערה: ${x.note}`, onclick: () => reqNoteDialog(r, x) }, 'עריכה') : null),
+      h('div', { class: 'rq-note-text' }, x.note))))] : null,
     h('h3', {}, 'היסטוריה'),
-    h('div', { class: 'rs-log' }, r.log.map((x) => h('div', {}, h('b', {}, byWho(x)), ` · ${whenText(x.at)}: ${x.text}`))));
+    h('div', { class: 'rs-log' }, r.log.filter((x) => x.kind !== 'note' || !x.note).map((x) => h('div', {}, h('b', {}, byWho(x)), ` · ${whenText(x.at)}: ${x.text}`))));
 }
 
 /** A new customer's request, or a request or a suggestion changed. */
@@ -4278,12 +4306,12 @@ function reqSaveDialog(link, type, ex) {
     const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), photos: pics.photos(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
     if (!x) return;
     dlg.close();
-    toast(ex ? 'נשמר' : x.merged ? (improve ? 'ההצעה כבר קיימת' : `ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`) : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
+    toast(ex ? 'נשמר' : x.merged ? 'ההצעה כבר קיימת' : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
     if (!ex) location.hash = reqLink(link, x.request.id, type); else render();
   };
   ordDialog(ex ? 'עריכה' : order ? 'בקשה חדשה מלקוח' : improve ? 'הצעת ייעול חדשה' : 'הצעה חדשה למוצר', h('div', { class: 'mn-form' },
     !ex && !order ? h('p', { class: 'mn-small muted' }, improve ? 'איך לעבוד טוב יותר.'
-      : 'משהו שאין בחנות ושווה להכניס. אם כבר יש הצעה כזו, יתווסף לה +1.') : null,
+      : 'משהו שאין בחנות ושווה להכניס. אם כבר יש הצעה כזו, היא לא תירשם פעמיים.') : null,
     order ? field('שם הלקוח', nameIn) : null,
     order ? field('טלפון', phoneIn) : null,
     field(order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
@@ -4293,15 +4321,21 @@ function reqSaveDialog(link, type, ex) {
   [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, ex ? 'שמור' : 'הוסף')]);
   setTimeout(() => (ex ? null : (order ? nameIn : whatIn).focus()), 50);
 }
-function reqNoteDialog(r) {
+/** What to say after a note: whether the one who suggested the product got it on their phone. */
+const toldText = (x) => (!x.told ? 'נרשם' : x.told.phones ? `נרשם, ונשלחה התראה אל ${x.told.name}` : `נרשם. אצל ${x.told.name} ההתראות לא מופעלות בטלפון`);
+/** A new note, or [old] one's words put right (owner, 2026-12-28). */
+function reqNoteDialog(r, old = null) {
   const noteIn = h('textarea', { class: 'search', rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : 'למשל: ננסה את זה בשבוע הבא' });
   const save = async (e) => {
     if (!noteIn.value.trim()) { noteIn.focus(); toast('כתוב הערה'); return; }
     const dlg = e.currentTarget.closest('dialog');
-    if (await reqAct('requestNote', { id: r.id, note: noteIn.value.trim() })) { dlg.close(); toast('נרשם'); render(); }
+    const note = noteIn.value.trim();
+    const x = await (old ? reqAct('requestNoteEdit', { id: r.id, at: old.at, was: old.note, note }) : reqAct('requestNote', { id: r.id, note }));
+    if (x) { dlg.close(); toast(old ? 'נשמר' : toldText(x)); render(); }
   };
-  ordDialog('הערה', h('div', { class: 'mn-form' }, h('p', { class: 'mn-small muted' }, 'כולם יראו אותה ומי כתב.'), field('מה לרשום', noteIn)),
-    [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, 'רשום')]);
+  if (old) noteIn.value = old.note;
+  ordDialog(old ? 'עריכת הערה' : 'הערה', h('div', { class: 'mn-form' }, h('p', { class: 'mn-small muted' }, 'כולם יראו אותה ומי כתב.'), field('מה לרשום', noteIn)),
+    [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, old ? 'שמור' : 'רשום')]);
   setTimeout(() => noteIn.focus(), 50);
 }
 function reqStatusDialog(r) {
@@ -4430,7 +4464,7 @@ function customersTab(link, sub, customer) {
   if (reqs.list === undefined) reqsLoad();
   const to = (s) => `${link(4)}&s=${s}`;
   return [segLinks([['חובות', to('debts'), at === 'debts'], [`בקשות${openCount(reqs.list?.orders)}`, to('orders'), at === 'orders'], [`הצעות${openCount(reqs.list?.ideas)}`, to('ideas'), at === 'ideas']]),
-    at === 'debts' ? debtsTab(link) : requestsTab(link, at)];
+    at === 'debts' ? debtsTab(link) : at === 'ideas' ? ideasTab(link) : requestsTab(link)];
 }
 /** Rows that open in place: which are open, kept while the screen is drawn again. */
 const folds = new Set();

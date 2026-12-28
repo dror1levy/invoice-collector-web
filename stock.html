@@ -588,6 +588,14 @@
     .log { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
     .log div { color: var(--ink-2); }
     .log b { color: var(--ink); }
+    /* The notes on a request or a suggestion (owner, 2026-12-28); .now: the one its notification opened. */
+    .rnote { display: grid; gap: 4px; padding: 10px 14px; border-radius: 14px 4px 14px 14px; background: var(--yt); }
+    .rnote + .rnote { margin-top: 8px; }
+    .rnote.now { outline: 2px solid var(--ink); }
+    .rnote-top { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+    .rnote-top span { flex: 1; color: var(--ink-2); }
+    .rnote-top .link { padding: 10px; margin: -10px; }
+    .rnote-text { font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
     /* --- The logo inside the app (owner, 2026-12-17) ------------------------------------------
        The header is the icon's yellow tile; on home the snail crawls on it and smokes. Pills are the
@@ -1093,7 +1101,8 @@
         const R = await import('../cloud/stock/requests.js');
         const saved = JSON.parse(localStorage.getItem('dev-requests') ?? '{}');
         const ops = R.requestOps(R.memoryRequests(saved, () => localStorage.setItem('dev-requests', JSON.stringify(saved))), async (t, b) => console.log('owner told:', t, b),
-          { catalog: () => devCall('init', {}), report: (_, b) => devCall('report', b) });
+          { catalog: () => devCall('init', {}), report: (_, b) => devCall('report', b) },
+          async (k, m) => { console.log('employee told:', m); return { name: 'נועה', phones: 1 }; });
         return structuredClone(await ops[op](me, body));
       }
       if (op === 'tasks' || op.startsWith('task')) {
@@ -1254,7 +1263,7 @@
     }
     /** The server's errors, as the employees read them. */
     const ERRORS = {
-      'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
+      'no note': 'צריך לכתוב סיבה.', 'unknown note': 'ההערה השתנתה בינתיים. רענן את הדף.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
       'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.',
       'unknown task': 'המשימה כבר לא קיימת. רענן את הדף.', 'unknown person': 'העובד הזה כבר לא ברשימה.',
@@ -4017,10 +4026,23 @@
       if (s.tab === 'requests' && !s.rs) render();
       else redrawAround();
     }
-    async function openReq(id) {
-      s.reqId = id; s.req = null; render(); scrollTo(0, 0);
+    /** Opens one; [note]: when the note was written to go down to and mark (from its notification). */
+    async function openReq(id, note = null) {
+      s.reqId = id; s.req = null; s.reqNote = note; render(); scrollTo(0, 0);
       try { s.req = (await call('request', { id })).request; } catch (e) { alert(e.message); s.reqId = null; }
       render();
+      if (note) document.querySelector('.rnote.now')?.scrollIntoView({ block: 'center' });
+    }
+    /** What to say after a note: whether the one who suggested the product got it on their phone. */
+    const toldText = (x) => (!x.told ? 'נרשם' : x.told.phones ? `נרשם, ונשלחה התראה אל ${x.told.name}` : `נרשם. אצל ${x.told.name} ההתראות לא מופעלות בטלפון`);
+    /** The notes on a thing, each as a bubble; its writer (and the owner) can put it right (owner, 2026-12-28). */
+    function reqNotes(r) {
+      const notes = r.log.filter((x) => x.note);
+      return !notes.length ? null : h('div', { class: 'card' }, h('h2', {}, 'הערות'),
+        notes.map((x) => h('div', { class: `rnote${x.at === s.reqNote ? ' now' : ''}` },
+          h('div', { class: 'rnote-top' }, h('b', {}, who(x)), h('span', {}, whenText(x.at) + (x.edited ? ', נערכה' : '')),
+            x.mayEdit ? h('button', { class: 'link', 'aria-label': `עריכת ההערה: ${x.note}`, onclick: () => { s.rs = { kind: 'note', edit: x }; render(); } }, 'עריכה') : null),
+          h('div', { class: 'rnote-text' }, x.note))));
     }
     // --- a customer's request for a size we don't have (owner, 2026-12-20) ---------------------------------
     // The employee scans the product (or one of its line) and picks the size / color the customer wants.
@@ -4232,9 +4254,10 @@
           h('div', { class: 'two' },
             h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'note' }; render(); } }, 'הוספת הערה'),
             h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'status' }; render(); } }, 'שינוי מצב'))])),
+        reqNotes(r),
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
-          h('div', { class: 'log' }, r.log.map((x) => h('div', {}, h('b', {}, who(x)), ` · ${whenText(x.at)}: ${x.text}`)))),
+          h('div', { class: 'log' }, r.log.filter((x) => x.kind !== 'note' || !x.note).map((x) => h('div', {}, h('b', {}, who(x)), ` · ${whenText(x.at)}: ${x.text}`)))),
       ];
     }
 
@@ -4311,13 +4334,17 @@
           h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
           h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'save', type: r.type, edit: true }; render(); } }, 'ביטול')];
       } else if (rs.kind === 'note') {
+        const old = rs.edit;
         const noteIn = h('textarea', { rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : r.type === 'improve' ? 'למשל: ננסה את זה בשבוע הבא' : 'למשל: אפשר להזמין מהספק של הוויפים' });
         async function save() {
           if (!noteIn.value.trim()) { noteIn.focus(); toast('כתוב הערה'); return; }
-          if (await reqCall('requestNote', { id: r.id, note: noteIn.value.trim() })) { s.rs = null; toast('נרשם'); render(); }
+          const note = noteIn.value.trim();
+          const x = await (old ? reqCall('requestNoteEdit', { id: r.id, at: old.at, was: old.note, note }) : reqCall('requestNote', { id: r.id, note }));
+          if (x) { s.rs = null; toast(old ? 'נשמר' : toldText(x)); render(); }
         }
+        if (old) noteIn.value = old.note;
         setTimeout(() => noteIn.focus(), 50);
-        body = [h('h3', {}, 'הערה'), h('div', { class: 'sub' }, 'כולם יראו אותה ומי כתב.'), h('label', { class: 'field' }, 'מה לרשום', noteIn), h('button', { class: 'primary', onclick: save }, 'רשום')];
+        body = [h('h3', {}, old ? 'עריכת הערה' : 'הערה'), h('div', { class: 'sub' }, 'כולם יראו אותה ומי כתב.'), h('label', { class: 'field' }, 'מה לרשום', noteIn), h('button', { class: 'primary', onclick: save }, old ? 'שמור' : 'רשום')];
       } else if (rs.kind === 'status') {
         const steps = r.type === 'order' ? [...ORDER_STEPS, ['cancelled', 'בוטלה']] : r.type === 'improve' ? IMPROVE_STEPS : IDEA_STEPS;
         let pick = r.status;
@@ -5635,9 +5662,10 @@
               : 'כדי לקבל התראות באייפון, צריך קודם להוסיף את האפליקציה למסך הבית ולפתוח אותה משם.'),
         s.push === 'off' ? h('div', { class: 'acts' }, h('button', { class: 'go', onclick: turnPushOn }, 'הפעלה')) : null);
     }
-    /** Opened from a notification: a message, in the updates; or the shifts, on the week it speaks of. */
-    function openFromPush({ open, week }) {
+    /** Opened from a notification: a message, in the updates; a product suggestion, at the note on it; or the shifts, on the week it speaks of. */
+    function openFromPush({ open, week, id, at }) {
       if (open === 'message' && key) { goTab('msgs'); return; }
+      if (open === 'request' && key) { s.reqKind = 'ideas'; goTab('requests'); if (id) openReq(id, +at || null); return; }
       if (open !== 'shifts' || !key) return;
       shiftsSeen();
       if (/^\d{4}-\d{2}-\d{2}$/.test(week ?? '')) { s.shiftWeek = week; s.shifts = null; }
@@ -5738,7 +5766,7 @@
     render();
     const opened = hash.get('open');
     if (opened) history.replaceState(null, '', location.pathname + location.search);
-    if (opened && key) openFromPush({ open: opened, week: hash.get('week') });
+    if (opened && key) openFromPush({ open: opened, week: hash.get('week'), id: hash.get('id'), at: hash.get('at') });
     if (key) loadHome();
     // Others' reports and what they took out of the register, while the page is open.
     const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);

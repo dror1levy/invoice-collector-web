@@ -20,21 +20,22 @@ self.addEventListener('fetch', (e) => {
 });
 
 // A notification from the server (cloud/stock/reminders.js; owner, 2026-12-26), also with the app
-// closed: {title, body, image, tag, again, open, week}; [again]: in place of the one with its tag, and heard again. A tap opens the app, on the week's shifts when it says so.
+// closed: {title, body, image, tag, again, open, week, id, at}; [again]: in place of the one with its tag, and heard again. A tap opens the app on what it speaks of:
+// the week's shifts, or a suggestion (id) at the note written on it (at).
 self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data?.json() ?? {}; } catch { /* no text in it */ }
   e.waitUntil(self.registration.showNotification(m.title || 'P&G', { body: m.body ?? '', image: m.image, tag: m.tag, renotify: !!(m.again && m.tag), lang: 'he', dir: 'rtl',
     // The notifications' logo, the snail with a bell (owner, 2026-12-28); the badge is Android's one-color icon on the status bar.
-    icon: 'notice-icon-192.png', badge: 'notice-badge-96.png', data: { open: m.open, week: m.week } }));
+    icon: 'notice-icon-192.png', badge: 'notice-badge-96.png', data: { open: m.open, week: m.week, id: m.id, at: m.at } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const { open, week } = e.notification.data ?? {};
+  const { open, ...to } = e.notification.data ?? {};
   e.waitUntil((async () => {
     const page = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((c) => new URL(c.url).pathname.endsWith('/stock.html'));
-    if (!page) return self.clients.openWindow(open ? `stock.html#open=${open}&week=${week ?? ''}` : 'stock.html');
+    if (!page) return self.clients.openWindow(open ? `stock.html#${new URLSearchParams({ open, ...Object.fromEntries(Object.entries(to).filter(([, v]) => v != null)) })}` : 'stock.html');
     await page.focus();
-    if (open) page.postMessage({ open, week });
+    if (open) page.postMessage({ open, ...to });
   })());
 });

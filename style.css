@@ -917,6 +917,7 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .danger-text { color: var(--danger); }
 /* Debts on the owner's page (owner, 2026-12-16): the actions, the lines, and the items picked. */
 .debt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.debt-actions .button { justify-content: center; text-align: center; }
 .debt-actions .debt-pay { background: #2E7D32; color: #fff; }
 /* The customer's history as a timeline (owner, 2026-12-16): the last event on top, down to where it started. */
 .debt-idx { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-3); font-weight: 800; font-size: 13px; }
@@ -1060,6 +1061,21 @@ img.dpick-pic { background: #fff; }
 .rs-pending { color: var(--primary); font-weight: 700; font-size: 14px; }
 .rs-pending:empty { display: none; }
 .rs-radio { cursor: pointer; }
+/* The suggestions for products (owner, 2026-12-28): a board in columns, each card as tall as what is in it. */
+.ideas { columns: 2 150px; column-gap: 12px; }
+.idea { display: flex; flex-direction: column; break-inside: avoid; margin-bottom: 12px; border: 1px solid var(--grid); border-radius: 20px; overflow: hidden; background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.idea img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--surface-3); }
+.idea-body { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.idea-name { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-wrap: balance; }
+.idea-note { font-size: 13px; line-height: 1.45; color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.idea-by { margin-top: auto; padding-top: 4px; font-size: 13px; color: var(--ink-2); }
+.idea.plain { background: var(--secondary-container); border-color: transparent; }
+.idea.plain .idea-body { padding: 16px; gap: 8px; min-height: 124px; }
+.idea.plain .idea-name { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.idea.plain .idea-note, .idea.plain .idea-by { color: var(--ink); }
+.idea:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+@media (min-width: 900px) { .ideas { columns: 4 190px; column-gap: 16px; } .idea { margin-bottom: 16px; } }
+@media (hover: hover) and (pointer: fine) { .idea:hover .idea-name { color: var(--primary); } .idea.plain:hover .idea-name { color: inherit; text-decoration: underline; text-underline-offset: 4px; } }
 /* The suggestions for working better (owner, 2026-12-28): a person's words, not a card in a card. */
 .imp-head { display: flex; align-items: center; gap: 12px; }
 .imp-head .emp-add { display: inline-flex; align-items: center; gap: 6px; }
@@ -1093,9 +1109,14 @@ img.dpick-pic { background: #fff; }
 .rq-row { display: flex; align-items: stretch; border: 1px solid var(--grid); border-radius: 16px; background: var(--lowest); overflow: hidden; }
 .rq-main { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: inherit; text-decoration: none; min-width: 0; }
 .rq-main:hover { background: var(--surface-2); }
-.rq-count { display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: 20px; line-height: 1; color: var(--primary); min-width: 40px; }
-.rq-count small { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 2px; }
-.rq-plus { border: 0; border-inline-start: 1px solid var(--grid); background: var(--surface-2); color: var(--primary); font: inherit; font-weight: 800; font-size: 16px; min-width: 56px; cursor: pointer; }
+/* The notes on a request or a suggestion (owner, 2026-12-28). */
+.rq-notes { display: grid; gap: 8px; }
+.rq-note { display: grid; gap: 4px; padding: 12px 16px; border-radius: 4px 16px 16px 16px; background: var(--info-bg); }
+[dir="rtl"] .rq-note { border-radius: 16px 4px 16px 16px; }
+.rq-note-top { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.rq-note-top b { color: var(--ink); }
+.rq-note-top .text { margin: -10px; padding: 10px; min-height: 0; }
+.rq-note-text { font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 65ch; }
 .rq-steps { display: flex; flex-wrap: wrap; gap: 4px; }
 .rq-step { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
 .rq-step.past { color: var(--success); }
