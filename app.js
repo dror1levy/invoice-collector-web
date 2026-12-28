@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=169';
-import { Data } from './data.js?v=169';
-import { timeChart } from './charts.js?v=169';
-import * as M from './money.js?v=169';
-import { account, matchAll, merge, parseStatement } from './card.js?v=169';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=169';
-import * as S from './orders.js?v=169';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=169';
-import * as Pay from './pay.js?v=169';
-import * as R from './rises.js?v=169';
-import { drawOrder } from './orderpic.js?v=169';
+import { CONFIG } from './config.js?v=170';
+import { Data } from './data.js?v=170';
+import { timeChart } from './charts.js?v=170';
+import * as M from './money.js?v=170';
+import { account, matchAll, merge, parseStatement } from './card.js?v=170';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=170';
+import * as S from './orders.js?v=170';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=170';
+import * as Pay from './pay.js?v=170';
+import * as R from './rises.js?v=170';
+import { drawOrder } from './orderpic.js?v=170';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=169';
+} from './logic.js?v=170';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -651,42 +651,77 @@ function docView(id) {
   const o = originOf(d);
   const notes = e.notes && e.notes !== 'null' ? String(e.notes) : null;
   const driveUrl = `https://drive.google.com/file/d/${d.drive_file_id}/view`;
+  // With a delivery note that has a file: the two side by side, the details under them (owner, 2026-12-28).
+  const beside = (d.notes ?? []).filter((n) => n.mimeType !== 'text/plain');
+  const about = [
+    h('div', { class: 'status-line' }, statusPill(d.status), h('span', { class: 'muted' }, ltr(d.file_name))),
+    // A duplicate: where its original is, and a way to it.
+    o ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('h2', {}, 'חשבונית כפולה')),
+      h('p', {}, `המקור נמצא בדיווח ${periodTitle(o.folder)}. העותק הזה לא נספר.`),
+      h('a', { class: 'button outlined', href: o.id ? `#/doc/${o.id}` : `#/period/${o.folder}` }, o.id ? 'פתח את המקור' : 'פתח את הדיווח')) : null,
+    d.status === 'failed' || d.issues.length ? h('section', { class: 'card tone danger' }, h('div', { class: 'card-title' }, iicon('warning', 22), h('h2', {}, 'צריך לבדוק:')),
+      d.status === 'failed' && d.error ? h('p', {}, `הקריאה נכשלה: ${d.error}`) : null,
+      d.issues.map((x) => h('div', {}, `• ${issueText(x)}`))) : null,
+    notesCard(d.notes?.length ? d.notes.filter((n) => !beside.includes(n)) : d.notes, beside.length > 0),
+    notes ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('p', {}, `הערות מהקריאה: ${notes}`))) : null,
+    risesCard(d)];
+  const review = reviewCard(d.drive_file_id, e, d.group_id ?? null, d);
+  const [group, form, lines, checks, bar] = review;
   return page('invoices', null, null, null,
     reviewTitle(d.supplier_name ?? d.file_name, d.folder_name, d.drive_file_id, driveUrl),
-    h('div', { class: 'split' }, preview, h('div', { class: 'stack' },
-      h('div', { class: 'status-line' }, statusPill(d.status), h('span', { class: 'muted' }, ltr(d.file_name))),
-      // A duplicate: where its original is, and a way to it.
-      o ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('h2', {}, 'חשבונית כפולה')),
-        h('p', {}, `המקור נמצא בדיווח ${periodTitle(o.folder)}. העותק הזה לא נספר.`),
-        h('a', { class: 'button outlined', href: o.id ? `#/doc/${o.id}` : `#/period/${o.folder}` }, o.id ? 'פתח את המקור' : 'פתח את הדיווח')) : null,
-      d.status === 'failed' || d.issues.length ? h('section', { class: 'card tone danger' }, h('div', { class: 'card-title' }, iicon('warning', 22), h('h2', {}, 'צריך לבדוק:')),
-        d.status === 'failed' && d.error ? h('p', {}, `הקריאה נכשלה: ${d.error}`) : null,
-        d.issues.map((x) => h('div', {}, `• ${issueText(x)}`))) : null,
-      notesCard(d.notes),
-      notes ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('p', {}, `הערות מהקריאה: ${notes}`))) : null,
-      risesCard(d),
-      reviewCard(d.drive_file_id, e, d.group_id ?? null, d))));
+    beside.length ? [
+      h('div', { class: 'beside' },
+        h('section', { class: 'beside-one' }, besideHead('חשבונית', e.invoice_number, e.invoice_date, e.total), preview),
+        notesPane(beside)),
+      h('div', { class: 'stack' }, about,
+        h('div', { class: 'beside' }, h('div', { class: 'stack' }, group, lines, checks), form), bar)]
+      : h('div', { class: 'split' }, preview, h('div', { class: 'stack' }, about, review)));
+}
+
+/** Over a file seen beside another: what it is, its date and total. */
+function besideHead(kind, number, date, total) {
+  return h('div', { class: 'beside-head' }, h('h2', {}, kind, number ? [' ', ltr(number)] : null),
+    h('span', { class: 'muted' }, [date ? displayDate(date) : null, total == null || total === '' ? null : money(+total)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))));
+}
+
+/** The invoice's delivery notes, seen beside it: one at a time, a chip for each when there are several. */
+function notesPane(notes) {
+  const box = h('section', { class: 'beside-one' });
+  const show = (n) => {
+    const preview = h('div', { class: 'preview' }, h('p', { class: 'muted' }, 'טוען את הקובץ…'));
+    box.replaceChildren(...[besideHead('תעודת משלוח', n.number, n.date, n.total),
+      notes.length > 1 ? h('div', { class: 'chips' }, notes.map((x, i) => h('button', { class: 'chip' + (x === n ? ' on' : ''), type: 'button', onclick: () => show(x) }, x.number ? ltr(x.number) : `תעודה ${i + 1}`))) : null,
+      preview].filter(Boolean));
+    loadNote(n, preview);
+  };
+  show(notes[0]);
+  return box;
+}
+
+/** A note's file: a document of its own, or the copy the phone keeps in Drive; else its email, if it came by one. */
+async function loadNote(n, box) {
+  const file = { mime_type: n.mimeType, file_name: `תעודת משלוח ${n.number ?? ''}` };
+  if (n.driveFileId) return loadPreview({ ...file, drive_file_id: n.driveFileId }, box);
+  const email = n.emailId ? h('a', { class: 'button outlined', href: `https://mail.google.com/mail/#all/${encodeURIComponent(n.emailId)}`, target: '_blank', rel: 'noopener' }, 'פתח את המייל עם התעודה ↗') : null;
+  const say = (text) => box.replaceChildren(h('div', { class: 'center-note' }, h('p', { class: 'muted' }, text), email));
+  if (!state.token) return say('תצוגת התעודה זמינה אחרי התחברות עם Google.');
+  try {
+    const f = (await driveList(`appProperties has { key='role' and value='note-file' } and appProperties has { key='note' and value='${String(n.sha).replace(/['\\]/g, '')}' } and trashed=false`, 'id'))[0];
+    if (f) return loadPreview({ ...file, drive_file_id: f.id }, box);
+    say('הקובץ של התעודה עוד לא הועלה מהטלפון.');
+  } catch (e) {
+    say('לא הצלחתי לטעון את התעודה: ' + e.message);
+  }
 }
 
 /**
- * The invoice's delivery notes, as on the phone (owner, 2026-12-28): one kept in Drive is seen here, one
- * from Gmail opens its email. Connecting and looking for a note is done on the phone, which has them all.
+ * The invoice's delivery notes that have no file to see beside it (an order's email), or none found.
+ * Connecting and looking for a note is done on the phone, which has them all.
  */
-function notesCard(notes) {
-  if (!notes) return null;
-  const body = notes.map((n) => {
-    const preview = h('div', { class: 'preview note-preview' });
-    const show = n.driveFileId ? h('button', { class: 'outlined', type: 'button', onclick: () => {
-      show.remove();
-      preview.replaceChildren(h('p', { class: 'muted' }, 'טוען את הקובץ…'));
-      where.append(preview);
-      loadPreview({ drive_file_id: n.driveFileId, mime_type: n.mimeType, file_name: `תעודת משלוח ${n.number ?? ''}` }, preview);
-    } }, 'צפייה בתעודה')
-      : n.emailId ? h('a', { class: 'button outlined', href: `https://mail.google.com/mail/#all/${encodeURIComponent(n.emailId)}`, target: '_blank', rel: 'noopener' }, 'פתח את המייל עם התעודה ↗')
-        : h('span', { class: 'muted' }, 'הקובץ של התעודה נמצא בטלפון.');
-    const where = h('div', { class: 'stack' }, noteRows([n]), show);
-    return where;
-  });
+function notesCard(notes, others) {
+  if (!notes || (others && !notes.length)) return null;
+  const body = notes.map((n) => h('div', { class: 'stack' }, noteRows([n]),
+    n.emailId ? h('a', { class: 'button outlined', href: `https://mail.google.com/mail/#all/${encodeURIComponent(n.emailId)}`, target: '_blank', rel: 'noopener' }, 'פתח את המייל עם התעודה ↗') : null));
   return card(notes.length > 1 ? `תעודות משלוח (${notes.length})` : 'תעודת משלוח', notes.length ? body
     : [pill('לא נמצאה', 'warning'), h('p', { class: 'muted' }, 'עוד לא חוברה תעודת משלוח לחשבונית הזו. מחפשים ומחברים תעודה במסך החשבונית באפליקציה בטלפון.')]);
 }
