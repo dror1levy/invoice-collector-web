@@ -359,6 +359,21 @@ details.fixed > summary input[type=checkbox] { margin-inline-end: 8px; }
 .lg-meta.ok { color: var(--success); }
 .lg-day { font-size: 12px; font-weight: 700; color: var(--ink-2); background: var(--surface-3); border-radius: 8px; padding: 2px 7px; }
 .lg-amount { font-size: 14px; font-weight: 600; white-space: nowrap; }
+/* The amount, changed in place: a comfortable place to tap, the field, and the undo arrow in its running-out ring. */
+.lg-amount-cell { display: inline-flex; align-items: center; gap: 4px; margin: -6px 0; margin-inline-end: -8px; }
+.lg-amount.quick { padding: 8px; border-radius: 10px; cursor: text; }
+.lg-amount.quick:hover { background: var(--surface-3); }
+.lg-amount-cell.editing { background: var(--surface); border: 2px solid var(--primary); border-radius: 10px; }
+.lg-amount-cell.editing.bad { border-color: var(--danger); }
+.lg-amount-input { width: 112px; border: 0; background: transparent; outline: none; color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; direction: ltr; text-align: left; padding: 4px 6px; font-variant-numeric: tabular-nums; }
+.lg-undo { width: 32px; height: 32px; flex: none; border: 0; border-radius: 99px; padding: 0; background: var(--primary-bg); color: var(--primary); cursor: pointer; animation: lg-undo-in .18s ease-out; }
+.lg-undo:hover { background: var(--primary-container); }
+.lg-undo svg { display: block; width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.lg-undo circle { stroke-width: 2; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.lg-undo .track { opacity: .18; }
+.lg-undo .left { stroke-dasharray: 100; animation: lg-undo-ring 10s linear both; }
+@keyframes lg-undo-ring { to { stroke-dashoffset: 100; } }
+@keyframes lg-undo-in { from { opacity: 0; } }
 .lg-row.paid .lg-name, .lg-row.paid .lg-amount { color: var(--ink-2); }
 .lg-row.paid .lg-amount { text-decoration: line-through; }
 .lg-row.add { grid-template-columns: 24px 1fr; color: var(--primary); font-weight: 600; font-size: 14px; }

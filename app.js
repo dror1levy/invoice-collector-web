@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=155';
-import { Data } from './data.js?v=155';
-import { timeChart } from './charts.js?v=155';
-import * as M from './money.js?v=155';
-import { account, matchAll, merge, parseStatement } from './card.js?v=155';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=155';
-import * as S from './orders.js?v=155';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=155';
-import * as Pay from './pay.js?v=155';
-import * as R from './rises.js?v=155';
-import { drawOrder } from './orderpic.js?v=155';
+import { CONFIG } from './config.js?v=156';
+import { Data } from './data.js?v=156';
+import { timeChart } from './charts.js?v=156';
+import * as M from './money.js?v=156';
+import { account, matchAll, merge, parseStatement } from './card.js?v=156';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=156';
+import * as S from './orders.js?v=156';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=156';
+import * as Pay from './pay.js?v=156';
+import * as R from './rises.js?v=156';
+import { drawOrder } from './orderpic.js?v=156';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=155';
+} from './logic.js?v=156';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -2844,13 +2844,19 @@ async function saveMoney(change) {
   m.book = change(m.book);
   m.saving = true; render();
   if (m.dev) { m.saving = false; render(); return; }
-  try {
-    const latest = M.fromJson(await (await drive(`${DRIVE}/${m.id}?alt=media`)).json());
-    m.book = M.merge(latest, m.book);
-    const r = await fetch(`${UPLOAD_API}/${m.id}?uploadType=media&fields=id`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify(M.toJson(m.book)) });
-    if (!r.ok) throw new Error(`Drive ${r.status}`);
-    m.error = null;
-  } catch (e) { m.error = 'השמירה נכשלה: ' + e.message; }
+  // One after the other: an amount changed and at once undone must not reach Drive in the wrong order.
+  const mine = (m.queue ?? Promise.resolve()).then(async () => {
+    try {
+      const latest = M.fromJson(await (await drive(`${DRIVE}/${m.id}?alt=media`)).json());
+      m.book = M.merge(latest, m.book);
+      const r = await fetch(`${UPLOAD_API}/${m.id}?uploadType=media&fields=id`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify(M.toJson(m.book)) });
+      if (!r.ok) throw new Error(`Drive ${r.status}`);
+      m.error = null;
+    } catch (e) { m.error = 'השמירה נכשלה: ' + e.message; }
+  });
+  m.queue = mine;
+  await mine;
+  if (m.queue !== mine) return; // a later save is still on its way, and draws when done
   m.saving = false; render();
 }
 
@@ -5398,8 +5404,102 @@ function ledgerRow(i, sec, b, today, paid, auto) {
     check,
     h('div', { class: 'lg-text' }, h('div', { class: 'lg-name' }, i.title), meta ? h('div', { class: 'lg-meta' + (p ? ' ok' : '') }, meta) : null),
     next ? h('span', { class: 'lg-day', title: 'החיוב הבא' }, ltr(shortDate(next))) : h('span'),
-    h('span', { class: 'lg-amount' }, shown == null ? '—' : money(shown)));
+    amountCell(i, shown));
 }
+
+// --- a line's amount, changed in place (owner, 2026-12-28) ------------------------------------
+// A tap on the amount turns it into a field; a tap anywhere outside (or Enter) saves, Escape leaves it
+// as it was. For 10 seconds after a save an arrow beside the amount takes it back. The edit is kept
+// here and not in the page, which is drawn again when an earlier save comes back.
+const UNDO_MS = 10000;
+let amountEdit = null; // { id, start, input, cell, pressed: null | 'in' | 'out' }
+const amountUndo = new Map(); // item id -> { before, after, until }
+
+/** The amount of a line: a tap edits it; a computed one (VAT, the tax advance) opens the line's editor as the rest of the row. */
+function amountCell(i, shown) {
+  if (amountEdit?.id === i.id) { queueMicrotask(focusAmount); return amountEdit.cell; }
+  const text = shown == null ? '—' : money(shown);
+  if (i.auto) return h('span', { class: 'lg-amount' }, text);
+  const start = (e) => { e.stopPropagation(); editAmount(i.id); };
+  return h('span', { class: 'lg-amount-cell' }, undoButton(i.id),
+    h('span', { class: 'lg-amount quick', role: 'button', tabindex: 0, title: 'עריכה מהירה של הסכום', onclick: start,
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); start(e); } } }, text));
+}
+
+function editAmount(id) {
+  const item = state.money?.book?.items[id];
+  if (!item || item.deleted) return;
+  const start = amountText(item.amount);
+  const input = h('input', { class: 'lg-amount-input', inputmode: 'decimal', enterkeyhint: 'done', autocomplete: 'off', 'aria-label': `סכום: ${item.title}`, value: start, placeholder: '0' });
+  const edit = { id, start, input, pressed: null };
+  edit.cell = h('span', { class: 'lg-amount-cell editing', onclick: (e) => { e.stopPropagation(); input.focus(); } }, input);
+  input.addEventListener('input', () => edit.cell.classList.remove('bad'));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commitAmount(); }
+    if (e.key === 'Escape') { amountEdit = null; render(); }
+  });
+  input.addEventListener('blur', settleAmount);
+  amountEdit = edit;
+  render();
+  focusAmount(); // within the tap itself, or the iPhone doesn't open its keyboard
+  input.select();
+}
+
+function focusAmount() {
+  const input = amountEdit?.input;
+  if (!input?.isConnected || document.activeElement === input) return;
+  const { selectionStart, selectionEnd } = input;
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(selectionStart, selectionEnd);
+}
+
+/** Ends the edit and saves what changed; false when the text is no amount (the field stays, marked). */
+function commitAmount() {
+  const { id, start, input, cell } = amountEdit;
+  const v = num(input.value);
+  if (Number.isNaN(v)) { cell.classList.add('bad'); input.focus(); return false; }
+  amountEdit = null;
+  const item = state.money?.book?.items[id];
+  if (!item || item.deleted || v === num(start)) { render(); return true; }
+  amountUndo.set(id, { before: item.amount ?? null, after: v, until: Date.now() + UNDO_MS });
+  putAmount(id, v);
+  return true;
+}
+const putAmount = (id, amount) => saveMoney((bk) => ({ ...bk, items: { ...bk.items, [id]: { ...bk.items[id], amount, at: Date.now() } } }));
+
+/** The field left without a tap on the page (the keyboard's "done", Tab): saved, unless the page was only drawn again. */
+function settleAmount() {
+  const edit = amountEdit;
+  setTimeout(() => { if (edit && edit === amountEdit && !edit.pressed && document.activeElement !== edit.input) commitAmount(); }, 300);
+}
+
+/** The arrow that takes the last change back, in a ring that runs out with its 10 seconds. */
+function undoButton(id) {
+  const u = amountUndo.get(id), left = u ? u.until - Date.now() : 0;
+  if (left <= 0) { amountUndo.delete(id); return null; }
+  const was = u.before == null ? 'ריק' : money(u.before);
+  const btn = h('button', { class: 'lg-undo', title: `ביטול השינוי (היה ${was})`, 'aria-label': `ביטול השינוי, חזרה ל-${was}`, onclick: (e) => {
+    e.stopPropagation();
+    amountUndo.delete(id);
+    // Changed again meanwhile (the phone, the line's editor): that one stays.
+    if ((state.money?.book?.items[id]?.amount ?? null) === u.after) putAmount(id, u.before); else render();
+  } });
+  btn.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle class="track" cx="16" cy="16" r="14"/><circle class="left" cx="16" cy="16" r="14" pathLength="100" style="animation-delay:${left - UNDO_MS}ms"/><path d="M13 9.5 9 13.5l4 4M9.5 13.5h8a4.5 4.5 0 0 1 0 9H13"/></svg>`;
+  setTimeout(() => btn.remove(), left);
+  return btn;
+}
+
+document.addEventListener('pointerdown', (e) => { if (amountEdit) amountEdit.pressed = amountEdit.cell.contains(e.target) ? 'in' : 'out'; }, true);
+for (const type of ['pointerup', 'pointercancel']) {
+  document.addEventListener(type, () => { const edit = amountEdit; if (edit) setTimeout(() => { edit.pressed = null; settleAmount(); }); }, true);
+}
+// A tap outside only ends the edit, so it doesn't also open a line or tick it as paid; another amount
+// opens at once, an undo works, and what is outside the ledgers (the menu, "back") does its own.
+document.addEventListener('click', (e) => {
+  if (!amountEdit || amountEdit.cell.contains(e.target) || amountEdit.pressed === 'in') return;
+  const inside = e.target.closest?.('.mn'), own = e.target.closest?.('.lg-amount.quick, .lg-undo');
+  if (!commitAmount() || (inside && !own)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 /** A line's editor (ItemEditor): a dialog titled by its section, with delete for a line that exists. */
 function itemEditor(item, sec) {
@@ -6812,6 +6912,7 @@ function watchHead() {
 // The money book is read again when its screens are opened (as the phone's money tab: the phone may have written meanwhile).
 const moneyPath = (hash) => /^#\/(money|balances)\b/.test(hash);
 window.addEventListener('hashchange', (e) => {
+  if (amountEdit && !commitAmount()) amountEdit = null; // left with the browser's "back": saved, if it is an amount
   if (moneyPath(location.hash) && !moneyPath(new URL(e.oldURL).hash)) cashRefresh(); // the employees may have written meanwhile
   if (moneyPath(location.hash) && !moneyPath(new URL(e.oldURL).hash) && state.money?.book && !state.money.dev && !state.money.saving) loadMoney();
   if (!onOrders()) ord.entered = false;
