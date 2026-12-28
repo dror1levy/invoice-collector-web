@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=168';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=169';
 
 const SEPARATOR = '\n';
 
@@ -167,8 +167,24 @@ export class Data {
     if (doc?.invoice_id != null) {
       doc.lines = rows(this.db, `SELECT line_no, description, sku, quantity, unit, unit_price_before_vat, line_total_before_vat, kind
                                 FROM invoice_lines WHERE invoice_id = ? ORDER BY line_no`, [doc.invoice_id]);
+      doc.notes = this.invoiceNotes(doc);
     }
     return doc;
+  }
+
+  /**
+   * An invoice's delivery notes with the lines read from them, for its screen (owner, 2026-12-28), as
+   * the phone's InvoiceService.invoiceNotes; null when its supplier's items don't come from notes.
+   * [driveFileId]: a note taken in as a document (from WhatsApp, shared); [emailId]: one from Gmail.
+   */
+  invoiceNotes(doc) {
+    if (!this.hasNotes || !doc.group?.deliveryNoteLines || EXCLUDED.includes(doc.status) || !['tax_invoice', 'tax_invoice_receipt'].includes(doc.doc_type)) return null;
+    return rows(this.db, `SELECT n.note_number, n.note_date, n.email_date, n.total, n.mime_type, n.email_id, n.raw_extraction, d.drive_file_id
+      FROM delivery_notes n LEFT JOIN documents d ON d.sha256 = n.sha256 WHERE n.invoice_id = ? ORDER BY n.note_date, n.id`, [doc.invoice_id]).map((n) => {
+      let lines = [];
+      try { lines = JSON.parse(n.raw_extraction).lines ?? []; } catch { /* not read */ }
+      return { number: n.note_number, date: n.note_date ?? n.email_date, total: n.total, mimeType: n.mime_type, emailId: n.email_id, driveFileId: n.drive_file_id, lines };
+    });
   }
 
   /** The product lines of a supplier's other invoices (not of [documentId]), for its price rises. */

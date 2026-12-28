@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=168';
-import { Data } from './data.js?v=168';
-import { timeChart } from './charts.js?v=168';
-import * as M from './money.js?v=168';
-import { account, matchAll, merge, parseStatement } from './card.js?v=168';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=168';
-import * as S from './orders.js?v=168';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=168';
-import * as Pay from './pay.js?v=168';
-import * as R from './rises.js?v=168';
-import { drawOrder } from './orderpic.js?v=168';
+import { CONFIG } from './config.js?v=169';
+import { Data } from './data.js?v=169';
+import { timeChart } from './charts.js?v=169';
+import * as M from './money.js?v=169';
+import { account, matchAll, merge, parseStatement } from './card.js?v=169';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=169';
+import * as S from './orders.js?v=169';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=169';
+import * as Pay from './pay.js?v=169';
+import * as R from './rises.js?v=169';
+import { drawOrder } from './orderpic.js?v=169';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=168';
+} from './logic.js?v=169';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -662,9 +662,33 @@ function docView(id) {
       d.status === 'failed' || d.issues.length ? h('section', { class: 'card tone danger' }, h('div', { class: 'card-title' }, iicon('warning', 22), h('h2', {}, 'צריך לבדוק:')),
         d.status === 'failed' && d.error ? h('p', {}, `הקריאה נכשלה: ${d.error}`) : null,
         d.issues.map((x) => h('div', {}, `• ${issueText(x)}`))) : null,
+      notesCard(d.notes),
       notes ? h('section', { class: 'card tone info' }, h('div', { class: 'card-title' }, iicon('info', 22), h('p', {}, `הערות מהקריאה: ${notes}`))) : null,
       risesCard(d),
       reviewCard(d.drive_file_id, e, d.group_id ?? null, d))));
+}
+
+/**
+ * The invoice's delivery notes, as on the phone (owner, 2026-12-28): one kept in Drive is seen here, one
+ * from Gmail opens its email. Connecting and looking for a note is done on the phone, which has them all.
+ */
+function notesCard(notes) {
+  if (!notes) return null;
+  const body = notes.map((n) => {
+    const preview = h('div', { class: 'preview note-preview' });
+    const show = n.driveFileId ? h('button', { class: 'outlined', type: 'button', onclick: () => {
+      show.remove();
+      preview.replaceChildren(h('p', { class: 'muted' }, 'טוען את הקובץ…'));
+      where.append(preview);
+      loadPreview({ drive_file_id: n.driveFileId, mime_type: n.mimeType, file_name: `תעודת משלוח ${n.number ?? ''}` }, preview);
+    } }, 'צפייה בתעודה')
+      : n.emailId ? h('a', { class: 'button outlined', href: `https://mail.google.com/mail/#all/${encodeURIComponent(n.emailId)}`, target: '_blank', rel: 'noopener' }, 'פתח את המייל עם התעודה ↗')
+        : h('span', { class: 'muted' }, 'הקובץ של התעודה נמצא בטלפון.');
+    const where = h('div', { class: 'stack' }, noteRows([n]), show);
+    return where;
+  });
+  return card(notes.length > 1 ? `תעודות משלוח (${notes.length})` : 'תעודת משלוח', notes.length ? body
+    : [pill('לא נמצאה', 'warning'), h('p', { class: 'muted' }, 'עוד לא חוברה תעודת משלוח לחשבונית הזו. מחפשים ומחברים תעודה במסך החשבונית באפליקציה בטלפון.')]);
 }
 
 /** The phone's settings kept with its backup (contact names, the suppliers' VAT choice), read beside the database. */
@@ -807,11 +831,15 @@ function reviewCard(fileId, e, groupId, doc = null) {
   form.append(details, amounts);
 
   // The lines read (collapsed): description, quantity × price, line total.
-  const lines = Array.isArray(e.lines) ? e.lines : [];
-  const linesCard = lines.length ? foldCard(`lines|${fileId}`, [h('h2', {}, `שורות (${lines.length})`)], (open) => (open ? lines.map((l) => h('div', { class: 'line-row' },
+  // A supplier whose invoice has one general item: its delivery notes' lines in its place (owner, 2026-12-28).
+  const noted = (doc?.notes ?? []).flatMap((n) => n.lines);
+  const lines = noted.length ? noted : Array.isArray(e.lines) ? e.lines : [];
+  const lineRows = () => lines.map((l) => h('div', { class: 'line-row' },
     h('div', { class: 'grow' }, h('div', {}, l.description ?? ''),
       l.quantity != null || l.unit_price != null ? h('div', { class: 'muted' }, [l.quantity != null ? ltr(`${qty(+l.quantity)} ×`) : null, l.unit_price != null ? money(+l.unit_price) : null].filter(Boolean).flatMap((x, i) => (i ? [' ', x] : [x]))) : null),
-    h('strong', {}, l.line_total == null ? '' : money(+l.line_total)))) : null)) : null;
+    h('strong', {}, l.line_total == null ? '' : money(+l.line_total))));
+  const linesCard = noted.length ? card(`שורות מתעודת המשלוח (${lines.length})`, lineRows())
+    : lines.length ? foldCard(`lines|${fileId}`, [h('h2', {}, `שורות (${lines.length})`)], (open) => (open ? lineRows() : null)) : null;
 
   const number = (v) => (String(v ?? '').trim() === '' ? null : Number(String(v).replace(/,/g, '')));
   const values = () => {
