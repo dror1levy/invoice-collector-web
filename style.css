@@ -879,6 +879,7 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 @media (max-width: 520px) { .mn-tiles { grid-template-columns: repeat(2, 1fr); } }
 .mn-tile { background: var(--surface-2); border-radius: 12px; padding: 6px 10px; }
 .mn-tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.mn-tile-sum { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
 .mn-sub-actions { flex-wrap: wrap; }
 .mn-sub .cash-entry:first-of-type { border-top: 0; }
 /* The manual advances (owner, 2026-12-16): a section of their own that stands out. */

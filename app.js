@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=160';
-import { Data } from './data.js?v=160';
-import { timeChart } from './charts.js?v=160';
-import * as M from './money.js?v=160';
-import { account, matchAll, merge, parseStatement } from './card.js?v=160';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=160';
-import * as S from './orders.js?v=160';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=160';
-import * as Pay from './pay.js?v=160';
-import * as R from './rises.js?v=160';
-import { drawOrder } from './orderpic.js?v=160';
+import { CONFIG } from './config.js?v=161';
+import { Data } from './data.js?v=161';
+import { timeChart } from './charts.js?v=161';
+import * as M from './money.js?v=161';
+import { account, matchAll, merge, parseStatement } from './card.js?v=161';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=161';
+import * as S from './orders.js?v=161';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=161';
+import * as Pay from './pay.js?v=161';
+import * as R from './rises.js?v=161';
+import { drawOrder } from './orderpic.js?v=161';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=160';
+} from './logic.js?v=161';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -3032,7 +3032,9 @@ function closePart(d, day, ex) {
   const take = () => saveMoney((bk) => ({ ...bk, days: { ...bk.days, [day]: { date: day, register: c.register, debts, note: ex?.note ?? null, at: Date.now() } } }));
   const tile = (label, v) => h('div', { class: 'mn-tile' }, h('div', { class: 'mn-small muted' }, label), h('b', {}, v == null ? '—' : money(v)));
   return h('div', { class: 'mn-sub' }, head,
-    h('div', { class: 'mn-tiles' }, tile('סה"כ קופה', c.register), tile('מתוכם מזומן', c.cash), tile('חובות', c.debts), tile('חוסרים', d.taken ?? 0)),
+    h('div', { class: 'mn-tiles' }, tile('סה"כ קופה', c.register), tile('מתוכם מזומן', c.cash), tile('חובות', c.debts), tile('חוסרים', d.taken ?? 0),
+      // The cash and the debts paid back, summed (owner, 2026-12-27); unknown until the cash is written.
+      h('div', { class: 'mn-tile mn-tile-sum' }, h('div', { class: 'mn-small muted' }, 'סה"כ מזומן וחובות'), h('b', {}, c.cash == null ? '—' : money(Math.round((c.cash + (c.debts ?? 0)) * 100) / 100)))),
     h('div', { class: 'mn-small muted' }, `נסגרה על ידי ${c.mine ? 'אתה' : c.name}${c.at ? ` ב-${hhmm(c.at)}` : ''}`,
       c.edits?.length ? ` · תוקנה על ידי ${c.edits.at(-1).name}` : '', c.note ? ` · ${c.note}` : ''),
     d.taken ? h('div', { class: 'mn-small muted' }, 'בספר החובות כוללים את החוסרים: ', ltr(`${money(c.debts ?? 0)} + ${money(d.taken)} = ${money(debts)}`)) : null,
