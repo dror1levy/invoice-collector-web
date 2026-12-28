@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=178';
-import { Data } from './data.js?v=178';
-import { timeChart } from './charts.js?v=178';
-import * as M from './money.js?v=178';
-import { account, matchAll, merge, parseStatement } from './card.js?v=178';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=178';
-import * as S from './orders.js?v=178';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=178';
-import * as Pay from './pay.js?v=178';
-import * as R from './rises.js?v=178';
-import { drawOrder } from './orderpic.js?v=178';
+import { CONFIG } from './config.js?v=179';
+import { Data } from './data.js?v=179';
+import { timeChart } from './charts.js?v=179';
+import * as M from './money.js?v=179';
+import { account, matchAll, merge, parseStatement } from './card.js?v=179';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=179';
+import * as S from './orders.js?v=179';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=179';
+import * as Pay from './pay.js?v=179';
+import * as R from './rises.js?v=179';
+import { drawOrder } from './orderpic.js?v=179';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=178';
+} from './logic.js?v=179';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -691,9 +691,16 @@ function commandPill(fileId) {
 
 /** [extra]: more of the request (a new product's key, short name or the product it joins). */
 async function sendCommand(fileId, action, fields, group, extra = {}) {
+  await postCommand(await commandsFolder(), fileId, action, fields, group, extra);
+  render();
+}
+
+const commandsFolder = async () => folder('פקודות', await folder('גיבוי', await folder('חשבוניות', 'root')));
+
+/** One request file in [target], the requests' folder; the page is not drawn again. */
+async function postCommand(target, fileId, action, fields, group, extra = {}) {
   const old = state.commands.get(fileId);
   if (old) await fetch(`${DRIVE}/${old.id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
-  const target = await folder('פקודות', await folder('גיבוי', await folder('חשבוניות', 'root')));
   const command = { file: fileId, action, createdAt: new Date().toISOString(), ...(fields ? { fields } : {}), ...(group !== undefined ? { group } : {}), ...extra };
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify({ name: `${fileId}.json`, parents: [target], appProperties: { role: 'command', file: fileId } })], { type: 'application/json' }));
@@ -701,15 +708,19 @@ async function sendCommand(fileId, action, fields, group, extra = {}) {
   const r = await fetch(`${UPLOAD_API}?uploadType=multipart&fields=id`, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
   if (!r.ok) throw new Error(`Drive ${r.status}`);
   state.commands.set(fileId, { id: (await r.json()).id, action, ...extra });
-  render();
 }
 
 async function cancelCommand(fileId) {
+  await dropCommand(fileId);
+  render();
+}
+
+async function dropCommand(fileId) {
   const c = state.commands.get(fileId);
   if (!c) return;
-  await fetch(`${DRIVE}/${c.id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+  const r = await fetch(`${DRIVE}/${c.id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+  if (!r.ok && r.status !== 404) throw new Error(`Drive ${r.status}`);
   state.commands.delete(fileId);
-  render();
 }
 
 // One document (ReviewScreen): the file, its status, group, warnings, then the form to check and approve.
@@ -1733,7 +1744,51 @@ function newProductsView(groupId) {
   return page('products', 'מוצרים חדשים לאישור', waiting.length === 1 ? current.title : null, chips,
     signedIn ? null : card(null, h('p', { class: 'muted' }, signInExpired() ? EXPIRED : 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).')),
     h('p', { class: 'note' }, 'ההחלטות כאן מבוצעות כשהאפליקציה בטלפון תיפתח. אחרי זה המוצר עובר לרשימת המוצרים של הספק ולהזמנות.'),
+    newProductsTogether(current, signedIn),
     current.pending.map((p) => pendingProductCard(current, p, signedIn)));
+}
+
+/**
+ * All of a supplier's new products at once (owner, 2026-12-28): ignored after a question, and taken
+ * back together until the phone does it. Each is a request of its own, as one ignored by itself;
+ * those already decided here stay as decided.
+ */
+function newProductsTogether(s, signedIn) {
+  const idOf = (p) => productCommandId(s.groupId, p.key);
+  const open = s.pending.filter((p) => !state.commands.has(idOf(p)));
+  const ignored = s.pending.filter((p) => state.commands.get(idOf(p))?.action === 'product_ignore');
+  const busy = newProducts.busy;
+  if (!busy && open.length < 2 && ignored.length < 2) return null;
+  const run = async (doing, list, one) => {
+    newProducts.busy = { group: s.groupId, doing, done: 0, of: list.length };
+    render();
+    let failed = null, next = 0;
+    // A few at a time: one by one, a supplier's fifty take a minute.
+    const worker = async () => {
+      while (next < list.length && !failed) {
+        try { await one(list[next++]); newProducts.busy.done++; render(); } catch (e) { failed = e; }
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    const { done, of } = newProducts.busy;
+    newProducts.busy = null;
+    render();
+    if (failed) alert(`נשמרו ${done} מתוך ${of}: ${failed.message}`);
+  };
+  const ignoreAll = async () => {
+    if (!confirm(`להתעלם מכל ${open.length} המוצרים החדשים של ${s.title}? הם לא יופיעו במוצרים של הספק, בהזמנות ובאתר. החשבוניות והרכישות עדיין נספרות. מוצרים חדשים שיגיעו מהספק בהמשך ימתינו לאישור כרגיל.`)) return;
+    let target;
+    try { target = await commandsFolder(); } catch (e) { alert(`לא הצלחתי לשמור את ההחלטה: ${e.message}`); return; }
+    await run('מסמן להתעלמות', open, (p) => postCommand(target, idOf(p), 'product_ignore', undefined, s.groupId, { key: p.key }));
+  };
+  const undoAll = () => run('מחזיר', ignored, (p) => dropCommand(idOf(p)));
+  const mine = busy?.group === s.groupId;
+  const off = !signedIn || !!busy || null;
+  return h('div', { class: 'np-together' },
+    h('span', { class: 'muted grow' }, mine ? `${busy.doing} ${busy.done} מתוך ${busy.of}…`
+      : [open.length ? `${open.length} מוצרים חדשים של ${s.title}` : null, ignored.length ? `${ignored.length} סומנו להתעלמות` : null].filter(Boolean).join(' · ')),
+    ignored.length > 1 ? h('button', { class: 'button tonal', type: 'button', disabled: off, onclick: undoAll }, 'בטל את ההתעלמות') : null,
+    open.length > 1 ? h('button', { class: 'button tonal', type: 'button', disabled: off, onclick: ignoreAll }, 'התעלם מכולם') : null);
 }
 
 function pendingProductCard(s, p, signedIn) {
