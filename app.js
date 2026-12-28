@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=175';
-import { Data } from './data.js?v=175';
-import { timeChart } from './charts.js?v=175';
-import * as M from './money.js?v=175';
-import { account, matchAll, merge, parseStatement } from './card.js?v=175';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=175';
-import * as S from './orders.js?v=175';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=175';
-import * as Pay from './pay.js?v=175';
-import * as R from './rises.js?v=175';
-import { drawOrder } from './orderpic.js?v=175';
+import { CONFIG } from './config.js?v=176';
+import { Data } from './data.js?v=176';
+import { timeChart } from './charts.js?v=176';
+import * as M from './money.js?v=176';
+import { account, matchAll, merge, parseStatement } from './card.js?v=176';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=176';
+import * as S from './orders.js?v=176';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=176';
+import * as Pay from './pay.js?v=176';
+import * as R from './rises.js?v=176';
+import { drawOrder } from './orderpic.js?v=176';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=175';
+} from './logic.js?v=176';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -90,6 +90,17 @@ function modes(options, selected, onSelect) {
 // once. After the hour, "רענן" gets a new token without asking again (the access was already granted).
 let tokenClient;
 const AUTH_KEY = 'auth', SIGNED_IN_KEY = 'signedIn';
+// The Google account that holds the app's data, kept in this browser (never in the code, which is public):
+// every sign-in goes straight to it, without Google's list of accounts (owner, 2026-12-28).
+const ACCOUNT_KEY = 'account';
+/** Learned once the app's backup was found with this sign-in, so a wrong account is never kept. */
+async function rememberAccount() {
+  if (localGet(ACCOUNT_KEY)) return;
+  try {
+    const email = (await (await drive('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')).json()).user?.emailAddress;
+    if (email) localSet(ACCOUNT_KEY, email);
+  } catch (e) { console.warn('account', e); }
+}
 
 function savedToken() {
   try {
@@ -138,7 +149,9 @@ function signIn(extraScope) {
   });
   // A returning user already granted access: Google's window only flashes, no questions.
   const scope = extraScope ? `${SCOPE} ${extraScope}` : undefined;
-  tokenClient.requestAccessToken({ ...(localGet(SIGNED_IN_KEY) === '1' && !extraScope ? { prompt: '' } : {}), ...(scope ? { scope } : {}) });
+  const account = localGet(ACCOUNT_KEY);
+  // With the account known, an empty prompt asks only for access not given yet.
+  tokenClient.requestAccessToken({ ...(account ? { login_hint: account, prompt: '' } : localGet(SIGNED_IN_KEY) === '1' && !extraScope ? { prompt: '' } : {}), ...(scope ? { scope } : {}) });
 }
 
 function signOut() {
@@ -188,16 +201,73 @@ async function drive(url) {
   return r;
 }
 
+/** The phone's last copy of its data in Drive: { id, modifiedTime }, or undefined. */
+async function backupFile() {
+  const q = encodeURIComponent("appProperties has { key='role' and value='database-backup' } and trashed=false");
+  return (await (await drive(`${DRIVE}?q=${q}&fields=files(id,modifiedTime,size)&spaces=drive`)).json()).files?.[0];
+}
+
+/**
+ * The page brings a newer copy by itself (owner, 2026-12-28: an invoice was on the phone for hours and
+ * not here): every few minutes while it is seen, and when it is returned to. What was typed is not
+ * wiped: then "נתונים חדשים" at the top shows the new copy when tapped.
+ */
+const FRESH_EVERY = 3 * 60000;
+let freshAt = 0, freshBusy = false, typed = false;
+async function checkFresh() {
+  if (freshBusy || document.hidden || !state.data || !['drive', 'cache'].includes(state.source) || Date.now() - freshAt < 20000) return;
+  if (!state.token) {
+    state.token = savedToken(); // signed in again in another tab
+    if (!state.token) return;
+    watchExpiry();
+  }
+  freshBusy = true;
+  freshAt = Date.now();
+  try {
+    const file = await backupFile();
+    const newest = state.waiting?.time ?? state.backupTime;
+    if (file && new Date(file.modifiedTime) > new Date(newest)) {
+      const bytes = new Uint8Array(await (await drive(`${DRIVE}/${file.id}?alt=media`)).arrayBuffer());
+      if (!state.data) return; // signed out meanwhile
+      await cache.put(bytes, file.modifiedTime);
+      state.waiting = { bytes, time: file.modifiedTime };
+    }
+    if (state.waiting) {
+      if (typed || document.querySelector('dialog[open]')) offerFresh();
+      else await showFresh();
+    }
+  } catch (e) { console.warn('fresh', e); } finally { freshBusy = false; }
+}
+async function showFresh() {
+  const w = state.waiting;
+  if (!w) return;
+  const y = window.scrollY;
+  typed = false;
+  await open(w.bytes, 'drive', w.time);
+  window.scrollTo(0, y);
+  loadPending();
+  loadPhoneSettings();
+}
+const freshButton = () => h('button', { class: 'reconnect new-data', onclick: showFresh, title: 'הגיע עותק חדש מהטלפון. לחיצה מציגה אותו, ומה שהוקלד בדף הזה ולא נשמר יימחק.' }, 'נתונים חדשים, הצג');
+/** Only the button is added, so the page and what was typed in it stay as they are. */
+function offerFresh() {
+  if (!document.querySelector('.new-data')) document.querySelector('.top-actions')?.prepend(freshButton());
+}
+setInterval(checkFresh, FRESH_EVERY);
+document.addEventListener('visibilitychange', checkFresh);
+window.addEventListener('focus', checkFresh);
+document.addEventListener('input', () => { typed = true; });
+window.addEventListener('hashchange', () => { typed = false; });
+
 async function loadFromDrive() {
   show(loadingView('טוען את הנתונים מ-Drive…'));
   try {
-    const q = encodeURIComponent("appProperties has { key='role' and value='database-backup' } and trashed=false");
-    const list = await (await drive(`${DRIVE}?q=${q}&fields=files(id,modifiedTime,size)&spaces=drive`)).json();
-    const file = list.files?.[0];
+    const file = await backupFile();
     if (!file) { show(errorView('לא נמצא גיבוי של האפליקציה ב-Drive. פתח את האפליקציה בטלפון, והגיבוי ייווצר אחרי הקריאה הבאה.')); return; }
     const bytes = new Uint8Array(await (await drive(`${DRIVE}/${file.id}?alt=media`)).arrayBuffer());
     await cache.put(bytes, file.modifiedTime);
     await open(bytes, 'drive', file.modifiedTime);
+    rememberAccount();
     loadPending();
     loadPhoneSettings();
   } catch (e) {
@@ -222,6 +292,7 @@ async function open(bytes, source, time) {
   state.data = new Data(new SQL.Database(bytes));
   state.source = source;
   state.backupTime = time;
+  state.waiting = null;
   render();
 }
 
@@ -260,7 +331,7 @@ function snail() {
 }
 
 function topBar(active, alerts = null) {
-  const fresh = state.backupTime ? `${state.source === 'dev' ? 'עותק בדיקה מקומי, ' : ''}נתונים מ-${new Date(state.backupTime).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}` : '';
+  const fresh = state.backupTime ? `${state.source === 'dev' ? 'עותק בדיקה מקומי, ' : ''}נתונים מ-${new Date(state.backupTime).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${['drive', 'cache'].includes(state.source) && signInExpired() ? ' · לא מתעדכן עד שמתחברים' : ''}` : '';
   return h('header', { class: 'top' },
     h('div', { class: 'brand' }, h('a', { href: '#/' }, 'ניהול P&G'), snail(), h('span', { class: 'fresh' }, fresh)),
     h('nav', {}, h('a', { href: '#/', class: active === 'invoices' ? 'on' : '' }, 'חשבוניות'), h('a', { href: '#/products', class: active === 'products' ? 'on' : '' }, 'ספקים ומוצרים'),
@@ -268,7 +339,7 @@ function topBar(active, alerts = null) {
       h('a', { href: '#/money', class: active === 'money' ? 'on' : '' }, 'כסף'),
       h('a', { href: '#/orders', class: 'ord-nav' + (active === 'orders' ? ' on' : '') }, 'הזמנות', ordNavBadge()),
       h('a', { href: '#/employees', class: 'emp-nav' + (active === 'employees' ? ' on' : '') }, 'עובדים', active === 'employees' ? null : empNavBadge())),
-    h('div', { class: 'top-actions' }, alerts,
+    h('div', { class: 'top-actions' }, alerts, state.waiting ? freshButton() : null,
       ...(['drive', 'cache'].includes(state.source) ? [
         signInExpired()
           ? h('button', { class: 'reconnect', onclick: () => signIn(), title: 'החיבור ל-Google פג (הוא תקף שעה). לחיצה מחברת שוב בלי שאלות.' }, 'התחבר מחדש')
