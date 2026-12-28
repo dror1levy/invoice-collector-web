@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=170';
-import { Data } from './data.js?v=170';
-import { timeChart } from './charts.js?v=170';
-import * as M from './money.js?v=170';
-import { account, matchAll, merge, parseStatement } from './card.js?v=170';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=170';
-import * as S from './orders.js?v=170';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=170';
-import * as Pay from './pay.js?v=170';
-import * as R from './rises.js?v=170';
-import { drawOrder } from './orderpic.js?v=170';
+import { CONFIG } from './config.js?v=171';
+import { Data } from './data.js?v=171';
+import { timeChart } from './charts.js?v=171';
+import * as M from './money.js?v=171';
+import { account, matchAll, merge, parseStatement } from './card.js?v=171';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=171';
+import * as S from './orders.js?v=171';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=171';
+import * as Pay from './pay.js?v=171';
+import * as R from './rises.js?v=171';
+import { drawOrder } from './orderpic.js?v=171';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=170';
+} from './logic.js?v=171';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6201,6 +6201,7 @@ function orderCard(order, s, fresh) {
       onclick: (e) => { e.stopPropagation(); phoneDialog(sup, false); } }, oicon('person', 20), contact ? h('span', { class: 'ord-contact-name' }, contact) : null) : null);
   const lines = compact
     ? h('div', { class: 'ord-compact' }, order.lines.map((l) => h('button', { class: 'ord-crow', type: 'button', onclick: () => lineDialog(l) },
+      linePhoto(l),
       h('span', { class: 'grow' + (fresh.has(l.report.id) ? ' strong' : '') + (ticked(l.report.id) ? '' : ' off') }, l.title),
       h('span', { class: 'ord-cq' + (l.report.qty == null ? ' faint' : '') }, l.quantity != null ? `× ${S.quantity(l.quantity)}` : '?'))))
     : order.lines.map((l) => orderLine(l, order, s, fresh));
@@ -6212,6 +6213,9 @@ function orderCard(order, s, fresh) {
   return sectionCard({ title: sup?.title ?? ORD_NO_SUPPLIER, trailing }, send, lines);
 }
 
+/** The photo an employee took of a product not in the list; a click opens it large. */
+const linePhoto = (l) => (!l.product && l.report.photo ? picThumb([l.report.photo]) : null);
+
 /** A line of the order: tick, picture, name, low or out, who and when, its note; − quantity +. */
 function orderLine(l, order, s, fresh) {
   const r = l.report, p = l.product, isNew = fresh.has(r.id), on = !ord.skipped.has(r.id);
@@ -6220,7 +6224,7 @@ function orderLine(l, order, s, fresh) {
   return h('div', { class: 'ord-line' + (isNew ? ' new' : ''), role: 'button', tabindex: 0, onclick: () => lineDialog(l) },
     h('input', { type: 'checkbox', class: 'ord-check', checked: on || null, 'aria-label': l.title, onclick: stop,
       onchange: (e) => { if (e.target.checked) ord.skipped.delete(r.id); else ord.skipped.add(r.id); render(); } }),
-    p?.image ? h('img', { class: 'thumb ord-thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+    p?.image ? h('img', { class: 'thumb ord-thumb', src: p.image, alt: '', loading: 'lazy' }) : linePhoto(l),
     h('div', { class: 'ord-line-main' },
       h('div', { class: 'ord-line-head' }, h('span', { class: 'ord-line-title' }, l.title),
         colorTagView(p ? S.productColorTag(p) : S.colorTag(r.text)),
@@ -6287,6 +6291,8 @@ function lineDialog(l) {
   draw();
   ordDialog(l.title, h('div', { class: 'mn-form' },
     p ? h('p', { class: 'muted small' }, `בחשבונית: ${p.name}`) : null,
+    !p && r.photo ? photoStrip([r.photo]) : null,
+    !p && r.code ? h('p', { class: 'muted small' }, 'ברקוד ', h('bdi', { dir: 'ltr' }, r.code)) : null,
     segs,
     h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'נשארו על המדף'), left),
     h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'הערה'), note),

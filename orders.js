@@ -232,6 +232,8 @@ export function stateOf(raw) {
       orderedAt: numOrNull(r.orderedAt), closed: !!r.closed, code: r.code ?? '', to: r.to || null,
       // What was sent to the supplier, and how a product that didn't arrive was settled (receiving.js).
       sentQty: numOrNull(r.sentQty), sentTo: r.sentTo || null, settled: r.settled || null, settledAt: numOrNull(r.settledAt),
+      // Of a product not in the list, taken by the employee who scanned it.
+      photo: r.photo ?? '',
     })),
   };
   const byId = new Map(all.map((p) => [p.id, p]));
@@ -488,7 +490,7 @@ export function devStock() {
     ordered: (b) => { for (const id of b.ids) { const r = report(id); Object.assign(r, { closed: true, orderedAt: Date.now(), sentQty: r.qty ?? (r.pid ? product(r.pid).lastQty : null) ?? null }); } },
     settle: (b) => {
       const r = report(b.id);
-      if (b.how === 'again') data.reports.push({ id: 'r' + ++seq, pid: r.pid, sid: r.sid, text: r.text, level: 'out', qty: b.qty ?? null, by: data.me.name, at: Date.now() });
+      if (b.how === 'again') data.reports.push({ id: 'r' + ++seq, pid: r.pid, sid: r.sid, text: r.text, code: r.code, photo: r.photo, level: 'out', qty: b.qty ?? null, by: data.me.name, at: Date.now() });
       Object.assign(r, { settled: b.how ?? null, settledAt: b.how ? Date.now() : null });
     },
     reopen: (b) => { Object.assign(report(b.id), { closed: false, orderedAt: null }); },
