@@ -249,3 +249,57 @@ test('the versions of a product are under one row, folded when they all came or 
   const groups = modelsOf([r('מעיל Aztec (שחור M)', 0), r('סיכה', 1), r('מעיל Aztec (חאקי S)', 0), r('כובע · ירוק', 1), r('כובע · שחור', 0), r('כפפות (L)', 1)]);
   assert.deepEqual(groups.map((g) => [g.model, g.rows.length, g.same]), [['מעיל Aztec', 2, true], [null, 1, true], ['כובע', 2, false], [null, 1, true]]);
 });
+
+/** A supplier's delivery notes with no invoice yet (data.js waitingNotes): [id, day, {product key: quantity}]. */
+const waiting = (sup, notes) => {
+  const products = supplier(notes.map(([, date, items]) => [date, items])).products;
+  for (const p of products) for (const b of p.purchases) b.documentId = -notes[b.documentId - 100][0];
+  return { ...sup, waiting: { products, notes: notes.map(([id, date]) => ({ documentId: -id, date, number: `T${id}`, total: null, notes: [{ id, date, number: `T${id}`, goods: true }] })) } };
+};
+/** An invoice connected to its notes: their numbers and days. */
+const connected = (sup, ...notes) => ({ ...sup, invoices: sup.invoices.map((inv, i) => (i ? inv : { ...inv, notes: notes.map(([id, date, goods = true]) => ({ id, date, number: `T${id}`, goods })) })) });
+const NONE = supplier([['2026-12-01', { mango: 1 }]]);
+
+test('a delivery note before its invoice: counted by it; the invoice then joins the same delivery and the count stays (owner, 2026-12-28)', () => {
+  const reports = [ordered('g', '1:grape', 8, '2026-12-18'), ordered('a', '1:apple', 5, '2026-12-18'), ordered('g2', '1:grape', 8, '2026-12-23')];
+  const early = run(reports, waiting(NONE, [[7, '2026-12-20', { grape: 6, apple: 5, berry: 2 }]]));
+  assert.deepEqual(told(of(early, '2026-12-18')), ['a: 5/5/- asOrdered', 'g: 8/6/- billLess2', 'u:1:berry: -/2/- extraBill']);
+  assert.deepEqual(told(of(early, '2026-12-23')), ['g2: 8/-/- waiting']);
+  const sent = billsToSend(early, []);
+  assert.deepEqual(sent.map((x) => [x.id, x.number, x.date, x.docs, x.note]), [['1_2026-12-18', 'T7', '2026-12-20', [-7], true]]);
+  // Counted by the note, then its invoice came, after another order was sent.
+  const counted = came('2026-12-18', { g: 6, a: 4, 'u:1:berry': 2 }, { bill: sent[0] });
+  const later = withReceipts(reports, [counted], {}, connected(supplier([['2026-12-25', { grape: 6, apple: 5, berry: 2 }]]), [7, '2026-12-20']));
+  assert.deepEqual(told(of(later, '2026-12-18')), ['a: 5/5/4 charged1', 'g: 8/6/6 sentLess2', 'u:1:berry: -/2/2 extraBoth']);
+  assert.deepEqual(told(of(later, '2026-12-23')), ['g2: 8/-/- waiting']);
+  assert.deepEqual(of(later, '2026-12-18').invoices, [{ documentId: 100, number: 'N0', date: '2026-12-25' }]);
+  assert.deepEqual(billsToSend(later, [counted]).map((x) => [x.id, x.docs, x.note]), [['1_2026-12-18', [100], undefined]]);
+});
+
+test('a note is only of an order something of it was in; one not connected to the invoice that lists the same is not counted twice', () => {
+  const reports = [ordered('g', '1:grape', 8, '2026-12-18')];
+  assert.deepEqual(told(of(run(reports, waiting(NONE, [[7, '2026-12-20', { berry: 5 }]])), '2026-12-18')), ['g: 8/-/- waiting']);
+  // A note from before the order: its invoice still answers by its own day.
+  const inv = connected(supplier([['2026-12-22', { grape: 8 }]]), [7, '2026-12-10']);
+  assert.deepEqual(told(of(run(reports, inv), '2026-12-18')), ['g: 8/8/- asOrdered']);
+  // Not connected, and an invoice lists the same: once.
+  const twice = waiting(supplier([['2026-12-22', { grape: 6 }]]), [[7, '2026-12-20', { grape: 6 }]]);
+  assert.deepEqual(told(of(run(reports, twice), '2026-12-18')), ['g: 8/6/- billLess2']);
+});
+
+test('a note the owner moved keeps its order when the invoice comes; two notes of one invoice, each its own order', () => {
+  const reports = [ordered('g', '1:grape', 5, '2026-12-18'), ordered('b', '1:grape', 5, '2026-12-20')];
+  const moves = { '-7': '1_2026-12-20' };
+  for (const sup of [waiting(NONE, [[7, '2026-12-21', { grape: 5 }]]), connected(supplier([['2026-12-24', { grape: 5 }]]), [7, '2026-12-21'])]) {
+    const r = withReceipts(reports, [], moves, sup);
+    assert.deepEqual([...told(of(r, '2026-12-18')), ...told(of(r, '2026-12-20'))], ['g: 5/-/- waiting', 'b: 5/5/- asOrdered']);
+  }
+  const both = run(reports, connected(supplier([['2026-12-24', { grape: 10 }]]), [7, '2026-12-19'], [8, '2026-12-21']));
+  assert.deepEqual([...told(of(both, '2026-12-18')), ...told(of(both, '2026-12-20'))], ['g: 5/5/- asOrdered', 'b: 5/5/- asOrdered']);
+});
+
+test('a note read by the phone counts before this copy has it, and is known as one', () => {
+  const bill = { number: 'T7', date: '2026-12-20', docs: [-7], note: true, rows: [{ key: 'g', title: 'ענבים', qty: 6 }] };
+  const d = withReceipts([ordered('g', '1:grape', 8, '2026-12-18')], [{ id: '1_2026-12-18', bill }], {}, NONE).deliveries[0];
+  assert.deepEqual([told(d), d.invoices[0].note], [['g: 8/6/- billLess2'], true]);
+});

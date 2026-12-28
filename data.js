@@ -1,7 +1,9 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=176';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=177';
 
 const SEPARATOR = '\n';
+/** A delivery note the goods came with: not an order email, a quote, or a file not read as a note (as the phone's InvoiceService). */
+const GOODS_NOTE = `(sha256 NOT LIKE 'order:%' AND mime_type != 'text/plain' AND COALESCE(raw_extraction, '') LIKE '%"is_delivery_note":true%' AND raw_extraction NOT LIKE '%"is_quote":true%')`;
 
 function rows(db, sql, params = []) {
   const stmt = db.prepare(sql);
@@ -247,8 +249,29 @@ export class Data {
     for (const s of catalog) {
       s.notes = this.noteStats(s.groupId);
       for (const inv of s.invoices) inv.notes = notesOf.get(inv.documentId) ?? [];
+      s.waiting = this.waitingNotes(s.groupId, s.title);
     }
     return (this._catalog = catalog);
+  }
+
+  /**
+   * A supplier's delivery notes with no invoice yet, to count the goods by (owner, 2026-12-28; the phone's
+   * InvoiceService.waitingNotes): {notes, products}, told apart from the invoices and the products, so that no
+   * sum, price or product is of them. A note's document is its own number, negative.
+   */
+  waitingNotes(groupId, title) {
+    if (!this.hasNotes || !this.groups.find((g) => g.id === groupId)?.deliveryNoteLines) return null;
+    const notes = [], lines = [];
+    for (const n of rows(this.db, `SELECT id, note_number, COALESCE(note_date, email_date) AS date, total, raw_extraction FROM delivery_notes
+         WHERE group_id = ? AND status = 'read' AND invoice_id IS NULL AND ${GOODS_NOTE} ORDER BY id`, [groupId])) {
+      let e;
+      try { e = JSON.parse(n.raw_extraction); } catch { continue; }
+      const own = (e.lines ?? []).filter((l) => l.kind === 'product' && l.description?.trim() && !l.description.includes('זיכוי'));
+      if (!own.length) continue;
+      notes.push({ groupId, groupTitle: title, documentId: -n.id, date: n.date, number: n.note_number, amountBeforeVat: null, total: null, notes: [{ id: n.id, number: n.note_number, date: n.date, total: n.total, goods: true }] });
+      for (const l of own) lines.push({ groupId, groupTitle: title, documentId: -n.id, invoiceDate: n.date, invoiceNumber: n.note_number, description: l.description, sku: l.sku, quantity: l.quantity, unitPrice: l.unit_price, lineTotal: l.line_total });
+    }
+    return notes.length ? { notes, products: buildCatalog(lines, [], this.productPacks())[0].products } : null;
   }
 
   /** How each product is sold, as the owner chose (phone's v21; owner, 2026-12-18): group -> key -> pack. */
@@ -288,10 +311,10 @@ export class Data {
   notesByDocument() {
     const out = new Map();
     if (!this.hasNotes) return out;
-    for (const r of rows(this.db, `SELECT i.document_id, n.note_number, n.note_date, n.total FROM delivery_notes n
+    for (const r of rows(this.db, `SELECT i.document_id, n.id, n.note_number, n.note_date, n.total, n.id IN (SELECT id FROM delivery_notes WHERE ${GOODS_NOTE}) AS goods FROM delivery_notes n
          JOIN invoices i ON i.id = n.invoice_id WHERE n.invoice_id IS NOT NULL ORDER BY n.note_date, n.id`)) {
       if (!out.has(r.document_id)) out.set(r.document_id, []);
-      out.get(r.document_id).push({ number: r.note_number, date: r.note_date, total: r.total });
+      out.get(r.document_id).push({ id: r.id, number: r.note_number, date: r.note_date, total: r.total, goods: !!r.goods });
     }
     return out;
   }

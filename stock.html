@@ -5215,8 +5215,10 @@
         return d;
       } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, לא נשמר. נסה שוב' : e.message); return null; }
     }
+    /** What the delivery is counted by: a delivery note until its invoice comes (owner, 2026-12-28). */
+    const paperOf = (d) => (d.bill?.note ? { the: 'תעודת המשלוח', col: 'תעודת משלוח', only: 'רק בתעודה', not: 'לא בתעודה' } : { the: 'החשבונית', col: 'חשבונית', only: 'רק בחשבונית', not: 'לא בחשבונית' });
     /** The invoice may come after the count was saved (owner, 2026-12-26): it can still be photographed. */
-    const goodsLate = (d) => d.done && !d.bill && (!d.photo || (d.photo.failed && d.photo.more));
+    const goodsLate = (d) => d.done && (!d.bill || d.bill.note) && (!d.photo || (d.photo.failed && d.photo.more));
     /** Opens a delivery to count: as it was marked before (what only the invoice added since is not known), else all of it as expected. */
     function goodsCount(d) {
       const was = new Map((d.came?.items ?? []).map((i) => [i.key, i.qty]));
@@ -5241,7 +5243,7 @@
         h('div', { class: 'gd-top' }, h('h2', {}, goodsName(d)), h('span', {}, `הוזמן ב-${ddmm(d.day)}`)),
         h('div', {}, d.bill ? (n === 1 ? 'מוצר אחד אמור להגיע' : `${n} מוצרים אמורים להגיע`) : n === 1 ? 'הוזמן מוצר אחד' : `הוזמנו ${n} מוצרים`),
         // A supplier whose invoices list no products is always counted by the order: nothing to say of the invoice.
-        !d.compares ? null : d.bill ? h('span', { class: 'gd-tag in' }, d.bill.photo ? 'החשבונית כבר צולמה' : 'החשבונית במערכת, לא צריך לצלם') : h('span', { class: 'gd-tag' }, d.photo ? 'החשבונית צולמה ולא נקראה, סופרים לפי ההזמנה' : 'אין חשבונית. אם יש בארגז, מצלמים'),
+        !d.compares ? null : d.bill ? h('span', { class: 'gd-tag in' }, d.bill.note ? 'תעודת המשלוח במערכת, סופרים לפיה' : d.bill.photo ? 'החשבונית כבר צולמה' : 'החשבונית במערכת, לא צריך לצלם') : h('span', { class: 'gd-tag' }, d.photo ? 'החשבונית צולמה ולא נקראה, סופרים לפי ההזמנה' : 'אין חשבונית. אם יש בארגז, מצלמים'),
         h('div', { class: 'gd-acts' },
           // "All of it came" is only inside, after the products were seen (owner, 2026-12-26).
           d.bill || d.photo ? h('button', { class: 'dark', onclick: () => goodsCount(d) }, 'לבדוק מוצרים')
@@ -5303,7 +5305,7 @@
     }
     function goodsBill(d) {
       const pick = billPickers(d, false);
-      return [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, d.done ? 'הגיעה חשבונית?' : 'יש חשבונית בארגז?'), h('p', {}, d.done ? (d.compares ? 'מצלמים אותה, והספירה ששמרת מושווית אליה.' : 'מצלמים אותה, והיא נשמרת עם ההזמנה.') : d.compares ? 'מצלמים אותה קודם, ואז סופרים לפי מה שכתוב בה.' : 'מצלמים אותה קודם, ואז סופרים לפי ההזמנה.')),
+      return [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, d.done ? 'הגיעה חשבונית?' : 'יש חשבונית בארגז?'), h('p', {}, d.done ? (d.compares && !d.bill ? 'מצלמים אותה, והספירה ששמרת מושווית אליה.' : 'מצלמים אותה, והיא נשמרת עם ההזמנה.') : d.compares ? 'מצלמים אותה קודם, ואז סופרים לפי מה שכתוב בה.' : 'מצלמים אותה קודם, ואז סופרים לפי ההזמנה.')),
         h('div', { class: 'gd-col' }, pick(true, 'צלם חשבונית', 'gd-big dark'), pick(false, 'בחר תמונה או קובץ', 'gd-big'),
           h('button', { class: 'gd-link', onclick: () => goodsCount(d) }, d.done ? 'לספירה ששמרת' : 'אין חשבונית, לספור לפי ההזמנה'))];
     }
@@ -5316,7 +5318,7 @@
     function goodsCounting() {
       const gd = s.gd, { d } = gd;
       const step = (now, by) => Math.max(0, Math.round(((now ?? 0) + by) * 100) / 100);
-      const isBilled = !!d.bill;
+      const isBilled = !!d.bill, paper = paperOf(d);
       // Ordered, on the invoice, came: [ordered] null: not ordered, [billed] null: not on an invoice; '?' where the number is not known.
       const cell = (v, cls) => h('td', { class: `q ${cls ?? ''}` }, h('b', { class: v == null ? 'none' : null }, v ?? '–'));
       const row = (x, title, note, { ordered, billed }, qty, set) => {
@@ -5336,10 +5338,10 @@
       const total = (list) => Math.round(list.reduce((t, q) => t + (+q || 0), 0) * 100) / 100;
       const table = () => h('table', { class: 'gd-table' },
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'מוצר'), h('th', { scope: 'col', class: 'q' }, 'הוזמן', h('small', {}, ddmm(d.day))),
-          isBilled ? h('th', { scope: 'col', class: 'q' }, 'חשבונית', d.bill.number ? h('small', {}, d.bill.number) : null) : null, h('th', { scope: 'col', class: 'in' }, 'הגיע', h('small', {}, 'מתקנים כאן')))),
+          isBilled ? h('th', { scope: 'col', class: 'q' }, paper.col, d.bill.number ? h('small', {}, d.bill.number) : null) : null, h('th', { scope: 'col', class: 'in' }, 'הגיע', h('small', {}, 'מתקנים כאן')))),
         h('tbody', {},
-          d.expected.map((x) => row(x, goodsTitle(x), x.extra ? 'רק בחשבונית' : null, { ordered: x.extra ? null : x.ordered ?? '?', billed: x.qty ?? '?' }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
-          d.absent.map((x) => row(x, goodsTitle(x), 'לא בחשבונית', { ordered: x.qty ?? '?', billed: 0 }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
+          d.expected.map((x) => row(x, goodsTitle(x), x.extra ? paper.only : null, { ordered: x.extra ? null : x.ordered ?? '?', billed: x.qty ?? '?' }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
+          d.absent.map((x) => row(x, goodsTitle(x), paper.not, { ordered: x.qty ?? '?', billed: 0 }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
           gd.others.map((o, i) => row(o, o.pid ? goodsTitle(o) : o.title, 'נוסף בספירה', { ordered: null, billed: null }, o.qty, (v) => { if (v === 0) gd.others.splice(i, 1); else o.qty = v; }))),
         h('tfoot', {}, h('tr', {}, h('td', {}, 'סה"כ יחידות'), h('td', { class: 'q' }, total([...d.expected.map((x) => x.ordered), ...d.absent.map((x) => x.qty)])),
           isBilled ? h('td', { class: 'q' }, total(d.expected.map((x) => x.qty))) : null, h('td', { class: 'in' }, total([...Object.values(gd.counts), ...gd.others.map((o) => o.qty)])))));
@@ -5348,7 +5350,7 @@
         // Asked with the number of units: all of it is expected to begin with, so a save without counting says so too.
         const seen = [...Object.values(gd.counts), ...gd.others.map((o) => o.qty)].filter((q) => q !== 0);
         const units = Math.round(seen.reduce((t, q) => t + (q ?? 0), 0) * 100) / 100, blind = seen.filter((q) => q == null).length;
-        if (!confirm(`ספרת ${units === 1 ? 'יחידה אחת' : `${units} יחידות`} ב${seen.length === 1 ? 'מוצר אחד' : `-${seen.length} מוצרים`}?\n${off ? (off === 1 ? 'יש הבדל אחד.' : `יש ${off} הבדלים.`) : blind ? '' : `הכול לפי ${d.bill ? 'החשבונית' : 'ההזמנה'}, בלי שינוי.`}${blind ? (blind === 1 ? ' מוצר אחד בלי כמות.' : ` ${blind} מוצרים בלי כמות.`) : ''}`)) return;
+        if (!confirm(`ספרת ${units === 1 ? 'יחידה אחת' : `${units} יחידות`} ב${seen.length === 1 ? 'מוצר אחד' : `-${seen.length} מוצרים`}?\n${off ? (off === 1 ? 'יש הבדל אחד.' : `יש ${off} הבדלים.`) : blind ? '' : `הכול לפי ${d.bill ? paper.the : 'ההזמנה'}, בלי שינוי.`}${blind ? (blind === 1 ? ' מוצר אחד בלי כמות.' : ` ${blind} מוצרים בלי כמות.`) : ''}`)) return;
         btn.disabled = true;
         const items = Object.entries(gd.counts).map(([key, qty]) => ({ key, qty }));
         if (await goodsCall('arrived', { id: d.id, items, others: gd.others.filter((o) => o.qty) })) { s.gd = { id: d.id, step: 'saved' }; render(); scrollTo(0, 0); } else btn.disabled = false;
@@ -5357,7 +5359,7 @@
       return [
         gd.ready ? h('div', { class: 'banner' }, h('div', { class: 't' }, 'החשבונית נקראה. אפשר לספור לפיה.'),
           h('div', { class: 'acts' }, h('button', { onclick: () => goodsCount(goodsOf(d.id)) }, 'לספור לפי החשבונית'), h('button', { onclick: () => { gd.ready = false; render(); } }, 'להמשיך כך'))) : null,
-        h('p', { class: 'gd-say' }, `${d.done && d.bill ? 'הספירה ששמרת, מול החשבונית' : d.bill ? (d.bill.photo ? 'המספרים לפי החשבונית שצולמה' : 'המספרים לפי החשבונית') : d.photo?.failed ? 'החשבונית לא נקראה, אז המספרים לפי ההזמנה' : 'המספרים לפי ההזמנה'}. מתקנים רק מה ששונה.`),
+        h('p', { class: 'gd-say' }, `${d.done && d.bill ? `הספירה ששמרת, מול ${paper.the}` : d.bill ? `המספרים לפי ${paper.the}${d.bill.photo ? ' שצולמה' : ''}` : d.photo?.failed ? 'החשבונית לא נקראה, אז המספרים לפי ההזמנה' : 'המספרים לפי ההזמנה'}. מתקנים רק מה ששונה.`),
         table(),
         gd.adding ? goodsOther(gd) : h('button', { class: 'gd-link start', onclick: () => { gd.adding = true; render(); document.getElementById('gq')?.focus(); } }, '+ הוסף מוצר שלא ברשימה'),
         goodsLate(d) ? pick(true, 'הגיעה חשבונית? לצלם אותה', 'gd-link start') : null,

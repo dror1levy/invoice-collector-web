@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=176';
-import { Data } from './data.js?v=176';
-import { timeChart } from './charts.js?v=176';
-import * as M from './money.js?v=176';
-import { account, matchAll, merge, parseStatement } from './card.js?v=176';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=176';
-import * as S from './orders.js?v=176';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=176';
-import * as Pay from './pay.js?v=176';
-import * as R from './rises.js?v=176';
-import { drawOrder } from './orderpic.js?v=176';
+import { CONFIG } from './config.js?v=177';
+import { Data } from './data.js?v=177';
+import { timeChart } from './charts.js?v=177';
+import * as M from './money.js?v=177';
+import { account, matchAll, merge, parseStatement } from './card.js?v=177';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=177';
+import * as S from './orders.js?v=177';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=177';
+import * as Pay from './pay.js?v=177';
+import * as R from './rises.js?v=177';
+import { drawOrder } from './orderpic.js?v=177';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=176';
+} from './logic.js?v=177';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6618,8 +6618,16 @@ const VERDICT = {
   notOnInvoice: () => 'הוזמן ולא מופיע בחשבונית', billLess: (n) => `בחשבונית ${n} פחות`, billMore: (n) => `בחשבונית ${n} יותר`,
   notCame: () => 'לא הגיע', missing: (n) => (n === '1' ? 'חסר אחד' : `חסרים ${n}`), cameMore: (n) => (n === '1' ? 'הגיע אחד יותר' : `הגיעו ${n} יותר`),
 };
+/** The same against a delivery note, whose invoice didn't come yet (owner, 2026-12-28): nothing was charged. */
+const NOTE_VERDICT = {
+  charged: (n) => (n === '1' ? 'אחד מהתעודה לא הגיע' : `${n} מהתעודה לא הגיעו`),
+  moreThanBill: (n) => (n === '1' ? 'הגיע אחד יותר מבתעודה' : `הגיעו ${n} יותר מבתעודה`),
+  notOnBill: () => 'הגיע, ולא מופיע בתעודה', neither: () => 'הגיע, אבל לא הוזמן ולא מופיע בתעודה',
+  extraBoth: () => 'הגיע ומופיע בתעודה, אבל לא הוזמן', extraBill: () => 'בתעודה, אבל לא הוזמן',
+  notOnInvoice: () => 'הוזמן ולא מופיע בתעודה', billLess: (n) => `בתעודה ${n} פחות`, billMore: (n) => `בתעודה ${n} יותר`,
+};
 // What the label says already is not said again.
-const verdictText = (v) => (['ok', 'missing', 'cameMore'].includes(v.kind) ? null : VERDICT[v.kind](v.n == null ? null : S.quantity(v.n)));
+const verdictText = (v, note) => (['ok', 'missing', 'cameMore'].includes(v.kind) ? null : ((note && NOTE_VERDICT[v.kind]) || VERDICT[v.kind])(v.n == null ? null : S.quantity(v.n)));
 function receivingTab(s) {
   if (!state.data) return [sectionCard({ tone: 'info' }, h('p', {}, 'החשבוניות עוד לא נטענו.'))];
   const r = receiving(s, state.data.catalog(), state.data.mergeTargets(), Date.now(), ord.receipts ?? [], ord.moves ?? {});
@@ -6638,13 +6646,15 @@ function receivingTab(s) {
 }
 
 const isBilled = (d) => d.invoices.length > 0;
+/** Counted by a delivery note only: the invoice didn't come yet. */
+const isNoted = (d) => !!d.invoices.at(-1)?.note;
 /** A delivery in one line. */
 function deliverySub(d) {
   const n = d.rows.filter((x) => x.problem).length;
   if (d.state === 'problem') return `${n === 1 ? 'מוצר אחד לא תואם' : `${n} מוצרים לא תואמים`}, הוזמן ${dayText(d.day)}`;
   if (d.closed) return `הוזמן ${dayText(d.day)}, טופל`;
-  if (d.came) return d.compares && !isBilled(d) ? 'סומן מה הגיע, החשבונית עוד לא התקבלה' : `הוזמן ${dayText(d.day)}, הגיע`;
-  return `הוזמן ${dayText(d.day)}, ${!d.compares ? 'בדרך' : isBilled(d) ? 'החשבונית התקבלה' : d.unread ? 'החשבונית התקבלה, המוצרים לא נקראו' : 'החשבונית עוד לא התקבלה'}`;
+  if (d.came) return d.compares && (!isBilled(d) || isNoted(d)) ? 'סומן מה הגיע, החשבונית עוד לא התקבלה' : `הוזמן ${dayText(d.day)}, הגיע`;
+  return `הוזמן ${dayText(d.day)}, ${!d.compares ? 'בדרך' : isNoted(d) ? 'תעודת המשלוח התקבלה' : isBilled(d) ? 'החשבונית התקבלה' : d.unread ? 'החשבונית התקבלה, המוצרים לא נקראו' : 'החשבונית עוד לא התקבלה'}`;
 }
 /** Its stages, as small dots: ordered, on the invoice, came; red where something doesn't match. */
 function deliveryDots(d) {
@@ -6658,13 +6668,13 @@ function deliveryDots(d) {
 function deliveryView(d, r) {
   const n = d.rows.filter((x) => x.problem).length;
   const say = n ? (d.came ? `${n} מתוך ${d.rows.length} מוצרים לא תואמים` : `${n === 1 ? 'הבדל אחד' : `${n} הבדלים`}, עוד לפני שהסחורה הגיעה`)
-    : d.came ? (d.compares && !isBilled(d) ? 'סומן מה הגיע. כשתיכנס חשבונית, היא תושווה לבד.' : 'הכול תואם') : isBilled(d) ? 'החשבונית כמו ההזמנה, מחכים לסחורה' : 'מחכים לסחורה';
+    : d.came ? (d.compares && !isBilled(d) ? 'סומן מה הגיע. כשתיכנס חשבונית, היא תושווה לבד.' : isNoted(d) ? 'הכול תואם לתעודת המשלוח. כשתיכנס החשבונית, היא תושווה לבד.' : 'הכול תואם') : isNoted(d) ? 'תעודת המשלוח כמו ההזמנה, מחכים לסחורה' : isBilled(d) ? 'החשבונית כמו ההזמנה, מחכים לסחורה' : 'מחכים לסחורה';
   const missing = missingRows(d), units = Math.round(missing.reduce((t, x) => t + shortOf(x, gotNow(d, x)), 0) * 100) / 100, unsaved = Object.keys(cameEdits(d)).length > 0;
   const movable = [...d.invoices, d.unread].filter((x) => x?.documentId != null);
   return h('article', { class: 'rcv-main' },
     h('header', {}, h('div', {}, h('h2', {}, d.supplier ?? ORD_NO_SUPPLIER), h('p', {}, say)),
       movable.length ? h('div', { class: 'rcv-move' }, movable.map((x) => h('button', { class: 'text', type: 'button', onclick: () => moveInvoice(d, x, r) },
-        movable.length > 1 ? `חשבונית ${x.number ?? dayText(x.date)} לא נכונה? העבר` : 'חשבונית לא נכונה? העבר להזמנה אחרת'))) : null),
+        movable.length > 1 ? `${x.note ? 'תעודה' : 'חשבונית'} ${x.number ?? dayText(x.date)} לא נכונה? העבר` : `${x.note ? 'תעודת משלוח' : 'חשבונית'} לא נכונה? העבר להזמנה אחרת`))) : null),
     d.unread ? h('p', { class: 'rcv-note' }, h('a', { href: `#/doc/${d.unread.documentId}` }, `חשבונית ${d.unread.number ?? ''} מ-${dayText(d.unread.date)}`), ' נקלטה, אבל המוצרים שלה לא נקראו.') : null,
     d.photo?.failed && !isBilled(d) ? h('p', { class: 'rcv-note' }, `${d.photo.by} העלה חשבונית שלא נקראה. היא תיקלט בטלפון שלך כרגיל.`) : null,
     deliveryTable(d),
@@ -6741,7 +6751,7 @@ function deliveryTable(d) {
   };
   const image = (x) => { const src = ord.state.product(x.pid)?.image; return src ? h('img', { class: 'thumb', src, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }); };
   const noteOf = (x) => [x.settled ? RCV_SETTLED[x.settled] : null,
-    x.line ? null : x.billed ? 'רק בחשבונית' : 'נוסף בספירה', x.handwritten ? 'נכתב ידנית' : null, x.unnamed && x.billed != null ? 'הסוג לא כתוב בחשבונית' : null].filter(Boolean).join(' · ');
+    x.line ? null : x.billed ? (isNoted(d) ? 'רק בתעודה' : 'רק בחשבונית') : 'נוסף בספירה', x.handwritten ? 'נכתב ידנית' : null, x.unnamed && x.billed != null ? `הסוג לא כתוב ב${isNoted(d) ? 'תעודה' : 'חשבונית'}` : null].filter(Boolean).join(' · ');
   const acts = (rows) => {
     const due = rows.filter((x) => !x.settled && shortOf(x, gotNow(d, x)) > 0), again = due.filter((x) => !x.again), n = sum(again.map((x) => shortOf(x, gotNow(d, x))));
     return !due.length ? [] : [again.length ? h('button', { class: 'primary', type: 'button', onclick: () => settleRows(d, again, 'again') }, `להזמין שוב ${S.quantity(n)}`) : pill('כבר בהזמנה הבאה', 'neutral'),
@@ -6750,7 +6760,7 @@ function deliveryTable(d) {
   const more = (rows, says, page) => h('tr', { class: 'more' }, h('td', { colspan: cols }, says ? h('p', {}, says) : null,
     h('div', { class: 'acts' }, acts(rows), page ? h('button', { class: 'text', type: 'button', onclick: page }, 'לדף המוצר') : null)));
   const row = (x, sub) => {
-    const key = `${d.id}|${x.key}`, open = !!opened[key], t = tone(x), note = noteOf(x), page = productOpener(x.pid), says = x.key in cameEdits(d) ? null : verdictText(x.verdict);
+    const key = `${d.id}|${x.key}`, open = !!opened[key], t = tone(x), note = noteOf(x), page = productOpener(x.pid), says = x.key in cameEdits(d) ? null : verdictText(x.verdict, isNoted(d));
     const has = says || page || acts([x]).length;
     const name = [h('span', { class: 'name' }, sub ? x.title.slice(sub.length).replace(/^[\s·(]+|\)$/g, '') : x.title), note ? h('small', {}, note) : null];
     return [h('tr', { class: [open ? 'open' : '', sub ? 'sub' : ''].join(' ') },
@@ -6769,11 +6779,11 @@ function deliveryTable(d) {
     open && acts(g.rows).length ? more(g.rows) : null, ...(open ? g.rows.flatMap((x) => row(x, g.model)) : [])];
   });
   const inv = d.invoices.at(-1);
-  const invText = inv && (inv.number || (inv.date ? dayText(inv.date) : 'לחשבונית'));
+  const invText = inv && (inv.number || (inv.date ? dayText(inv.date) : inv.note ? '' : 'לחשבונית'));
   const head = (title, sub, cls) => h('th', { scope: 'col', class: cls }, title, h('small', {}, sub));
   return h('table', { class: 'rcv-table' },
     h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'מוצר'), head('הזמנתי', dayText(d.day), 'q'),
-      billed ? head('חשבונית', inv.documentId != null ? h('a', { href: `#/doc/${inv.documentId}` }, invText, d.invoices.length > 1 ? ` +${d.invoices.length - 1}` : null) : inv.photo ? `צילום של ${d.photo.by}` : invText, 'q') : null,
+      billed ? head(inv.note ? 'תעודת משלוח' : 'חשבונית', inv.documentId > 0 ? h('a', { href: `#/doc/${inv.documentId}` }, invText, d.invoices.length > 1 ? ` +${d.invoices.length - 1}` : null) : inv.photo ? `צילום של ${d.photo.by}` : invText, 'q') : null,
       head('הגיע', d.came ? `${d.came.by}, ${dayText(dayOf(d.came.at))} ${new Date(d.came.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : 'עוד לא סומן', 'in'))),
     h('tbody', {}, body),
     h('tfoot', {}, h('tr', {}, h('td', {}, 'סה"כ יחידות'), h('td', { class: 'q' }, S.quantity(sum(d.rows.map((x) => x.ordered)))), billed ? h('td', { class: 'q' }, S.quantity(sum(d.rows.map((x) => x.billed)))) : null,
@@ -6788,7 +6798,7 @@ function moveInvoice(d, inv, r) {
     if (id) ord.delivery = id;
     await ordChange('billMove', { invoice: inv.documentId, id });
   };
-  ordDialog(`חשבונית ${inv.number ?? ''} מ-${dayText(inv.date)}`,
+  ordDialog(`${inv.note ? 'תעודת משלוח' : 'חשבונית'} ${inv.number ?? ''} מ-${dayText(inv.date)}`,
     h('div', { class: 'rcv-pick' }, h('p', {}, others.length ? 'לאיזו הזמנה היא שייכת?' : 'אין הזמנה אחרת לספק הזה.'),
       others.map((x) => dlgButton(h('span', {}, h('b', {}, `הוזמן ${dayText(x.day)}`), h('span', { class: 'muted' }, x.rows.filter((y) => y.line).slice(0, 3).map((y) => y.title).join(', '))), move(x.id), 'rcv-item')),
       ord.moves?.[inv.documentId] ? dlgButton('לפי ההתאמה האוטומטית', move(null)) : null),

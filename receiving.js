@@ -4,7 +4,10 @@
 // An order is the reports sent to a supplier together (web/orders.js); an invoice's products come from
 // the invoices' catalog (logic.js). The two are matched by the product: the shared list's id is the
 // supplier's group and the catalog's key.
-import { normalize, root, shown, shortName } from './orders.js?v=176';
+//
+// A delivery note whose invoice didn't come yet (data.js waitingNotes) stands for it (owner, 2026-12-28);
+// once the invoice is there, connected to the note, it answers the same order.
+import { normalize, root, shown, shortName } from './orders.js?v=177';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
@@ -17,14 +20,18 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The products on each invoice of a supplier: document id -> unit id -> {name, quantity (as the invoice counts), units, packs}. */
 function arrivalsOf(sup, s, aliases) {
-  const out = new Map(), names = new Map();
-  for (const p of [...sup.products, ...(sup.pending ?? [])]) {
+  const out = new Map(), names = new Map(), units = new Map();
+  const billed = [...sup.products, ...(sup.pending ?? [])];
+  for (const [n, p] of [...billed, ...(sup.waiting?.products ?? [])].entries()) {
     const ids = [p.key, ...(p.formerKeys ?? [])].flatMap((k) => [aliases?.get(k), k]).filter(Boolean).map((k) => `${sup.groupId}:${String(k).slice(0, 100)}`);
-    const known = ids.map((id) => s.product(id)).find(Boolean);
+    // On a note: the product the invoices already know it as, by its key or its name.
+    const same = n < billed.length ? null : ids.map((id) => units.get(id)).find(Boolean) ?? names.get(normalize(p.name));
+    const known = ids.map((id) => s.product(id)).find(Boolean) ?? (same ? s.product(same) : null);
     // Not a product (shipping, a deposit): nothing to compare.
     if (known?.ignored) continue;
-    const unit = known?.id ?? ids[0];
-    names.set(normalize(p.name), unit);
+    const unit = known?.id ?? same ?? ids[0];
+    for (const id of ids) if (!units.has(id)) units.set(id, unit);
+    if (!same) names.set(normalize(p.name), unit);
     for (const b of p.purchases) {
       // An order email is not goods that came; a credit is goods that went back.
       if (b.orderNumber || (b.quantity != null && b.quantity <= 0)) continue;
@@ -101,30 +108,50 @@ function findUnit(d, s, names) {
 const orderedAgain = (d, all, today) => all.some((x) => x !== d && x.at > d.at && x.day <= today && x.product?.id != null && x.product.id === d.product?.id
   && (x.sid !== d.sid || (d.missed != null && d.missed <= x.day)));
 
-/** [inv] came without [d], or without all of it: the first such invoice counts for ordering again. */
-function miss(d, inv) { d.missed ??= inv.date; }
+/** An invoice of [date] came without [d], or without all of it: the first such invoice counts for ordering again. */
+function miss(d, date) { d.missed ??= date; }
 
-/** One invoice against the lines still waiting for its supplier ([mine]); [forced]: the owner said it is of these. Marks what is on it. */
-function applyInvoice(inv, items, mine, all, forced) {
-  const before = mine.filter((d) => !d.done && (forced || (d.day <= inv.date && !(d.settled && d.settledDay < inv.date))));
-  if (!before.length) return;
+/** The day the goods of an invoice were sent: that of its last delivery note; null when it has none. */
+const sentOn = (inv) => (inv.notes ?? []).filter((n) => n.goods && n.date).map((n) => n.date).sort().at(-1) ?? null;
+/** Where the owner said an invoice belongs, also when that was said of its delivery note, before the invoice came. */
+const movedTo = (inv, moves) => moves[inv.documentId] ?? (inv.notes ?? []).map((n) => moves[-n.id]).find(Boolean);
+/** A note may come this long before its invoice, or this long after it (the phone's DeliveryNoteMatcher). */
+const NOTE_BEFORE = 21, NOTE_AFTER = 4;
+/** A note that was not connected to its invoice, though one that lists the same came: not counted twice. */
+function isBilled(note, invoices, byDocument) {
+  const items = [...(byDocument.get(note.documentId)?.keys() ?? [])];
+  return invoices.some((inv) => {
+    const days = Math.round((Date.parse(inv.date) - Date.parse(note.date)) / 864e5), on = byDocument.get(inv.documentId);
+    return !inv.notes?.length && days >= -NOTE_AFTER && days <= NOTE_BEFORE && !!on && items.filter((i) => on.has(i)).length * 2 > items.length;
+  });
+}
+
+/**
+ * One invoice against the lines still waiting for its supplier ([mine]), as of [date]; [forced]: the owner said
+ * it is of these. Marks what is on it. By the day of a delivery note ([noted]) it is only of an order something
+ * of it was in. Returns whether it answered an order.
+ */
+function applyInvoice(inv, items, mine, all, forced, date = inv.date, noted = false) {
+  const before = mine.filter((d) => !d.done && (forced || (d.day <= date && !(d.settled && d.settledDay < date))));
+  if (!before.length) return false;
   // Its lines were not read (or it lists none): nothing is told by it.
   if (!items?.size) {
+    if (noted) return false;
     const of = before.findLast((d) => !d.shipment.invoices.length);
     if (of) of.shipment.unread = { documentId: inv.documentId, number: inv.number, date: inv.date };
-    return;
+    return false;
   }
   for (const d of before) {
     const unit = items.has(d.unit) ? null : d.general.find((u) => items.has(u));
     if (unit) { d.unit = unit; d.unnamed = true; }
   }
   // An order sent on the invoice's own day is this invoice's only when something of it is there.
-  const sameDay = new Set(before.filter((d) => d.day === inv.date && items.has(d.unit)).map((d) => d.at));
-  const open = forced ? before : before.filter((d) => d.day < inv.date || sameDay.has(d.at));
+  const sameDay = new Set(before.filter((d) => d.day === date && items.has(d.unit)).map((d) => d.at));
+  const open = forced ? before : before.filter((d) => d.day < date || sameDay.has(d.at));
   const matched = open.filter((d) => items.has(d.unit));
   // Nothing of it was ordered, and every order here was already answered by another invoice: it was
   // ordered some other way (a call to the supplier).
-  if (!matched.length && !(forced ? open.length : open.some((d) => d.missed == null))) return;
+  if (!matched.length && (noted || !(forced ? open.length : open.some((d) => d.missed == null)))) return false;
 
   // The orders it answers: those that got something of it, else the oldest not answered yet.
   const shipments = new Set(), extra = [];
@@ -133,31 +160,32 @@ function applyInvoice(inv, items, mine, all, forced) {
     if (!lines.length) { extra.push(item); continue; }
     // What was ordered again since is not expected from the first order, but may still come by it.
     const [late, due] = [[], []];
-    for (const d of lines) (orderedAgain(d, all, inv.date) ? late : due).push(d);
+    for (const d of lines) (orderedAgain(d, all, date) ? late : due).push(d);
     const need = (list) => (list.some((d) => d.left == null) ? null : list.reduce((n, d) => n + d.left, 0));
     const expected = need(due.length ? due : late);
     const got = countAs(item, expected);
     let rest = got == null || expected == null ? Infinity : got;
     for (const d of [...due, ...late]) {
-      if (rest <= 0) { miss(d, inv); continue; }
+      if (rest <= 0) { miss(d, date); continue; }
       shipments.add(d.shipment);
       if (got == null) { d.unsure = true; d.billed += d.left ?? 0; } else d.billed += d.left == null ? got : Math.min(rest, d.left);
       if (d.left == null || rest >= d.left) { rest -= d.left ?? 0; d.left = 0; d.done = true; } else {
-        d.left -= rest; rest = 0; miss(d, inv);
+        d.left -= rest; rest = 0; miss(d, date);
       }
     }
     // More than was ordered.
     if (rest > 0 && rest !== Infinity) (due.at(-1) ?? late.at(-1)).billed += rest;
   }
   if (!shipments.size) shipments.add((open.find((d) => d.missed == null) ?? open[0]).shipment);
-  for (const x of shipments) x.invoices.push({ documentId: inv.documentId, number: inv.number, date: inv.date });
+  for (const x of shipments) x.invoices.push({ documentId: inv.documentId, number: inv.number, date: inv.date, ...(inv.documentId < 0 ? { note: true } : {}) });
   for (const d of open) if (shipments.has(d.shipment)) d.billed ??= 0;
   const last = [...shipments].sort((a, b) => cmp(a.day, b.day)).at(-1);
   for (const item of extra) {
     const was = last.extra.get(item.unit);
     last.extra.set(item.unit, { title: item.title, billed: was ? (was.billed == null || item.quantity == null ? null : was.billed + item.quantity) : item.quantity });
   }
-  for (const d of open) if (!items.has(d.unit)) miss(d, inv);
+  for (const d of open) if (!items.has(d.unit)) miss(d, date);
+  return true;
 }
 
 /** What a product's three numbers say: {kind, n}; good: nothing to look at. [ordered] null: not ordered, or ([line]) its quantity wasn't kept. */
@@ -306,18 +334,27 @@ export function receiving(s, catalog, aliases = new Map(), now = Date.now(), rec
   }
   const known = new Set();
   for (const sup of catalog) {
-    for (const inv of sup.invoices) known.add(inv.documentId);
+    // A note's own number stays known once its invoice is here: what was counted by it is the invoice's now.
+    for (const inv of [...sup.invoices, ...(sup.waiting?.notes ?? [])]) { known.add(inv.documentId); for (const n of inv.notes ?? []) known.add(-n.id); }
     const mine = all.filter((d) => d.sid === String(sup.groupId) && d.shipment.compares);
     if (!mine.length) continue;
     const { byDocument, names } = arrivalsOf(sup, s, aliases.get(sup.groupId));
     // Its invoices never list products: nothing to compare to.
     if (!byDocument.size && sup.invoices.length) { for (const d of mine) d.shipment.compares = false; continue; }
     for (const d of mine) findUnit(d, s, names);
-    const invoices = sup.invoices.filter((x) => x.date && x.date >= since && !(x.total < 0)).sort((a, b) => cmp(a.date, b.date) || a.documentId - b.documentId);
-    const target = (inv) => shipments.get(moves[inv.documentId]);
+    const counts = (x) => x.date && x.date >= since && !(x.total < 0), read = sup.invoices.filter(counts);
+    // By the day the goods were sent, so that an invoice takes the place its note had.
+    const invoices = [...read, ...(sup.waiting?.notes ?? []).filter((x) => counts(x) && !isBilled(x, read, byDocument))]
+      .sort((a, b) => cmp(sentOn(a) ?? a.date, sentOn(b) ?? b.date) || Math.abs(a.documentId) - Math.abs(b.documentId));
+    const target = (inv) => shipments.get(movedTo(inv, moves));
     // Those the owner placed come first: the others share what is left.
     for (const inv of invoices.filter(target)) applyInvoice(inv, byDocument.get(inv.documentId), target(inv).lines, all, true);
-    for (const inv of invoices.filter((x) => !target(x))) applyInvoice(inv, byDocument.get(inv.documentId), mine, all, false);
+    for (const inv of invoices.filter((x) => !target(x))) {
+      const items = byDocument.get(inv.documentId), sent = sentOn(inv);
+      // Ordered between the note and its invoice: not of this delivery.
+      if (sent && applyInvoice(inv, items, mine, all, false, sent, true)) continue;
+      if (inv.documentId > 0) applyInvoice(inv, items, mine, all, false);
+    }
   }
   const order = { problem: 0, waiting: 1, done: 2 };
   const out = [];
@@ -336,7 +373,9 @@ export function receiving(s, catalog, aliases = new Map(), now = Date.now(), rec
     const state = closed ? 'done' : problem ? 'problem' : (came && (billed || !x.compares)) || (billed && old) || rows.every((r) => r.settled) ? 'done' : 'waiting';
     out.push({
       id: x.id, sid: x.sid, supplier: x.supplier, day: x.day, compares: x.compares, unread: x.unread, state, closed: !!closed, rows,
-      invoices: x.fallback ? [{ documentId: null, number: x.fallback.number ?? null, date: x.fallback.date ?? null, photo: !!x.fallback.photo }] : x.invoices,
+      invoices: x.fallback ? [{ documentId: null, number: x.fallback.number ?? null, date: x.fallback.date ?? null, photo: !!x.fallback.photo, ...(x.fallback.note ? { note: true } : {}) }]
+        // The invoices after the notes: the last one says what it is counted by.
+        : [...x.invoices].sort((a, b) => !!b.note - !!a.note),
       photo: photo ? { by: photo.by, at: photo.at, failed: !!photo.failed } : null, came: came ? { by: came.by, at: came.at } : null,
       bill: x.fallback || !x.invoices.length ? null : billRows(x),
     });
@@ -364,7 +403,7 @@ export function billsToSend(r, receipts) {
     const was = had.get(d.id), inv = d.invoices.at(-1);
     if (d.bill?.length) {
       const docs = d.invoices.map((x) => x.documentId);
-      if (!was || !same(was.rows, d.bill) || docs.join() !== (was.docs ?? []).join()) out.push({ id: d.id, number: inv.number ?? null, date: inv.date, docs, rows: d.bill });
+      if (!was || !same(was.rows, d.bill) || docs.join() !== (was.docs ?? []).join()) out.push({ id: d.id, number: inv.number ?? null, date: inv.date, docs, rows: d.bill, ...(inv.note ? { note: true } : {}) });
       // Its invoice went to another order. One not known here is only newer than this copy.
     } else if (was && !d.bill && was.docs?.some((id) => r.known.has(id))) out.push({ id: d.id, rows: null });
   }
