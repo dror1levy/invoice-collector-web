@@ -885,6 +885,9 @@
     .round .who { display: flex; gap: 6px; margin-top: 6px; }
     .round .who button { min-height: 36px; padding: 0 12px; border-radius: 99px; border: 1.5px solid var(--p); background: var(--pt); color: var(--k); white-space: nowrap; font: inherit; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 5px; }
     .round .who button.done { background: none; border-color: var(--outline); color: inherit; }
+    .round .who button.must { background: var(--p); font-weight: 800; }
+    .round .lack { color: var(--danger); font-size: 13px; font-weight: 700; }
+    .name-box .shot { max-height: 140px; border-radius: 12px; align-self: center; }
     .round .who svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     /* Taking a photo of a product: the camera takes the list's place. */
     .round.snap .aim, .round.snap .rlist, .round.snap .basket > h5, .round.snap .basket > .row, .round:not(.snap) .shoot { display: none; }
@@ -1174,6 +1177,7 @@
       }
       // The stock reports, kept in this browser (?dev only).
       if (['report', 'cancel'].includes(op)) {
+        if (op === 'report' && !body.pid && (await import('../cloud/stock/barcodes.js')).nameless(body.text)) throw new Error('no name');
         const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
         if (op === 'cancel') { localStorage.setItem('dev-reports', JSON.stringify(list.filter((r) => r.id !== body.id))); return {}; }
         const same = list.find((r) => (body.pid ? r.pid === body.pid : body.code && r.code === body.code));
@@ -1857,7 +1861,10 @@
     // Along the shelves: the camera stays open, each barcode read goes into a basket below it (low by
     // default, out in a tap), and one send reports them all. A barcode not known yet is sent too, as a
     // report of its own with the barcode (owner, 2026-12-28: they waited on the phone to be found one by
-    // one, and got lost); who the product is can be said later, from the list of what is missing.
+    // one, and got lost), only once it has a name (owner, 2026-12-28); a photo is optional. The basket is
+    // kept on the phone until it is sent: a page loaded again, or the round closed, loses no scan.
+    const BASKET_KEPT = 'round-basket';
+    const keptBasket = () => { try { return JSON.parse(localStorage.getItem(BASKET_KEPT) ?? '[]'); } catch { return []; } };
     const UNNAMED = 'מוצר לא מזוהה';
     /** A round's report of a barcode nobody named yet. */
     const unnamed = (r) => !!r && !r.pid && (r.text ?? '').startsWith(UNNAMED);
@@ -1877,10 +1884,18 @@
           h('div', { class: 'shoot' }, h('span', {}, 'כוון את המצלמה למוצר עצמו'),
             h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => shoot() }, 'צלם'), h('button', { class: 'ghost', onclick: () => aimAt(null) }, 'ביטול')))));
       // Who a barcode not in the list is, told while the product is in hand: its name, or its photo, taken
-      // with the camera already open. Neither is a must. No barcode is read meanwhile.
+      // with the camera already open. The name is a must, unless the product was suggested for this barcode
+      // already; the photo is not. No barcode is read meanwhile.
       let shooting = null;
       const nobody = (it) => !it.p && (!it.r || unnamed(it.r));
-      const nameOf = (it) => it.name || it.r?.text || `${UNNAMED} (ברקוד ${it.code})`;
+      const hinted = (it) => (it.p ? null : suggested(it.code));
+      const nameOf = (it) => it.name || (it.r && !unnamed(it.r) ? it.r.text : '') || (hinted(it) ? shown(hinted(it)) : '');
+      const lacksName = (it) => !it.p && !nameOf(it);
+      const keepBasket = () => {
+        const kept = items.map(({ code, p, level, name, url }) => ({ code, pid: p?.id, level, name, url: url ?? undefined }));
+        try { if (kept.length) localStorage.setItem(BASKET_KEPT, JSON.stringify(kept)); else localStorage.removeItem(BASKET_KEPT); } catch { /* no room: kept while the page is open */ }
+      };
+      const reportBy = (code) => s.data.reports.find((x) => !x.closed && x.code && noZeros(x.code) === noZeros(code)) ?? null;
       function aimAt(it) { shooting = it; overlay.classList.toggle('snap', !!it); }
       async function shoot() {
         const it = shooting, v = cam?.video;
@@ -1896,14 +1911,15 @@
         // Sent now, while the round goes on; one that failed is tried again at the send.
         it.up = () => shrinkPhoto(blob).then((data) => call('photo', { data })).then((x) => x.url);
         const mine = it.up;
-        it.wait = mine().then((url) => { if (it.up === mine) it.url = url; }, () => {});
+        it.wait = mine().then((url) => { if (it.up === mine) { it.url = url; if (!done) keepBasket(); } }, () => {});
       }
       function askName(it) {
         picking = true;
-        const input = h('input', { type: 'text', placeholder: 'שם המוצר', maxlength: 120, value: it.name ?? '', enterkeyhint: 'done', onkeydown: (e) => { if (e.key === 'Enter') end(true); } });
+        const input = h('input', { type: 'text', placeholder: 'שם המוצר', maxlength: 120, value: it.name ?? '', enterkeyhint: 'done', onkeydown: (e) => { if (e.key === 'Enter') save(); } });
         const end = (save) => { box.remove(); picking = false; if (save) { it.name = input.value.trim(); draw(); } };
-        const box = h('div', { class: 'pick-one name-box' }, h('div', { class: 'box' }, h('div', { class: 'q' }, 'איזה מוצר זה?'), h('div', { class: 'sub' }, `ברקוד ${it.code}`), input,
-          h('button', { class: 'yes', onclick: () => end(true) }, 'שמור'), h('button', { class: 'no', onclick: () => end(false) }, 'ביטול')));
+        const save = () => { if (input.value.trim()) end(true); else input.focus(); };
+        const box = h('div', { class: 'pick-one name-box' }, h('div', { class: 'box' }, h('div', { class: 'q' }, 'איזה מוצר זה?'), h('div', { class: 'sub' }, `ברקוד ${it.code}`), it.shot ? h('img', { class: 'shot', src: it.shot, alt: '' }) : null, input,
+          h('button', { class: 'yes', onclick: save }, 'שמור'), h('button', { class: 'no', onclick: () => end(false) }, 'ביטול')));
         document.body.append(box);
         input.focus();
       }
@@ -1913,10 +1929,11 @@
         return h('div', { class: 'item' },
           it.p?.image ? h('img', { class: 'thumb', src: it.p.image, alt: '' }) : it.shot || it.r?.photo ? picThumb([it.shot ?? it.r.photo]) : h('span', { class: 'thumb ph' }),
           h('div', { class: 't' },
-            h('div', { class: 'name' }, it.p ? shown(it.p) : it.name || (it.r && !unnamed(it.r) ? it.r.text : 'ברקוד לא מזוהה')),
+            h('div', { class: 'name' }, it.p ? shown(it.p) : nameOf(it) || 'ברקוד לא מזוהה'),
+            lacksName(it) ? h('div', { class: 'lack' }, 'חסר שם') : null,
             h('div', { class: 'meta' }, r ? `כבר דווח: ${levelText(r.level)}` : it.p ? supplier(it.p.sid) : it.code),
             nobody(it) ? h('div', { class: 'who' },
-              h('button', { class: it.name ? 'done' : null, onclick: () => askName(it) }, it.name ? '✓ שם' : 'שם'),
+              h('button', { class: it.name ? 'done' : lacksName(it) ? 'must' : null, onclick: () => askName(it) }, it.name ? '✓ שם' : 'כתוב שם'),
               h('button', { class: it.shot ? 'done' : null, onclick: () => aimAt(it) }, h('span', { html: PHOTO_ICON, style: 'display:flex' }), it.shot ? '✓ צולם' : 'צלם')) : null),
           h('span', { class: 'qlv' }, ['low', 'out'].map((l) =>
             h('button', { class: l + (it.level === l ? ' on' : ''), onclick: () => { it.level = l; draw(); } }, l === 'out' ? 'נגמר' : 'מעט'))),
@@ -1926,8 +1943,11 @@
         head.replaceChildren('בסבב הזה', h('span', {}, items.length ? `${items.length} מוצרים` : 'עוד ריק'));
         list.replaceChildren(...(items.length ? items.map(row)
           : [h('p', { class: 'hint' }, 'סרוק מוצרים שנגמרו או לקראת סיום, אחד אחרי השני. בסוף שולחים הכל ביחד.')]));
+        // Nothing goes to the orders without a name: the button then asks for the first one missing.
+        const lack = items.filter(lacksName).length;
         sendBtn.disabled = !items.length;
-        sendBtn.textContent = items.length > 1 ? `שלח ${items.length} דיווחים` : 'שלח דיווח';
+        sendBtn.textContent = lack ? (lack > 1 ? `חסר שם ל-${lack} מוצרים` : 'חסר שם למוצר אחד') : items.length > 1 ? `שלח ${items.length} דיווחים` : 'שלח דיווח';
+        keepBasket();
       }
       function show(text) {
         flash.textContent = text; flash.hidden = false;
@@ -1942,36 +1962,50 @@
         if (picking || shooting) return;
         let p = byCode(c);
         if (scannedOwners(c).length > 1) { picking = true; p = await whichOf(c); picking = false; last = { code: c, at: Date.now() }; if (!p) return; }
-        const r = p ? null : s.data.reports.find((x) => !x.closed && x.code && noZeros(x.code) === noZeros(c)) ?? null;
+        const r = p ? null : reportBy(c);
         const it = { code: c, p, r, level: 'low' };
         if (items.some((x) => keyOf(x) === keyOf(it))) { show(`כבר בסל: ${p ? shown(p) : c}`); return; }
         navigator.vibrate?.(60);
         items.unshift(it);
-        show(p ? `נוסף: ${shown(p)}` : r ? `נוסף: ${r.text}` : 'נוסף ברקוד שעוד לא מוכר');
+        show(lacksName(it) ? 'ברקוד לא מוכר. כתוב לו שם כדי לשלוח' : `נוסף: ${p ? shown(p) : nameOf(it)}`);
         draw();
       }
       async function finish(send) {
         if (done || s.busy) return;
-        if (!send && items.length && !confirm('לצאת מהסבב בלי לשלוח את מה שבסל?')) return;
+        const lack = send ? items.find(lacksName) : null;
+        if (lack) { askName(lack); return; }
         done = true;
         cam?.stop();
         overlay.remove();
-        if (!send || !items.length) return;
+        if (!send || !items.length) {
+          if (items.length) toast('מה שסרקת נשמר לסבב הבא');
+          render();
+          return;
+        }
         s.busy = true;
         const shots = items.filter((it) => it.up);
         if (shots.some((it) => !it.url)) toast('שולח תמונות…');
         await Promise.all(shots.map(async (it) => { await it.wait; it.url ??= await it.up().catch(() => null); }));
         const got = await Promise.allSettled(items.map((it) => call('report', it.p ? { pid: it.p.id, level: it.level } : { text: nameOf(it), code: it.code, level: it.level, photo: it.url ?? undefined })));
         const failed = items.filter((_, i) => got[i].status === 'rejected');
+        const count = items.length;
+        items.splice(0, items.length, ...failed);
+        keepBasket();
         s.busy = false;
         // What was just sent is seen, whatever the list was narrowed to before.
         s.stockView = 'missing'; s.missFilter = null; s.query = ''; s.cat = null; s.open = null;
-        const sent = items.length - failed.length;
+        const sent = count - failed.length;
         if (sent) toast(sent > 1 ? `נשלחו ${sent} דיווחים, תודה!` : 'הדיווח נשלח, תודה!');
-        if (failed.length) alert(`לא הצלחתי לשלוח: ${failed.map((it) => (it.p ? shown(it.p) : nameOf(it))).join(', ')}. בדוק את החיבור ודווח עליהם שוב.`);
+        if (failed.length) alert(`לא הצלחתי לשלוח: ${failed.map((it) => (it.p ? shown(it.p) : nameOf(it))).join(', ')}. הם נשמרו בסבב הסריקה: בדוק את החיבור, פתח אותו ושלח שוב.`);
         else if (shots.some((it) => !it.url)) alert('הדיווחים נשלחו, אבל חלק מהתמונות לא. אפשר לסרוק את המוצר שוב ולצלם.');
         await load();
         scrollTo(0, 0);
+      }
+      // What an earlier round left: with what is known of each by now.
+      for (const { code, pid, level, name, url } of keptBasket()) {
+        const p = (pid && product(pid)) || (scannedOwners(code).length > 1 ? null : byCode(code)) || null;
+        const it = { code, p, r: p ? null : reportBy(code), level, name, url, shot: url };
+        if (!items.some((x) => keyOf(x) === keyOf(it))) items.push(it);
       }
       draw();
       document.body.append(overlay);
@@ -2501,8 +2535,9 @@
       const close = () => { s.open = null; s.unlinking = null; s.moreOpen = false; s.cardEdit = null; s.priceOpen = null; render(); };
       async function send() {
         if (s.busy) return;
-        const text = nameIn?.value.trim() || existing?.text || '';
-        if (free && !text) { nameIn.focus(); return; }
+        // A product not in the list goes to the orders only with a name (owner, 2026-12-28).
+        const text = nameIn?.value.trim() || (unnamed(existing) ? (hinted ? shown(hinted) : '') : existing?.text) || '';
+        if (free && !text) { nameIn.focus(); toast('צריך לכתוב את שם המוצר'); return; }
         s.busy = true;
         try {
           // One with a barcode is updated by it on the server.
@@ -2623,7 +2658,7 @@
           hinted ? h('div', { class: 'was' }, `הוצע: ${shown(hinted)} · ממתין לאישור המנהל`) : null,
           // Reported by its barcode alone: it is a product of the list, or gets a name here.
           free && existing?.code && !existing.orderedAt ? h('button', { class: 'ghost', onclick: () => { s.linking = existing.code; s.linkLevel = existing.level; s.open = null; s.stockView = 'all'; render(); scrollTo(0, 0); } }, hinted ? 'זה מוצר אחר? מצא אותו ברשימה' : 'מצא אותו ברשימת המוצרים') : null,
-          nameIn ? h('label', { class: 'field' }, existing ? 'או כתוב את שמו' : 'שם המוצר', nameIn) : null,
+          nameIn ? h('label', { class: 'field' }, existing ? (hinted ? 'או כתוב את שמו' : 'או כתוב את שמו (חובה כדי לעדכן)') : 'שם המוצר', nameIn) : null,
           h('div', { class: 'levels' }, btn('low'), btn('out')),
           stepper,
           noteBtn, noteBox,
@@ -5727,7 +5762,7 @@
         } });
       const searching = () => !!s.query.trim();
       const main = h('div', { id: 'main', style: 'display:flex;flex-direction:column;gap:14px' });
-      const fab = h('button', { class: 'round-fab', onclick: startRound, html: CAMERA + '<span>סבב סריקה</span>' });
+      const fab = h('button', { class: 'round-fab', onclick: startRound, html: `${CAMERA}<span>סבב סריקה${keptBasket().length ? ` · ${keptBasket().length} בסל` : ''}</span>` });
       function renderMain() {
         hayCache.clear();
         // Missing first (owner, 2026-12-18); all the products, by category, one tap away.
