@@ -1204,10 +1204,26 @@
           return await devCall(op, body);
         } catch (e) { if (e instanceof TypeError) throw e; throw Object.assign(new Error(ERRORS[e.message] ?? e.message), { code: e.message }); }
       }
+      if (asked) return new Promise((ok, no) => asked.push({ op, body, ok, no }));
       const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body }) });
       const j = await r.json().catch(() => ({}));
+      if (r.status === 401) forget();
       if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : ERRORS[j.error] ?? j.error ?? `שגיאה ${r.status}`), { code: j.error });
       return j;
+    }
+    /**
+     * What [read] asks the server for goes as one request (cloud/stock/together.js; 2026-12-28): the home's
+     * nine requests waited in line there, and it filled up part by part. Only readings, asked at once.
+     */
+    let asked = null;
+    async function together(read) {
+      const list = asked = [];
+      try { read(); } finally { asked = null; }
+      if (!list.length) return;
+      try {
+        const { answers } = await call('together', { list: list.map(({ op, body }) => ({ op, body })) });
+        list.forEach(({ ok, no }, i) => { const a = answers[i]; if (a.error) no(Object.assign(new Error(ERRORS[a.error] ?? a.error), { code: a.error })); else ok(a.ok); });
+      } catch (e) { for (const { no } of list) no(e); }
     }
     /** The server's errors, as the employees read them. */
     const ERRORS = {
@@ -1276,9 +1292,55 @@
       render();
     }
     async function loadDay(draw = true) {
+      const had = !!s.day;
       try { s.day = await call('day'); s.dayError = null; }
       catch (e) { s.dayError = e.message; }
-      if (draw) render();
+      // Not under a form being filled in: it opens at once now, over what was kept.
+      if (draw && (!had || idle())) render();
+    }
+    /** The products, with nothing else: the longest answer, so the home doesn't wait for it. */
+    async function loadProducts() {
+      const had = !!s.data;
+      try { s.data = dedupe(await call('init')); s.error = null; } catch (e) { s.error = e.message; }
+      if ((!had && s.tab === 'stock') || idle()) render();
+    }
+    /** All the home shows, in two requests: what is quick to read, and what needs the products' list. */
+    function loadHome() {
+      return Promise.all([
+        together(() => { loadDay(); loadDebts(); if (s.tab !== 'shifts') loadShifts(); loadReqs(); loadTasks(); loadMsgs(); }),
+        together(() => { loadProducts(); loadCount(); loadGoods(); }),
+      ]).then(() => setTimeout(keep));
+    }
+
+    // --- what the home showed last ----------------------------------------------------------------
+    // Kept on the phone and shown at once when the app opens, until the new answers come (2026-12-28).
+    const KEPT = 'home-kept';
+    const KEPT_PARTS = ['day', 'debts', 'shifts', 'shiftNews', 'reqs', 'reqNews', 'tasks', 'cnt', 'goods'];
+    const todayIs = () => new Date().toLocaleDateString('en-CA');
+    function keep() {
+      if (DEV && !localStorage.getItem('dev-keep')) return;
+      const me = s.data?.me ?? s.day?.me;
+      if (!key || !me) return;
+      const out = { key, date: todayIs(), me, msgs: s.msgs?.slice(0, 6) };
+      for (const k of KEPT_PARTS) if (s[k] && !s[k].error) out[k] = s[k];
+      // Another week may be open: the home shows this one.
+      if (out.shifts?.week !== out.shifts?.now) delete out.shifts;
+      try { localStorage.setItem(KEPT, JSON.stringify(out)); } catch { forget(); }
+    }
+    function recall() {
+      let was = null;
+      try { was = JSON.parse(localStorage.getItem(KEPT)); } catch {}
+      if (!was || was.key !== key) return;
+      // Yesterday's register, shifts and done tasks are not today's.
+      if (was.date !== todayIs()) { delete was.day; delete was.shifts; if (was.tasks) was.tasks.done = []; }
+      s.me = was.me;
+      for (const k of KEPT_PARTS) if (was[k]) s[k] ??= was[k];
+      if (was.msgs) { s.msgs ??= was.msgs; s.msgKept = true; }
+    }
+    function forget() {
+      try { localStorage.removeItem(KEPT); } catch {}
+      s.me = null; s.msgs = null;
+      for (const k of KEPT_PARTS) s[k] = null;
     }
 
     // --- finding a product -------------------------------------------------------------------
@@ -1328,7 +1390,8 @@
       return (b + (variant ? ' ' + variant.replace(/\(\s+/, '(').replace(/\s+\)/, ')') : '')).trim() || name;
     }
     const supplier = (sid) => s.data.suppliers.find((x) => x.id === sid)?.title ?? '';
-    const product = (pid) => s.data.products.find((p) => p.id === pid || p.same?.includes(pid));
+    // None before the products came: the home shows an open count without waiting for them.
+    const product = (pid) => s.data?.products.find((p) => p.id === pid || p.same?.includes(pid));
     const openReport = (pid) => { const p = product(pid); const ids = p ? [p.id, ...(p.same ?? [])] : [pid]; return s.data.reports.find((r) => !r.closed && ids.includes(r.pid)); };
     const levelText = (l) => (l === 'out' ? 'נגמר' : 'לקראת סיום');
     const digits = (t) => String(t ?? '').replace(/\D/g, '');
@@ -2822,7 +2885,7 @@
         s.debts = await call('debts');
         if (s.debtId) s.debt = (await call('debt', { id: s.debtId })).customer;
       } catch (e) { s.debts = { error: e.message }; }
-      if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') render();
+      if ((s.tab === 'debts' && document.activeElement?.id !== 'dq' && !s.ds) || (s.tab === 'home' && !s.ts)) render();
     }
     async function openDebt(id) {
       s.debtId = id; s.debt = null; render(); scrollTo(0, 0);
@@ -4528,7 +4591,7 @@
       if (s.tab === 'goods') s.open = null;
       if (t !== 'msgs') recCancel();
       s.tab = t; s.msgOpen = null; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null;
-      if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); loadGoods(); loadMsgs(); }
+      if (t === 'home') { together(() => { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadTasks(); loadMsgs(); }); together(() => { loadCount(); loadGoods(); }); }
       if (t === 'goods') loadGoods();
       if (t === 'msgs') { s.msgSeenAt = +(localStorage.getItem(MSG_SEEN) ?? 0); s.msgEnd = true; msgsSeen(); loadMsgs(); }
       if (t === 'count') { s.cntQuery = ''; s.cntLinking = null; loadCount(); }
@@ -4559,7 +4622,7 @@
     }
     /** After data came in: home shows it all, elsewhere only the bar's dots change. */
     function redrawAround() {
-      if (s.tab === 'home') render();
+      if (s.tab === 'home') { if (!s.ts) render(); }
       else document.querySelector('nav.tabs')?.replaceWith(tabbar());
     }
 
@@ -4605,9 +4668,9 @@
       const got = [...r.messages.map((m) => ({ ...m, unread: true })), ...(r.past ?? [])];
       // What is older than the last ones stays as it was; one of the last ones that is gone was taken away.
       const ids = new Set(got.map((m) => m.id)), from = Math.min(...(r.past ?? []).map((m) => m.at));
-      const older = all ? [] : (s.msgs ?? []).filter((m) => !m.unread && !ids.has(m.id) && m.at < from);
+      const older = all || s.msgKept ? [] : (s.msgs ?? []).filter((m) => !m.unread && !ids.has(m.id) && m.at < from);
       s.msgs = [...got, ...older].sort((a, b) => b.at - a.at);
-      s.msgError = null;
+      s.msgError = null; s.msgKept = false;
       if (all) s.msgAll = true;
       if (s.tab === 'msgs') msgsSeen();
       msgsDrawn();
@@ -5189,6 +5252,7 @@
               h('span', { class: 'ic', html: TAB_ICONS[x.icon] }), h('span', { class: 't' }, h('b', {}, x.title), x.sub ? h('span', {}, x.sub) : null),
               x.warn ? h('span', { class: 'ember', title: 'דחוף' }) : null, h('span', { class: 'go', 'aria-hidden': 'true' }, '‹'))),
             tasks.open.map(taskRow))
+            : !s.tasks ? h('p', { class: 'muted' }, 'טוען…')
             : h('div', { class: 'all-done' }, h('i', {}, '✓'), s.tasks?.error ? `המשימות לא נטענו: ${s.tasks.error}` : 'הכל מטופל, אין משהו פתוח'),
           tasks.done.length ? h('button', { class: 'done-toggle', onclick: () => { s.tasksDoneOpen = !s.tasksDoneOpen; render(); } },
             `${s.tasksDoneOpen ? '▾' : '◂'} בוצעו היום (${tasks.done.length})`) : null,
@@ -5209,7 +5273,7 @@
       const goods = s.goods?.open ?? [];
       if (goods.length) out.push({ icon: 'goods', title: goods.length === 1 ? `סחורה בדרך מ${goodsName(goods[0])}` : `סחורה בדרך מ-${goods.length} ספקים`,
         sub: 'כשהארגז מגיע, מסמנים מה יש בו', go: () => goTab('goods') });
-      if (cv) out.push({ icon: 'count', title: 'ספירת מלאי פתוחה', sub: cv.items ? `נספרו ${cv.items} מוצרים, להמשך ספירה` : 'להתחיל לספור', go: () => goTab('count') });
+      if (cv) out.push({ icon: 'count', title: 'ספירת מלאי פתוחה', sub: !s.data ? 'להמשך ספירה' : cv.items ? `נספרו ${cv.items} מוצרים, להמשך ספירה` : 'להתחיל לספור', go: () => goTab('count') });
       const w = s.shifts, today = w && !w.error && w.week === w.now ? w.days.find((x) => x.today) : null;
       if (today && !today.closed && !today.opened) for (const [slot, name] of SLOTS) if (!today.slots[slot].people.length && !(slot === 'evening' && today.store?.short && today.slots.morning.people.length))
         out.push({ icon: 'shifts', title: `אין אף אחד במשמרת ה${name} היום`, sub: 'לשבץ בסידור', warn: true, go: () => goTab('shifts') });
@@ -5490,7 +5554,7 @@
       app.replaceChildren();
       document.querySelectorAll('.scrim, .sheet, nav.tabs, .chat-bar').forEach((e) => e.remove());
       if (!key) { app.append(noKey()); return; }
-      const me = s.data?.me ?? s.day?.me;
+      const me = s.data?.me ?? s.day?.me ?? s.me;
       if (me?.owner && s.tab === 'mine') s.tab = 'home';
       if (!TAB_TITLES[s.tab]) s.tab = 'home';
       document.body.append(tabbar());
@@ -5559,20 +5623,19 @@
       syncHistory();
     }
 
+    if (key) recall();
+    render();
     const opened = hash.get('open');
     if (opened) history.replaceState(null, '', location.pathname + location.search);
     if (opened && key) openFromPush({ open: opened, week: hash.get('week') });
-    loadDebts();
-    if (s.tab !== 'shifts') loadShifts();
-    loadReqs();
-    loadCount();
-    loadTasks();
-    loadGoods();
-    loadMsgs();
-    load();
+    if (key) loadHome();
     // Others' reports and what they took out of the register, while the page is open.
     const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);
-    const refresh = () => { load(); if (s.tab === 'mine') loadMine(undefined, true); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); loadMsgs(); if (['home', 'goods'].includes(s.tab)) loadGoods(); };
+    const refresh = () => {
+      if (s.tab === 'home') { loadHome(); return; }
+      together(() => { loadDay(); if (s.tab === 'mine') loadMine(undefined, true); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); loadShifts(); loadReqs(); loadMsgs(); });
+      together(() => { loadProducts(); loadCount(); if (s.tab === 'goods') loadGoods(); });
+    };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) { refresh(); checkPush(); } });
     if (key) checkPush();
