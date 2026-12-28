@@ -5631,7 +5631,12 @@
     if (key) loadHome();
     // Others' reports and what they took out of the register, while the page is open.
     const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);
+    // Once at a time (2026-12-28): coming back to the app, the minute's timer and the return itself both asked, and
+    // the same requests went out two and three times together.
+    let readAt = Date.now();
     const refresh = () => {
+      if (Date.now() - readAt < 10000) return;
+      readAt = Date.now();
       if (s.tab === 'home') { loadHome(); return; }
       together(() => { loadDay(); if (s.tab === 'mine') loadMine(undefined, true); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); loadShifts(); loadReqs(); loadMsgs(); });
       together(() => { loadProducts(); loadCount(); if (s.tab === 'goods') loadGoods(); });
