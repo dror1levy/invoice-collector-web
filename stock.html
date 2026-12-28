@@ -1123,7 +1123,6 @@
           async shutBetween(a, b) { const S = await import('../cloud/stock/shifts.js'); return S.closedDays(JSON.parse(localStorage.getItem('dev-shifts') ?? '{}'), a, b, JSON.parse(localStorage.getItem('dev-holidays') ?? 'null')); },
           async updateSchedule(change) { const rec = structuredClone(saved.schedule ?? {}); change(rec); saved.schedule = rec; keep(); },
           async getPay(m) { return saved.pay?.[m] ? structuredClone(saved.pay[m]) : null; },
-          async setPay(m, rec) { saved.pay = { ...saved.pay, [m]: structuredClone(rec) }; keep(); },
         };
         const at = q.get('at');
         devOps = C.cashOps(store, async (t, b) => console.log('owner told:', t, b), () => {
@@ -2674,11 +2673,13 @@
 
     // --- one's own advances and wages, by month ---------------------------------------------------
     const monthName = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
-    async function loadMine(month) {
+    /** [quiet]: read again while it is open (owner, 2026-12-28: always as it is now); drawn only when something changed. */
+    async function loadMine(month, quiet = false) {
       s.mineMonth = month ?? s.mineMonth;
+      const was = JSON.stringify(s.mine);
       try { s.mine = await call('myHistory', { month: s.mineMonth ?? undefined }); }
-      catch (e) { s.mine = { error: e.message }; }
-      if (s.tab === 'mine') render();
+      catch (e) { if (quiet) return; s.mine = { error: e.message }; }
+      if (s.tab === 'mine' && JSON.stringify(s.mine) !== was) render();
     }
     function renderMine() {
       const m = s.mine;
@@ -2696,7 +2697,7 @@
               m.months.map((x) => h('option', { value: x, selected: x === m.month }, monthName(x))))),
           h('div', { class: 'totals' }, h('div', {}, h('span', {}, 'מקדמות'), h('b', {}, ils(m.advance + (m.manual ?? 0)))), h('div', {}, h('span', {}, 'שכר יומי'), h('b', {}, ils(m.wage)))),
           m.hours ? h('div', { class: 'note-line' }, `${hoursText(m.hours)} בשכר יומי`, m.travel ? ` · מתוכו נסיעות ${ils(m.travel)}` : '') : null),
-        // The pay the owner sent (owner, 2026-12-14), then the advances.
+        // The month's pay (owner, 2026-12-14), then the advances.
         ...(m.pay ? payCard(m.pay, dayLetter) : []),
         h('div', { class: 'card' },
           items.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
@@ -2719,7 +2720,7 @@
       ];
     }
 
-    // --- one's own pay of the month, as the owner sent it to the accountant (owner, 2026-12-14) ----
+    // --- one's own pay of the month, from its attendance file (owner, 2026-12-14), always as it is now (2026-12-28) ----
     const PAY_SEEN = 'pay-seen-at';
     const payNew = () => { const p = s.day?.pay; return !!p && p.sentAt > +(localStorage.getItem(PAY_SEEN) ?? 0); };
     function paySeen(at) {
@@ -2732,7 +2733,7 @@
       return [
         h('div', { class: 'card' },
           h('h2', {}, 'סיכום שכר'),
-          h('div', { class: 'note-line' }, `כפי שנשלח לרואה החשבון ב-${sent.getDate()}.${sent.getMonth() + 1}`),
+          h('div', { class: 'note-line' }, p.live ? 'מתעדכן לבד לפי המקדמות והשעות שרשומות עכשיו' : `כפי שנשלח לרואה החשבון ב-${sent.getDate()}.${sent.getMonth() + 1}`),
           h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl pay' },
             h('tbody', {}, PAY_ROWS.map(([label, get, kind], i) => h('tr', { class: kind === 'sum' ? (i === PAY_ROWS.length - 1 ? 'total' : 'sum') : null },
               h('td', {}, label), h('td', { class: 'num' + (kind === 'sum' && get(p) < 0 ? ' neg' : '') }, cellText(get(p), kind) + (kind === 'num' || kind == null ? '' : ' ₪'))))))),
@@ -5345,8 +5346,8 @@
     loadMsgs();
     load();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && s.tab !== 'mine' && !document.activeElement?.closest?.('.owner-msg form') && ![...document.querySelectorAll('.owner-msg audio')].some((a) => !a.paused);
-    const refresh = () => { load(); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); if (['home', 'msgs'].includes(s.tab)) loadMsgs(); if (['home', 'goods'].includes(s.tab)) loadGoods(); };
+    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.owner-msg form') && ![...document.querySelectorAll('.owner-msg audio')].some((a) => !a.paused);
+    const refresh = () => { load(); if (s.tab === 'mine') loadMine(undefined, true); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); if (['home', 'msgs'].includes(s.tab)) loadMsgs(); if (['home', 'goods'].includes(s.tab)) loadGoods(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) { refresh(); checkPush(); } });
     if (key) checkPush();

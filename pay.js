@@ -73,20 +73,6 @@ export function parseAttendance(rows) {
   return { month, people };
 }
 
-/** Name words, to match "לוי אלמוג" (the attendance system) with "אלמוג" or "אלמוג לוי" (the app). */
-const words = (s) => String(s ?? '').replace(/["'`׳״.,()\-]/g, ' ').split(/\s+/).filter(Boolean);
-/** The employee in [staff] ({key, name}) whose name fits [name] best, if only one fits best. */
-export function matchName(name, staff) {
-  const mine = words(name);
-  const scored = staff.map((e) => {
-    const theirs = words(e.name);
-    const common = theirs.filter((w) => mine.includes(w)).length;
-    return { e, score: common === 0 ? 0 : common + (common === theirs.length ? 0.5 : 0) + (common === mine.length ? 0.5 : 0) };
-  }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
-  if (!scored.length || (scored[1] && scored[1].score === scored[0].score)) return null;
-  return scored[0].e;
-}
-
 /** An employee's sums (cloud/stock/cash.js payOf): the hours at the rate rounded to a shekel, with travel, less the advances. */
 export function payOf(p) {
   const gross = Math.round((p.hours ?? 0) * (p.rate ?? 0));

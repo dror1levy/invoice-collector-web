@@ -845,19 +845,16 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }
 /* the month's pay (owner, 2026-12-14) */
-.pay-open { margin-top: 10px; display: flex; gap: 12px; align-items: center; background: var(--primary); color: var(--on-primary); border-radius: 14px; padding: 12px 16px; text-decoration: none; }
-.pay-open:hover { filter: brightness(1.06); }
-.pay-open .grow { display: flex; flex-direction: column; }
-.pay-open-title { font-weight: 700; font-size: 17px; }
-.pay-open-sub { font-size: 13px; opacity: .9; }
-.pay-open-go { font-size: 22px; }
 .pay-file { display: flex; gap: 8px; align-items: center; }
 .pay-file .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .button.pay-del, .pay-del { color: var(--danger); }
-.pay-who .button:disabled { opacity: .45; cursor: default; }
+.pay-pic:disabled { opacity: .45; cursor: default; }
 .pay-pic { width: 100%; justify-content: center; }
 .pay-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: .5px solid var(--grid); }
-.pay-who .select { max-width: 50%; }
+.pay-who .select { max-width: 45%; }
+.pay-name { color: inherit; text-decoration: none; }
+.pay-one { width: 100%; }
+.pay-one td.num { width: 45%; }
 .pay-full { flex-basis: 100%; }
 .pay-warn { color: var(--warning); }
 .pay-table td, .pay-table th { text-align: center; }
@@ -866,7 +863,6 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .pay-table tr.pay-sum td { background: #fff2cc; font-weight: 700; }
 .pay-table tr.pay-sum:last-child td { background: #fde2d0; }
 .pay-in { width: 64px; text-align: center; font: inherit; padding: 3px; border: 1px solid var(--outline, #ccc); border-radius: 6px; background: var(--surface); color: inherit; direction: ltr; }
-.pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 /* The day's register inside the day's card (owner, 2026-12-16): the employees' close and what was taken out. */
 .mn-sub { display: flex; flex-direction: column; gap: 8px; background: var(--surface); color: var(--ink); border-radius: 18px; padding: 12px 14px; }
 .mn-sub-title { display: flex; align-items: center; font-size: 15px; font-weight: 700; }
