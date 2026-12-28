@@ -4,7 +4,7 @@
 // An order is the reports sent to a supplier together (web/orders.js); an invoice's products come from
 // the invoices' catalog (logic.js). The two are matched by the product: the shared list's id is the
 // supplier's group and the catalog's key.
-import { normalize, root, shown, shortName } from './orders.js?v=173';
+import { normalize, root, shown, shortName } from './orders.js?v=174';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
@@ -187,6 +187,34 @@ export function markOf(row) {
   if (good) return row.line && row.ordered != null && got === row.ordered ? { kind: 'exact', n: null } : null;
   if (['charged', 'notSent', 'sentLess', 'notOnInvoice', 'billLess', 'notCame', 'missing'].includes(kind)) return { kind: 'short', n: n ?? row.ordered };
   return { kind: 'over', n: n ?? row.arrived ?? row.billed };
+}
+
+const round2 = (x) => Math.round(x * 100) / 100;
+/** What the "came" column holds of [row] (owner, 2026-12-28): what was marked; before that what the invoice says, or without one the order. Null: not known. */
+export const gotOf = (row, came) => (came ? row.arrived : row.unsure ? null : row.billed ?? row.ordered);
+/** How many to order again (owner, 2026-12-28): always what was ordered less what came ([got]). */
+export const shortOf = (row, got) => (row.line && row.ordered != null && got != null && got < row.ordered ? round2(row.ordered - got) : 0);
+
+/** A product's name without its version: "מעיל Aztec (שחור 3XL)", "מעיל Aztec · שחור"; null when it names none. */
+const modelOf = (title) => { const m = /^(.*\S)\s*(?:\([^()]*\)|·[^·]*)$/.exec(title); return m ? m[1] : null; };
+/**
+ * The rows as the table shows them: the versions (colors, sizes) of a product under one row,
+ * [{model, rows}]; model null: a row of its own. [same]: all of them came, or none did, so they can stay folded.
+ */
+export function modelsOf(rows) {
+  const out = [], byModel = new Map();
+  for (const row of rows) {
+    const model = modelOf(row.title);
+    let g = model && byModel.get(model);
+    if (!g) { g = { model, rows: [] }; out.push(g); if (model) byModel.set(model, g); }
+    g.rows.push(row);
+  }
+  for (const g of out) {
+    if (g.rows.length < 2) g.model = null;
+    const kind = (r) => (r.settled ? r.settled : r.verdict.good ? 'good' : r.line && !(r.arrived ?? r.billed) ? 'none' : r.key);
+    g.same = g.rows.every((r) => kind(r) === kind(g.rows[0]));
+  }
+  return out;
 }
 
 /** What was counted by a product of the invoice before it was known to be one ordered: shared between its lines (cloud/stock/deliveries.js recount). */

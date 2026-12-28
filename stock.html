@@ -922,18 +922,21 @@
     @keyframes gdread { 0%, 100% { opacity: .15; } 40%, 70% { opacity: 1; } } @media (prefers-reduced-motion: reduce) { .gd-mid.busy .gd-bill span b { animation: none; } }
     .gd-ok { width: 112px; height: 112px; border-radius: 50%; background: var(--p); color: #fff; display: grid; place-items: center; } .gd-ok svg { width: 64px; height: 64px; stroke-width: 2.6; }
     .gd-say { margin: 0 2px -6px; font-size: 15px; }
-    .gd-list { list-style: none; margin: 0; padding: 0; }
-    .gd-list li { display: flex; align-items: center; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--line); min-height: 80px; box-sizing: border-box; }
-    .gd-list .t, .gd-absent .t { flex: 1; min-width: 0; } .gd-list .t b, .gd-absent .t b { display: block; font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; } .gd-list .t span, .gd-absent .t span { color: var(--ink-2); font-size: 14px; }
-    .gd-list .ph, .gd-absent .ph { background: var(--surface-2); } .gd-absent .ph { background: var(--line); }
-    .gd-list li > button { width: 42px; height: 42px; flex: none; border-radius: 50%; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: 24px; line-height: 1; padding: 0; }
-    .gd-list input { width: 44px; flex: none; text-align: center; font: inherit; font-size: 24px; font-weight: 800; padding: 6px 0; border: 0; border-radius: 10px; background: none; color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .gd-list input::-webkit-inner-spin-button { appearance: none; } .gd-list input:focus { background: var(--surface-2); }
-    @media (max-width: 359px) { .gd-list li { flex-wrap: wrap; justify-content: flex-end; } .gd-list .t { flex: 1 0 calc(100% - 60px); } }
-    .gd-list .says { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; } .gd-name { border: 0; background: none; padding: 4px 0; margin: -4px 0; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-decoration-color: var(--outline); text-underline-offset: 4px; }
-    .mk { font-style: normal; font-weight: 700; font-size: 14px; padding: 2px 12px; border-radius: 99px; white-space: nowrap; } .mk.short { background: #C62828; color: #fff; } .mk.exact { background: var(--success-bg); color: var(--success); } .mk.over { background: #1F5FBF; color: #fff; }
-    .gd-list .short input { color: #C62828; } .gd-list .over input { color: #1F5FBF; } html.dark .gd-list .short input { color: #F4A59E; } html.dark .gd-list .over input { color: #B9D6F2; }
-    .gd-absent { background: var(--surface-2); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; } .gd-absent h2 { margin: 0; font-size: 15px; font-weight: 700; } .gd-absent > div { display: flex; align-items: center; gap: 10px; }
-    .gd-absent > div > button { min-height: 44px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 99px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: 15px; }
+    /* A table (owner, 2026-12-28): a product a row; ordered, on the invoice, came. */
+    .gd-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--surface); font-variant-numeric: tabular-nums; }
+    .gd-table th { padding: 10px 2px; background: var(--surface-2); font-size: 13px; font-weight: 700; line-height: 1.25; vertical-align: top; } .gd-table th small { display: block; font-weight: 400; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+    .gd-table th:first-child { padding-inline-start: 10px; text-align: start; } .gd-table .q { width: 54px; } .gd-table .in { width: 118px; }
+    .gd-table td, .gd-table tbody th { border-top: 1px solid var(--line); height: 60px; padding: 4px 3px; text-align: center; font-size: 17px; font-weight: 600; } .gd-table .q, .gd-table .in { border-inline-start: 1px solid var(--line); }
+    .gd-table tbody th { padding: 6px 8px; background: none; text-align: start; vertical-align: middle; font-size: 15px; font-weight: 600; } .gd-table tbody th > div { display: flex; align-items: center; gap: 8px; } .gd-table tbody th > div > div { min-width: 0; overflow-wrap: anywhere; }
+    .gd-table .thumb { width: 34px; height: 34px; flex: none; } .gd-table .ph { background: var(--surface-2); } .gd-table tbody th small { color: var(--info, var(--ink-2)); font-weight: 600; }
+    .gd-table td b { display: grid; place-items: center; min-height: 38px; border-radius: 10px; font-weight: 600; } .gd-table .none { color: var(--ink-2); font-weight: 400; }
+    .gd-table .short b, .gd-table .short input { background: #F9DEDC; color: #8C1D18; } .gd-table .over b, .gd-table .over input { background: #D6E6F5; color: #1D4A73; }
+    html.dark .gd-table .short b, html.dark .gd-table .short input { background: #6B1A16; color: #F9DEDC; } html.dark .gd-table .over b, html.dark .gd-table .over input { background: #1B3A57; color: #B9D6F2; }
+    .gd-step { display: flex; align-items: center; justify-content: center; } .gd-step button { width: 34px; height: 44px; flex: none; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; font-size: 24px; line-height: 1; padding: 0; }
+    .gd-step input { width: 44px; height: 40px; box-sizing: border-box; flex: none; text-align: center; font: inherit; font-size: 17px; font-weight: 800; padding: 0; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .gd-step input::-webkit-inner-spin-button { appearance: none; }
+    .gd-table tfoot td { height: 44px; background: var(--surface-2); font-size: 15px; } .gd-table tfoot td:first-child { text-align: start; padding-inline-start: 10px; }
+    @media (max-width: 379px) { .gd-table tbody th .thumb { display: none; } .gd-table .q { width: 50px; } }
+    .gd-name { border: 0; background: none; padding: 4px 0; margin: -4px 0; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-decoration-color: var(--outline); text-underline-offset: 4px; }
     .gd-found { display: flex; flex-direction: column; } .gd-found button { min-height: 48px; text-align: start; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; padding: 8px 2px; } .gd-found .free { color: var(--ink-2); }
   </style>
   <script>
@@ -5159,7 +5162,7 @@
       s.gd = {
         // [d] as it is now: a reading that ends meanwhile doesn't change the numbers under one's hands.
         id: d.id, step: 'count', d,
-        counts: Object.fromEntries([...d.expected.map((x) => [x.key, was.has(x.key) ? was.get(x.key) : d.came ? null : x.qty]), ...d.absent.filter((x) => was.has(x.key)).map((x) => [x.key, was.get(x.key)])]),
+        counts: Object.fromEntries([...d.expected.map((x) => [x.key, was.has(x.key) ? was.get(x.key) : d.came ? null : x.qty]), ...d.absent.map((x) => [x.key, was.get(x.key) ?? 0])]),
         others: (d.came?.items ?? []).filter((i) => !known.has(i.key)).map((i) => ({ title: i.title, pid: i.key.startsWith('u:') ? i.key.slice(2) : null, qty: i.qty })),
       };
       render(); scrollTo(0, 0);
@@ -5251,30 +5254,39 @@
     function goodsCounting() {
       const gd = s.gd, { d } = gd;
       const step = (now, by) => Math.max(0, Math.round(((now ?? 0) + by) * 100) / 100);
-      // [due]: how many of it are expected; null when that is not known.
-      const row = (x, title, qty, due, note, set) => { const by = qty == null || due == null ? null : Math.round((qty - due) * 100) / 100;
-        return h('li', { class: by ? (by < 0 ? 'short' : 'over') : null },
-        goodsPic(x), h('div', { class: 't' }, h('b', {}, goodsLink(x, title)), h('div', { class: 'says' }, by == null || (!by && !due) ? null : h('em', { class: `mk ${by < 0 ? 'short' : by ? 'over' : 'exact'}` }, by < 0 ? `חוסר ${-by}` : by ? `עודף ${by}` : 'מדויק'), h('span', {}, note))),
-        h('button', { 'aria-label': `פחות ${title}`, onclick: () => { set(step(qty, -1)); render(); } }, '−'),
-        // A long way to go is typed: 40 presses for a box of 48 are too many.
-        h('input', { type: 'number', inputmode: 'decimal', min: '0', 'aria-label': `כמה הגיעו: ${title}`, value: qty ?? '', placeholder: '?', onfocus: (e) => e.target.select(),
-          onchange: (e) => { const v = e.target.value === '' ? null : Math.max(0, +e.target.value || 0); set(v); render(); } }),
-        h('button', { 'aria-label': `עוד ${title}`, onclick: () => { set(step(qty, 1)); render(); } }, '+')); };
-      const src = d.bill ? 'בחשבונית' : 'הוזמנו';
-      const isOff = (x) => gd.counts[x.key] != null && x.qty != null && gd.counts[x.key] !== x.qty;
-      const noteOf = (x) => {
-        if (x.qty == null) return d.bill ? 'בחשבונית, הכמות לא ברורה' : 'הוזמן, בלי כמות';
-        return x.extra ? `בחשבונית ${x.qty}, לא הוזמן` : `${src} ${x.qty}`;
+      const isBilled = !!d.bill;
+      // Ordered, on the invoice, came: [ordered] null: not ordered, [billed] null: not on an invoice; '?' where the number is not known.
+      const cell = (v, cls) => h('td', { class: `q ${cls ?? ''}` }, h('b', { class: v == null ? 'none' : null }, v ?? '–'));
+      const row = (x, title, note, { ordered, billed }, qty, set) => {
+        const less = (a, b) => typeof a === 'number' && typeof b === 'number' && a < b, due = isBilled ? billed ?? 0 : ordered ?? 0;
+        return h('tr', {},
+          h('th', { scope: 'row' }, h('div', {}, goodsPic(x), h('div', {}, goodsLink(x, title), note ? h('small', { style: 'display:block' }, note) : null))),
+          cell(ordered), isBilled ? cell(billed, less(billed, ordered) ? 'short' : less(ordered ?? 0, billed) ? 'over' : null) : null,
+          h('td', { class: `in ${less(qty, ordered) || less(qty, due) ? 'short' : less(due, qty) ? 'over' : ''}` }, h('div', { class: 'gd-step' },
+            h('button', { 'aria-label': `פחות ${title}`, onclick: () => { set(step(qty, -1)); render(); } }, '−'),
+            // A long way to go is typed: 40 presses for a box of 48 are too many.
+            h('input', { type: 'number', inputmode: 'decimal', min: '0', 'aria-label': `כמה הגיעו: ${title}`, value: qty ?? '', placeholder: '?', onfocus: (e) => e.target.select(),
+              onchange: (e) => { const v = e.target.value === '' ? null : Math.max(0, +e.target.value || 0); set(v); render(); } }),
+            h('button', { 'aria-label': `עוד ${title}`, onclick: () => { set(step(qty, 1)); render(); } }, '+'))));
       };
-      const came = d.absent.filter((x) => x.key in gd.counts), absent = d.absent.filter((x) => !(x.key in gd.counts));
-      const off = d.expected.filter(isOff).length + came.filter((x) => gd.counts[x.key]).length + gd.others.filter((o) => o.qty).length;
-      const unknown = d.expected.filter((x) => gd.counts[x.key] == null).length;
+      const isOff = (x) => gd.counts[x.key] != null && x.qty != null && gd.counts[x.key] !== x.qty;
+      const off = d.expected.filter(isOff).length + d.absent.filter((x) => gd.counts[x.key]).length + gd.others.filter((o) => o.qty).length;
+      const total = (list) => Math.round(list.reduce((t, q) => t + (+q || 0), 0) * 100) / 100;
+      const table = () => h('table', { class: 'gd-table' },
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'מוצר'), h('th', { scope: 'col', class: 'q' }, 'הוזמן', h('small', {}, ddmm(d.day))),
+          isBilled ? h('th', { scope: 'col', class: 'q' }, 'חשבונית', d.bill.number ? h('small', {}, d.bill.number) : null) : null, h('th', { scope: 'col', class: 'in' }, 'הגיע', h('small', {}, 'מתקנים כאן')))),
+        h('tbody', {},
+          d.expected.map((x) => row(x, goodsTitle(x), x.extra ? 'רק בחשבונית' : null, { ordered: x.extra ? null : x.ordered ?? '?', billed: x.qty ?? '?' }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
+          d.absent.map((x) => row(x, goodsTitle(x), 'לא בחשבונית', { ordered: x.qty ?? '?', billed: 0 }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
+          gd.others.map((o, i) => row(o, o.pid ? goodsTitle(o) : o.title, 'נוסף בספירה', { ordered: null, billed: null }, o.qty, (v) => { if (v === 0) gd.others.splice(i, 1); else o.qty = v; }))),
+        h('tfoot', {}, h('tr', {}, h('td', {}, 'סה"כ יחידות'), h('td', { class: 'q' }, total([...d.expected.map((x) => x.ordered), ...d.absent.map((x) => x.qty)])),
+          isBilled ? h('td', { class: 'q' }, total(d.expected.map((x) => x.qty))) : null, h('td', { class: 'in' }, total([...Object.values(gd.counts), ...gd.others.map((o) => o.qty)])))));
       const save = async (e) => {
         const btn = e.currentTarget;
         // Asked with the number of units: all of it is expected to begin with, so a save without counting says so too.
         const seen = [...Object.values(gd.counts), ...gd.others.map((o) => o.qty)].filter((q) => q !== 0);
         const units = Math.round(seen.reduce((t, q) => t + (q ?? 0), 0) * 100) / 100, blind = seen.filter((q) => q == null).length;
-        if (!confirm(`ספרת ${units === 1 ? 'יחידה אחת' : `${units} יחידות`} ב${seen.length === 1 ? 'מוצר אחד' : `-${seen.length} מוצרים`}?\n${off ? (off === 1 ? 'יש הבדל אחד.' : `יש ${off} הבדלים.`) : blind ? '' : 'הכול הגיע, בלי הבדלים.'}${blind ? (blind === 1 ? ' מוצר אחד בלי כמות.' : ` ${blind} מוצרים בלי כמות.`) : ''}`)) return;
+        if (!confirm(`ספרת ${units === 1 ? 'יחידה אחת' : `${units} יחידות`} ב${seen.length === 1 ? 'מוצר אחד' : `-${seen.length} מוצרים`}?\n${off ? (off === 1 ? 'יש הבדל אחד.' : `יש ${off} הבדלים.`) : blind ? '' : `הכול לפי ${d.bill ? 'החשבונית' : 'ההזמנה'}, בלי שינוי.`}${blind ? (blind === 1 ? ' מוצר אחד בלי כמות.' : ` ${blind} מוצרים בלי כמות.`) : ''}`)) return;
         btn.disabled = true;
         const items = Object.entries(gd.counts).map(([key, qty]) => ({ key, qty }));
         if (await goodsCall('arrived', { id: d.id, items, others: gd.others.filter((o) => o.qty) })) { s.gd = { id: d.id, step: 'saved' }; render(); scrollTo(0, 0); } else btn.disabled = false;
@@ -5284,17 +5296,11 @@
         gd.ready ? h('div', { class: 'banner' }, h('div', { class: 't' }, 'החשבונית נקראה. אפשר לספור לפיה.'),
           h('div', { class: 'acts' }, h('button', { onclick: () => goodsCount(goodsOf(d.id)) }, 'לספור לפי החשבונית'), h('button', { onclick: () => { gd.ready = false; render(); } }, 'להמשיך כך'))) : null,
         h('p', { class: 'gd-say' }, `${d.done && d.bill ? 'הספירה ששמרת, מול החשבונית' : d.bill ? (d.bill.photo ? 'המספרים לפי החשבונית שצולמה' : 'המספרים לפי החשבונית') : d.photo?.failed ? 'החשבונית לא נקראה, אז המספרים לפי ההזמנה' : 'המספרים לפי ההזמנה'}. מתקנים רק מה ששונה.`),
-        h('ul', { class: 'gd-list' },
-          d.expected.map((x) => row(x, goodsTitle(x), gd.counts[x.key], x.qty, noteOf(x), (v) => { gd.counts[x.key] = v; })),
-          came.map((x) => row(x, goodsTitle(x), gd.counts[x.key], 0, 'לא בחשבונית', (v) => { gd.counts[x.key] = v; })),
-          gd.others.map((o, i) => row(o, o.pid ? goodsTitle(o) : o.title, o.qty, 0, 'לא הוזמן', (v) => { if (v === 0) gd.others.splice(i, 1); else o.qty = v; }))),
-        absent.length ? h('div', { class: 'gd-absent' }, h('h2', {}, 'לא אמור להגיע'), absent.map((x) => h('div', {},
-          goodsPic(x), h('div', { class: 't' }, h('b', {}, goodsLink(x, goodsTitle(x))), h('span', {}, x.qty != null ? `הוזמנו ${x.qty}, לא בחשבונית` : 'הוזמן, לא בחשבונית')),
-          h('button', { onclick: () => { gd.counts[x.key] = x.qty ?? 1; render(); } }, 'בכל זאת הגיע')))) : null,
-        gd.adding ? goodsOther(gd) : h('button', { class: 'gd-link start', onclick: () => { gd.adding = true; render(); document.getElementById('gq')?.focus(); } }, '+ הגיע מוצר אחר'),
+        table(),
+        gd.adding ? goodsOther(gd) : h('button', { class: 'gd-link start', onclick: () => { gd.adding = true; render(); document.getElementById('gq')?.focus(); } }, '+ הוסף מוצר שלא ברשימה'),
         goodsLate(d) ? pick(true, 'הגיעה חשבונית? לצלם אותה', 'gd-link start') : null,
         d.photo?.more && !d.done ? pick(true, 'יש עוד עמוד לחשבונית? צלם אותו', 'gd-link start') : null,
-        h('button', { class: 'gd-big dark', onclick: save }, off ? `שמור, ${off === 1 ? 'הבדל אחד' : `${off} הבדלים`}` : unknown ? 'שמור' : 'הכול הגיע'),
+        h('button', { class: 'gd-big dark', onclick: save }, off ? `שמור, ${off === 1 ? 'הבדל אחד' : `${off} הבדלים`}` : 'שמור מה הגיע'),
         d.done ? h('button', { class: 'gd-link', onclick: async () => {
           if (!confirm('לבטל את הסימון? הסחורה תחזור לרשימה של סחורה בדרך.')) return;
           if (await goodsCall('arrived', { id: d.id, undo: true })) { s.gd = null; toast('הסימון בוטל'); render(); }

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compares, stateOf } from './orders.js';
-import { billsToSend, markOf, receiving, verdictOf } from './receiving.js';
+import { billsToSend, gotOf, markOf, modelsOf, receiving, shortOf, verdictOf } from './receiving.js';
 
 const at = (day, hour = '10:00') => Date.parse(`${day}T${hour}:00+02:00`);
 const NOW = at('2026-12-26');
@@ -227,4 +227,25 @@ test('the label of a row: short, exact or over, and by how many', () => {
 test('a row leads to its product, one off the invoice too', () => {
   const [d] = run([ordered('m', '1:mango', 10, '2026-12-20')], supplier([['2026-12-22', { mango: 10, berry: 5 }]])).deliveries;
   assert.deepEqual(d.rows.map((r) => [r.key, r.pid]).sort(), [['m', '1:mango'], ['u:1:berry', '1:berry']]);
+});
+
+test('the "came" column: what was marked, before that the invoice, else the order; order again is what was ordered less that', () => {
+  const row = { line: true, ordered: 10, billed: 8, unsure: false, arrived: null };
+  assert.equal(gotOf(row, null), 8);
+  assert.equal(gotOf({ ...row, billed: null }, null), 10);
+  assert.equal(gotOf({ ...row, unsure: true }, null), null);
+  assert.equal(gotOf({ ...row, arrived: 3 }, { by: 'נועה' }), 3);
+  assert.equal(gotOf(row, { by: 'נועה' }), null);
+  assert.equal(shortOf(row, 3), 7);
+  // Charged for more than was ordered: still against the order.
+  assert.equal(shortOf({ ...row, billed: 12 }, 9), 1);
+  assert.equal(shortOf(row, 12), 0);
+  assert.equal(shortOf(row, null), 0);
+  assert.equal(shortOf({ ...row, line: false, ordered: null }, 0), 0);
+});
+
+test('the versions of a product are under one row, folded when they all came or none did', () => {
+  const r = (title, billed, good = billed === 1) => ({ key: title, line: true, title, ordered: 1, billed, arrived: null, settled: null, verdict: { good } });
+  const groups = modelsOf([r('מעיל Aztec (שחור M)', 0), r('סיכה', 1), r('מעיל Aztec (חאקי S)', 0), r('כובע · ירוק', 1), r('כובע · שחור', 0), r('כפפות (L)', 1)]);
+  assert.deepEqual(groups.map((g) => [g.model, g.rows.length, g.same]), [['מעיל Aztec', 2, true], [null, 1, true], ['כובע', 2, false], [null, 1, true]]);
 });
