@@ -1040,6 +1040,35 @@ img.dpick-pic { background: #fff; }
 .rs-pending { color: var(--primary); font-weight: 700; font-size: 14px; }
 .rs-pending:empty { display: none; }
 .rs-radio { cursor: pointer; }
+/* The suggestions for working better (owner, 2026-12-28): a person's words, not a card in a card. */
+.imp-head { display: flex; align-items: center; gap: 12px; }
+.imp-head .emp-add { display: inline-flex; align-items: center; gap: 6px; }
+.imp-head .emp-add .iicon { display: inline-flex; margin: 0; }
+.imp-list { display: grid; }
+.imp { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 18px 0; color: var(--ink); text-decoration: none; }
+.imp:first-child { padding-top: 6px; }
+.imp:last-child { padding-bottom: 4px; }
+.imp + .imp { border-top: 1px solid var(--grid); }
+.imp-av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--secondary-container); font-weight: 700; font-size: 17px; }
+.imp-body { display: grid; gap: 6px; justify-items: start; }
+.imp-who { display: flex; align-items: baseline; gap: 12px; width: 100%; font-size: 14px; }
+.imp-who b { font-weight: 600; }
+.imp-who span { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.imp-text { display: block; font-size: 16px; line-height: 1.5; max-width: 62ch; overflow-wrap: anywhere; text-wrap: pretty; }
+.imp-note, .imp-meta { display: block; font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 70ch; overflow-wrap: anywhere; }
+.imp .ph-thumb { width: 88px; height: 88px; border-radius: 12px; margin-top: 4px; }
+.imp-answer { display: grid; gap: 2px; margin-top: 6px; padding: 10px 14px; border-radius: 4px 14px 14px 14px; background: var(--info-bg); font-size: 14px; line-height: 1.5; max-width: 62ch; overflow-wrap: anywhere; }
+[dir="rtl"] .imp-answer { border-radius: 14px 4px 14px 14px; }
+.imp-answer b { font-size: 13px; font-weight: 600; color: var(--info); }
+.imp-dones { display: grid; }
+.imp-done { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding: 12px 0; color: var(--ink); text-decoration: none; }
+.imp-done:first-child { padding-top: 2px; }
+.imp-done:last-child { padding-bottom: 2px; }
+.imp-done + .imp-done { border-top: 1px solid var(--grid); }
+.imp-done .imp-text { font-size: 15px; }
+.imp-mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: var(--neutral-bg); color: var(--neutral); }
+.imp-done.yes .imp-mark { background: var(--success-bg); color: var(--success); }
+@media (hover: hover) and (pointer: fine) { .imp:hover .imp-text, .imp-done:hover .imp-text { color: var(--primary); } }
 .rq-head { display: flex; align-items: baseline; gap: 8px; }
 .rq-row { display: flex; align-items: stretch; border: 1px solid var(--grid); border-radius: 16px; background: var(--lowest); overflow: hidden; }
 .rq-main { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: inherit; text-decoration: none; min-width: 0; }

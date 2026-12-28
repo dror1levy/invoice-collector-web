@@ -695,6 +695,26 @@
     .grid .cell.empty::after { color: var(--p); font-weight: 800; }
     .hour-btn.set .v, .days-pick .now b, .count, .plus1 { color: var(--k); }
     .days-pick .chips button.on { background: var(--k); color: var(--y); }
+    /* The suggestions for working better (owner, 2026-12-28): a person's words, not a card in a card. */
+    .imp-list { display: grid; }
+    .imp { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; width: 100%; padding: 16px 0; border: 0; background: none; color: var(--ink); text-align: start; }
+    .imp:first-child { padding-top: 6px; }
+    .imp:last-child { padding-bottom: 4px; }
+    .imp + .imp { border-top: 1px solid var(--line); }
+    .imp-av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--k); color: var(--y); font-weight: 800; font-size: 17px; }
+    .imp-body { display: grid; gap: 6px; justify-items: start; }
+    .imp-who { display: flex; align-items: baseline; gap: 12px; width: 100%; font-size: 14px; }
+    .imp-who b { flex: 1; font-weight: 700; }
+    .imp-who span { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+    .imp-text { font-size: 16px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; text-wrap: pretty; }
+    .imp-note { font-size: 14px; font-weight: 400; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+    .imp .ph-thumb { width: 88px; height: 88px; border-radius: 12px; margin-top: 4px; }
+    .imp-answer { display: grid; gap: 2px; margin-top: 6px; padding: 10px 14px; border-radius: 14px 4px 14px 14px; background: var(--yt); font-size: 14px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
+    .imp-answer b { font-size: 13px; }
+    .imp.done { grid-template-columns: 28px minmax(0, 1fr); padding: 12px 0; }
+    .imp.done .imp-av { width: 28px; height: 28px; font-size: 14px; background: var(--surface-2); color: var(--ink-2); }
+    .imp.done.yes .imp-av { background: var(--k); color: var(--y); }
+    .imp.done .imp-body { gap: 2px; }
     .step.on { background: var(--k); color: var(--y); }
     /* Settings (owner, 2026-12-18): a gear beside the date; the look is picked in a sheet. */
     .gear { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; background: var(--k); color: var(--y); display: grid; place-items: center; }
@@ -720,6 +740,7 @@
     .seg button { flex: 1; border: 0; background: none; border-radius: 99px; padding: 9px 6px; font-weight: 700; font-size: 15px; color: var(--ink);
       display: flex; align-items: center; justify-content: center; gap: 6px; }
     .seg button.on { background: var(--k); color: var(--y); font-weight: 800; }
+    .seg button.on .ic { color: var(--y); }
     .seg button b { background: var(--p); color: var(--k); border-radius: 99px; padding: 0 7px; font-size: 12px; line-height: 20px; }
     .lvchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
     .lvchips::-webkit-scrollbar { display: none; }
@@ -3901,17 +3922,30 @@
     function reqRow(r) {
       const meta = r.type === 'order'
         ? [r.what, r.item?.kindText, r.deposit ? `מקדמה ${ils(r.deposit)}` : null, `${who(r.created)}, ${daysAgo(r.created.at)}`]
-        : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgo(r.created.at) : `ביקשו לאחרונה ${daysAgo(r.lastAsk)}`, r.last && !['new', 'plus'].includes(r.last.kind) ? `${who(r.last)}: ${r.last.text}` : null];
+        : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, `ביקשו לאחרונה ${daysAgo(r.lastAsk)}`, r.last && !['new', 'plus'].includes(r.last.kind) ? `${who(r.last)}: ${r.last.text}` : null];
       return h('div', { class: 'item', style: 'padding:0;overflow:hidden' },
         h('button', { class: 'item', style: 'border:0;flex:1', onclick: () => openReq(r.id) },
           picThumb(r.photos),
           h('div', { class: 't' }, h('div', { class: 'name' }, r.type === 'order' ? r.name : r.what),
             h('div', { class: 'meta' }, meta.filter(Boolean).join(' · '))),
-          r.type === 'idea' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : r.type === 'improve' && !r.done ? null : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
+          r.type === 'idea' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
         r.type === 'idea' && !r.done ? h('button', { class: 'plus1', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
           if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
         } }, '+1') : null);
     }
+
+    /** A suggestion for working better, as on the admin site (owner, 2026-12-28): a person's words in full, and the last note as an answer. */
+    const impRow = (r) => h('button', { class: 'imp', onclick: () => openReq(r.id) },
+      h('span', { class: 'imp-av', 'aria-hidden': 'true' }, [...r.created.name][0]),
+      h('span', { class: 'imp-body' },
+        h('span', { class: 'imp-who' }, h('b', {}, who(r.created)), h('span', {}, daysAgo(r.created.at))),
+        h('span', { class: 'imp-text' }, r.what),
+        r.note ? h('span', { class: 'imp-note' }, r.note) : null,
+        picThumb(r.photos),
+        r.last?.kind === 'note' ? h('span', { class: 'imp-answer' }, h('b', {}, who(r.last)), r.last.text) : null));
+    const impDone = (r) => h('button', { class: `imp done${r.status === 'done' ? ' yes' : ''}`, onclick: () => openReq(r.id) },
+      h('span', { class: 'imp-av', 'aria-hidden': 'true' }, r.status === 'done' ? '✓' : '✕'),
+      h('span', { class: 'imp-body' }, h('span', { class: 'imp-text' }, r.what), h('span', { class: 'imp-note' }, `${r.statusText}, ${who(r.created)}`)));
 
     /** What was deleted of this kind, with who deleted it (owner, 2026-12-21); opened to read its log. */
     function reqGone(d, kind) {
@@ -3937,18 +3971,19 @@
       const done = all.filter((r) => r.done);
       const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
       const list = open(all);
-      if (kind === 'improves') list.sort((a, b) => b.created.at - a.created.at);
-      if (kind === 'improves') return [
-        seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
-        h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'improve' }; render(); } }, '+ הצעת ייעול חדשה'),
-        h('div', { class: 'card' },
-          h('h2', {}, 'הצעות פתוחות'),
-          list.length ? list.map(reqRow) : h('p', { class: 'muted' }, 'אין הצעות ייעול פתוחות. יש לך רעיון איך לעבוד טוב יותר? הוסיפו הצעה.')),
-        done.length ? h('div', { class: 'card' }, h('h2', {}, 'הוחלט'),
-          (s.reqAll ? done : done.slice(0, 5)).map(reqRow),
-          done.length > 5 && !s.reqAll ? h('button', { class: 'link', onclick: () => { s.reqAll = true; render(); } }, `הצג את כל ${done.length}`) : null) : null,
-        reqGone(d, kind),
-      ].filter(Boolean);
+      if (kind === 'improves') {
+        list.sort((a, b) => b.created.at - a.created.at);
+        return [
+          seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
+          h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'save', type: 'improve' }; render(); } }, '+ הצעת ייעול חדשה'),
+          h('div', { class: 'card' }, h('h2', {}, 'הצעות פתוחות'),
+            list.length ? h('div', { class: 'imp-list' }, list.map(impRow)) : h('p', { class: 'muted' }, 'אין הצעות ייעול פתוחות. יש לך רעיון איך לעבוד טוב יותר? הוסיפו הצעה.')),
+          done.length ? h('div', { class: 'card' }, h('h2', {}, 'הוחלט'),
+            h('div', { class: 'imp-list' }, (s.reqAll ? done : done.slice(0, 5)).map(impDone)),
+            done.length > 5 && !s.reqAll ? h('button', { class: 'link', onclick: () => { s.reqAll = true; render(); } }, `הצג את כל ${done.length}`) : null) : null,
+          reqGone(d, kind),
+        ].filter(Boolean);
+      }
       return [
         seg(reqKinds(d, open), kind, (v) => { s.reqKind = v; s.reqAll = false; render(); }),
         !ideas && waiting ? h('div', { class: 'banner' }, h('div', { class: 't' }, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,

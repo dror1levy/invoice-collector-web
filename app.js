@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=167';
-import { Data } from './data.js?v=167';
-import { timeChart } from './charts.js?v=167';
-import * as M from './money.js?v=167';
-import { account, matchAll, merge, parseStatement } from './card.js?v=167';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=167';
-import * as S from './orders.js?v=167';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=167';
-import * as Pay from './pay.js?v=167';
-import * as R from './rises.js?v=167';
-import { drawOrder } from './orderpic.js?v=167';
+import { CONFIG } from './config.js?v=168';
+import { Data } from './data.js?v=168';
+import { timeChart } from './charts.js?v=168';
+import * as M from './money.js?v=168';
+import { account, matchAll, merge, parseStatement } from './card.js?v=168';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=168';
+import * as S from './orders.js?v=168';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=168';
+import * as Pay from './pay.js?v=168';
+import * as R from './rises.js?v=168';
+import { drawOrder } from './orderpic.js?v=168';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=167';
+} from './logic.js?v=168';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -4050,7 +4050,7 @@ function voiceField(start = null, changed = () => {}) {
 }
 const plusWord = (r, n = r.count) => (n === 1 ? 'ביקש' : 'ביקשו');
 const byWho = (x) => (x.mine ? 'אתה' : x.name);
-const reqs = { list: undefined, loading: false, all: false, got: {}, busy: false };
+const reqs = { list: undefined, loading: false, all: false, decided: false, got: {}, busy: false };
 function reqsLoad() {
   if (reqs.loading || !ordConfigured()) return;
   reqs.loading = true;
@@ -4078,18 +4078,48 @@ async function reqAct(op, body) {
 /** A suggestion for working better is the employees', under the messages; the rest are the customers' (owner, 2026-12-28). */
 const reqLink = (link, id, type) => `${link(type === 'improve' ? 3 : 4)}&r=${encodeURIComponent(id)}`;
 
+/**
+ * The suggestions for working better (owner, 2026-12-28): each is what a person said, in full, with who and when
+ * above it and the last note under it as an answer; the decided ones are folded, a line each.
+ */
+function improvesTab(link) {
+  const d = reqs.list;
+  if (d === undefined) reqsLoad();
+  const card = (...body) => h('section', { class: 'card cc-card imp-card' },
+    h('div', { class: 'imp-head' }, h('h2', { class: 'grow' }, 'הצעות פתוחות'),
+      h('button', { class: 'text emp-add', type: 'button', onclick: () => reqSaveDialog(link, 'improve', null) }, oicon('add'), 'הצעה חדשה')), ...body);
+  if (!d) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
+  if (d.error) return card(h('p', { class: 'error' }, d.error));
+  const all = [...(d.improves ?? [])];
+  const open = all.filter((r) => !r.done).sort((a, b) => b.created.at - a.created.at), done = all.filter((r) => r.done);
+  const item = (r) => h('a', { class: 'imp', href: reqLink(link, r.id, r.type) },
+    h('span', { class: 'imp-av', 'aria-hidden': 'true' }, [...r.created.name][0]),
+    h('span', { class: 'imp-body' },
+      h('span', { class: 'imp-who' }, h('b', { class: 'grow' }, byWho(r.created)), h('span', {}, daysAgoText(r.created.at))),
+      h('span', { class: 'imp-text' }, r.what),
+      r.note ? h('span', { class: 'imp-note' }, r.note) : null,
+      picThumb(r.photos),
+      r.last?.kind === 'note' ? h('span', { class: 'imp-answer' }, h('b', {}, r.last.mine ? 'התשובה שלך' : r.last.name), r.last.text) : null));
+  const gone = (r) => h('a', { class: `imp-done${r.status === 'done' ? ' yes' : ''}`, href: reqLink(link, r.id, r.type) },
+    h('span', { class: 'imp-mark', 'aria-hidden': 'true' }, r.status === 'done' ? '✓' : '✕'),
+    h('span', { class: 'grow' }, h('span', { class: 'imp-text' }, r.what), h('span', { class: 'imp-meta' }, `${r.statusText}, ${byWho(r.created)}`)));
+  return [
+    card(open.length ? h('div', { class: 'imp-list' }, open.map(item))
+      : h('p', { class: 'muted' }, 'אין הצעות שמחכות להחלטה. הצעה שעובד יכתוב תופיע כאן.')),
+    done.length ? h('details', { class: 'section emp-off imp-off', open: reqs.decided, ontoggle: (e) => { reqs.decided = e.currentTarget.open; } }, h('summary', {}, 'הצעות שהוחלט עליהן'),
+      h('section', { class: 'card cc-card' }, h('div', { class: 'imp-dones' }, done.map(gone)))) : null];
+}
+
 function requestsTab(link, kind) {
   const d = reqs.list;
   if (d === undefined) reqsLoad();
   const card = (...body) => h('section', { class: 'card cc-card' },
-    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('cart')), h('h2', {}, { orders: 'בקשות לקוחות', ideas: 'הצעות למוצרים', improves: 'הצעות ייעול' }[kind])), ...body);
+    h('div', { class: 'card-title cc-title' }, h('span', { class: 'card-icon' }, oicon('cart')), h('h2', {}, { orders: 'בקשות לקוחות', ideas: 'הצעות למוצרים' }[kind])), ...body);
   if (!d) return card(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })));
   if (d.error) return card(h('p', { class: 'error' }, d.error));
   const open = (list) => (list ?? []).filter((r) => !r.done);
   const all = d[kind] ?? [];
   const list = open(all), done = all.filter((r) => r.done);
-  // The suggestions for working better have no votes (owner, 2026-12-28; before, "+1, גם אני בעד"): the newest first.
-  if (kind === 'improves') list.sort((a, b) => b.created.at - a.created.at);
   const waiting = open(d.orders).filter((r) => r.status === 'arrived').length;
   const row = (r) => h('div', { class: 'rq-row' },
     h('a', { class: 'rq-main', href: reqLink(link, r.id, r.type) },
@@ -4097,20 +4127,20 @@ function requestsTab(link, kind) {
       h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.type === 'order' ? r.name : r.what),
         h('div', { class: 'mn-small muted' }, (r.type === 'order'
           ? [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null, `${byWho(r.created)}, ${daysAgoText(r.created.at)}`]
-          : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, r.type === 'improve' ? daysAgoText(r.created.at) : `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
+          : [r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`, `ביקשו לאחרונה ${daysAgoText(r.lastAsk)}`,
             r.last && !['new', 'plus'].includes(r.last.kind) ? `${byWho(r.last)}: ${r.last.text}` : null]).filter(Boolean).join(' · '))),
-      r.type === 'idea' && !r.done ? h('span', { class: 'rq-count' }, String(r.count), h('small', {}, plusWord(r))) : r.type === 'improve' && !r.done ? null : pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
+      r.type === 'idea' && !r.done ? h('span', { class: 'rq-count' }, String(r.count), h('small', {}, plusWord(r))) : pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
     r.type === 'idea' && !r.done ? h('button', { class: 'rq-plus', type: 'button', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
       if (await reqAct('requestPlus', { id: r.id })) { toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
     } }, '+1') : null);
-  const ideas = kind === 'ideas', improve = kind === 'improves';
+  const ideas = kind === 'ideas';
   return card(
-    !ideas && !improve && waiting ? sectionCard({ tone: 'info' }, h('p', {}, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
-    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, improve ? 'improve' : ideas ? 'idea' : 'order', null) },
-      oicon('add'), improve ? 'הצעת ייעול חדשה' : ideas ? 'הצעה חדשה למוצר' : 'בקשה חדשה מלקוח'),
+    !ideas && waiting ? sectionCard({ tone: 'info' }, h('p', {}, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
+    h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, ideas ? 'idea' : 'order', null) },
+      oicon('add'), ideas ? 'הצעה חדשה למוצר' : 'בקשה חדשה מלקוח'),
     h('div', { class: 'rq-head' }, h('h3', { class: 'grow' }, kind === 'orders' ? 'בקשות פתוחות' : 'הצעות פתוחות'),
       list.length && ideas ? h('span', { class: 'mn-small muted' }, 'הכי מבוקש למעלה') : null),
-    list.length ? list.map(row) : h('p', { class: 'muted' }, improve ? 'אין הצעות ייעול פתוחות.' : ideas ? 'אין הצעות פתוחות.' : 'אין בקשות פתוחות.'),
+    list.length ? list.map(row) : h('p', { class: 'muted' }, ideas ? 'אין הצעות פתוחות.' : 'אין בקשות פתוחות.'),
     done.length ? [h('h3', {}, kind === 'orders' ? 'סגורות' : 'הוחלט'),
       (reqs.all ? done : done.slice(0, 5)).map(row),
       done.length > 5 && !reqs.all ? h('button', { class: 'text', type: 'button', onclick: () => { reqs.all = true; render(); } }, `הצג את כל ${done.length}`) : null] : null);
@@ -5238,7 +5268,7 @@ function messagesTab(link, sub) {
   const improves = sub === 'improves', updates = sub === 'updates';
   // What the employees suggest is beside what is sent to them (owner, 2026-12-28; before, with the customers' requests).
   return [segLinks([['הודעות שלי', link(3), !improves && !updates], ['עדכוני עובדים', `${link(3)}&s=updates`, updates], ['הצעות ייעול', `${link(3)}&s=improves`, improves]]),
-    improves ? requestsTab(link, 'improves') : updates ? updatesCard() : messagesList()];
+    improves ? improvesTab(link) : updates ? updatesCard() : messagesList()];
 }
 /** What the employees write on their running updates, "עדכונים שוטפים" (owner, 2026-12-28): the owner reads, answers and takes away. */
 function updatesCard() {
