@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=165';
-import { Data } from './data.js?v=165';
-import { timeChart } from './charts.js?v=165';
-import * as M from './money.js?v=165';
-import { account, matchAll, merge, parseStatement } from './card.js?v=165';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=165';
-import * as S from './orders.js?v=165';
-import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=165';
-import * as Pay from './pay.js?v=165';
-import * as R from './rises.js?v=165';
-import { drawOrder } from './orderpic.js?v=165';
+import { CONFIG } from './config.js?v=167';
+import { Data } from './data.js?v=167';
+import { timeChart } from './charts.js?v=167';
+import * as M from './money.js?v=167';
+import { account, matchAll, merge, parseStatement } from './card.js?v=167';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=167';
+import * as S from './orders.js?v=167';
+import { RECEIVING_DAYS, billsToSend, dayOf, receiving } from './receiving.js?v=167';
+import * as Pay from './pay.js?v=167';
+import * as R from './rises.js?v=167';
+import { drawOrder } from './orderpic.js?v=167';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=165';
+} from './logic.js?v=167';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -5170,7 +5170,7 @@ const msgReplies = new Map();
 function msgThread(m, when) {
   if (!m.replies) return null; // an older server
   const act = async (op, body) => {
-    try { const { message } = await ordCall(op, { id: m.id, ...body }); const now = ord.messages.find((x) => x.id === m.id); if (now) Object.assign(now, { replies: message.replies, reactions: message.reactions }); render(); return true; }
+    try { const { message } = await ordCall(op, { id: m.id, ...body }); const now = [...ord.messages, ...ord.updates].find((x) => x.id === m.id); if (now) Object.assign(now, { replies: message.replies, reactions: message.reactions }); render(); return true; }
     catch (e) { toast(`לא נשלח: ${e.message}`); return false; }
   };
   const mine = m.reactions.find((r) => r.mine)?.emoji;
@@ -5235,10 +5235,35 @@ function sentCard(on, day) {
 /** The messages to the employees, in a tab of their own (owner, 2026-12-28; before, a card on the team's tab). */
 function messagesTab(link, sub) {
   if (reqs.list === undefined) reqsLoad();
-  const improves = sub === 'improves';
+  const improves = sub === 'improves', updates = sub === 'updates';
   // What the employees suggest is beside what is sent to them (owner, 2026-12-28; before, with the customers' requests).
-  return [segLinks([['הודעות שלי', link(3), !improves], ['הצעות ייעול', `${link(3)}&s=improves`, improves]]),
-    improves ? requestsTab(link, 'improves') : messagesList()];
+  return [segLinks([['הודעות שלי', link(3), !improves && !updates], ['עדכוני עובדים', `${link(3)}&s=updates`, updates], ['הצעות ייעול', `${link(3)}&s=improves`, improves]]),
+    improves ? requestsTab(link, 'improves') : updates ? updatesCard() : messagesList()];
+}
+/** What the employees write on their running updates, "עדכונים שוטפים" (owner, 2026-12-28): the owner reads, answers and takes away. */
+function updatesCard() {
+  if (!ord.state && ord.loading) return h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' }));
+  if (ord.error) return h('section', { class: 'card cc-card' }, h('p', { class: 'error' }, ord.error));
+  const time = (at) => new Date(at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
+  const drop = (m) => ordDialog(`למחוק את העדכון של ${m.by.name}?`, h('p', {}, 'הוא יימחק גם אצל העובדים, עם התגובות שלו.'), [dlgButton('ביטול'), dlgButton('מחק', async () => {
+    try { await ordCall('messageDrop', { id: m.id }); ord.updates = ord.updates.filter((x) => x.id !== m.id); render(); } catch (e) { toast(`לא נמחק: ${e.message}`); }
+  })]);
+  return h('section', { class: 'card cc-card' },
+    h('h2', {}, 'עדכוני העובדים'),
+    ord.updates.length ? null : h('p', { class: 'muted' }, 'עוד אין עדכונים. העובדים כותבים אותם ב"עדכונים שוטפים" באפליקציה שלהם.'),
+    ord.updates.map((m) => {
+      const open = msgOpenId === m.id;
+      return h('div', { class: 'msg-sent' },
+        h('button', { class: 'msg-row', type: 'button', 'aria-expanded': String(open), onclick: () => { msgOpenId = open ? null : m.id; render(); } },
+          picThumb(m.photos),
+          h('span', { class: 'grow' },
+            h('span', { class: 'msg-line' }, m.text || (m.voice ? '🎤 הודעה קולית' : m.photos.length > 1 ? 'תמונות' : 'תמונה')),
+            h('span', { class: 'mn-small muted' }, `${m.by.name} · ${time(m.at)}`, msgAnswers(m))),
+          h('span', { class: 'chev small' }, open ? '▲' : '▼')),
+        open ? h('div', { class: 'msg-more' }, m.text ? h('div', { class: 'msg-text' }, m.text) : null, photoStrip(m.photos), voicePlayer(m.voice),
+          h('div', {}, h('button', { class: 'text', type: 'button', onclick: () => drop(m) }, 'מחיקת העדכון')),
+          msgThread(m, time)) : null);
+    }));
 }
 function messagesList() {
   if (!ord.state && ord.loading) return h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' }));
@@ -5828,6 +5853,7 @@ function ordLoad(quiet = true) {
       const team = await ordCall('employees');
       ord.employees = team.employees ?? [];
       ord.messages = team.messages?.map((m) => ({ ...m, photos: m.photos ?? [] })) ?? null; // null: an older server
+      ord.updates = team.updates ?? [];
       ord.loadedAt = Date.now();
       ord.error = null;
     } catch (e) {

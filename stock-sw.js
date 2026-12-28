@@ -25,7 +25,8 @@ self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data?.json() ?? {}; } catch { /* no text in it */ }
   e.waitUntil(self.registration.showNotification(m.title || 'P&G', { body: m.body ?? '', image: m.image, tag: m.tag, renotify: !!(m.again && m.tag), lang: 'he', dir: 'rtl',
-    icon: 'stock-icon-192.png?v=2', data: { open: m.open, week: m.week } }));
+    // The notifications' logo, the snail with a bell (owner, 2026-12-28); the badge is Android's one-color icon on the status bar.
+    icon: 'notice-icon-192.png', badge: 'notice-badge-96.png', data: { open: m.open, week: m.week } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

@@ -193,33 +193,66 @@
     .ctag i.camo { background: conic-gradient(#6B6B3A, #8C7A55, #4A4F2E, #B09A6E, #6B6B3A); }
     .ctag i.mix { background: conic-gradient(#E24B4A, #EF9F27, #639922, #378ADD, #7F77DD, #E24B4A); }
     .banner .acts { display: flex; flex-direction: column; gap: 6px; }
-    /* The owner's message, until it is marked read (owner, 2026-12-26). */
-    .card.owner-msg { border: 2.5px solid var(--p, var(--primary)); }
-    .owner-msg .home-head h2 { flex: 1; }
-    .owner-msg .photos { margin: 6px 0 12px; }
-    .owner-msg .photos .ph { width: 130px; height: 130px; }
-    .owner-msg .photos .ph:only-child { width: 100%; height: auto; }
-    .owner-msg .photos .ph:only-child img { height: auto; max-height: 60vh; object-fit: contain; }
-    .owner-msg .thread { display: grid; gap: 8px; margin-top: 12px; border-top: 1px solid var(--outline); padding-top: 12px; }
-    .owner-msg .thread .rep { background: var(--surface-2, #f3f3f3); border-radius: 12px; padding: 8px 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
-    .owner-msg .thread .rep.own { background: var(--yt, #fff3c4); }
-    .owner-msg .thread .rep .who { display: flex; font-size: 13px; color: var(--ink-2); }
-    .owner-msg .thread .rep .who span { flex: 1; }
-    .owner-msg .thread .rep .who button { border: 0; background: none; color: var(--ink-2); font-size: 13px; text-decoration: underline; padding: 0; }
-    .owner-msg .emojis { display: flex; gap: 6px; flex-wrap: wrap; }
-    .owner-msg .emojis button { border: 1px solid var(--outline); background: none; border-radius: 99px; padding: 5px 11px; font-size: 20px; }
-    .owner-msg .emojis button.on { background: var(--yt, #fff3c4); border-color: var(--primary); }
-    .owner-msg form { display: flex; gap: 8px; }
-    .owner-msg form input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; }
-    .card.owner-msg.past { border-width: 0; }
-    .owner-msg .msg-old { border-top: 1px solid var(--outline); }
-    .owner-msg .thread .muted { text-align: start; padding: 0; }
-    .owner-msg form button { flex: none; width: auto; }
-    .owner-msg audio { width: 100%; margin: 4px 0 12px; }
-    .msg-past { width: 100%; display: flex; gap: 8px; align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: start; padding: 10px 0; }
-    .msg-past .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .msg-past .new { background: var(--p, var(--primary)); color: #fff; border-radius: 99px; padding: 2px 8px; font-size: 12px; font-weight: 700; flex: none; }
-    .owner-msg p { margin: 6px 0 12px; font-size: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    /* The running updates (owner, 2026-12-28): the owner's messages and what the employees write, a card in the middle of home. */
+    .upd-own { display: flex; align-items: center; gap: 12px; background: var(--pt); color: var(--ink); border-radius: 14px; padding: 10px 12px; }
+    .upd-own .go { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; border: 0; background: none; color: inherit; padding: 0; text-align: start; }
+    .upd-own small { font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--p) 45%, var(--ink)); }
+    .upd-own .t { font-weight: 600; line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+    .upd-own .more { font-size: 13px; }
+    .primary.read { flex: none; min-height: 44px; padding: 0 18px; font-size: 15px; }
+    .upd-list { display: flex; flex-direction: column; }
+    .upd-list button { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: inherit; padding: 8px 2px; min-height: 56px; text-align: start; }
+    .upd-list .b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .upd-list .t { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .upd-list .m { font-size: 13px; color: var(--ink-2); }
+    .upd-av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; background: var(--k); color: var(--c); }
+    .upd-av.me { background: var(--yt); color: var(--ink); } .upd-av.own { background: var(--p); color: var(--k); }
+    .upd-new { flex: none; background: var(--p); color: var(--k); border-radius: 99px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+    .upd-all { border: 0; border-top: 1px solid var(--line); background: none; color: inherit; min-height: 44px; margin-bottom: -10px; font-size: 14px; font-weight: 700; }
+    /* Its screen: a chat, the newest at the bottom, the writing line over the tabs. */
+    .chat { display: flex; flex-direction: column; gap: 8px; padding-bottom: 76px; }
+    .chat .day { align-self: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 99px; padding: 2px 14px; font-size: 13px; font-weight: 600; margin: 4px 0; }
+    .bub { align-self: flex-start; max-width: 84%; min-width: 160px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 9px 13px; display: flex; flex-direction: column; gap: 6px; }
+    .bub.me { align-self: flex-end; background: var(--yt); color: var(--ink); border-color: transparent; }
+    .bub.own { background: var(--pt); color: var(--ink); border-color: transparent; }
+    .bub > .go { border: 0; background: none; color: inherit; padding: 0; text-align: start; display: flex; flex-direction: column; gap: 4px; }
+    .bub .h { display: flex; justify-content: space-between; gap: 14px; font-size: 13px; }
+    .bub .h span { opacity: .8; }
+    .bub .t { line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .bub .ans { font-size: 13px; }
+    .bub audio, .msg-sheet audio { width: 100%; min-width: 220px; height: 44px; }
+    .bub .photos .ph, .msg-sheet .photos .ph { width: 96px; height: 96px; }
+    .bub .photos .ph:only-child, .msg-sheet .photos .ph:only-child { width: 100%; height: auto; }
+    .bub .photos .ph:only-child img, .msg-sheet .photos .ph:only-child img { height: auto; max-height: 40vh; object-fit: contain; }
+    .chat-bar { position: fixed; z-index: 1; inset-inline: 0; bottom: calc(148px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; padding: 0 12px; display: flex; flex-direction: column; gap: 6px; }
+    .chat-bar .line { display: flex; align-items: flex-end; background: var(--surface); color: var(--ink); border: 2px solid var(--k); border-radius: 27px; padding: 3px; padding-inline-start: 16px; box-shadow: 0 4px 14px rgba(28,24,36,.14); }
+    .chat-bar textarea { flex: 1; min-width: 0; border: 0; outline: 0; background: none; resize: none; padding: 11px 0; font-size: 16px; line-height: 1.4; height: 44px; max-height: 134px; }
+    .chat-bar .ib { flex: none; width: 44px; height: 44px; border: 0; padding: 0; background: none; color: inherit; display: grid; place-items: center; }
+    .chat-bar .ib svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .chat-bar .ib.fill svg { fill: currentColor; stroke: none; }
+    .chat-bar .send { flex: none; height: 44px; border: 0; border-radius: 99px; background: var(--p); color: var(--k); font-size: 15px; font-weight: 800; padding: 0 16px; }
+    .chat-bar .send:disabled { opacity: .5; }
+    .chat-bar .rec { flex: 1; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .chat-bar .rec i { width: 12px; height: 12px; border-radius: 50%; background: #d93025; animation: glow 1.4s infinite; }
+    .chat-bar .got { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); }
+    .chat-bar .got .voice { display: flex; align-items: center; gap: 6px; } .chat-bar .got audio { flex: 1; min-width: 0; height: 40px; }
+    /* Writing, with the keyboard open: the line sits on the keyboard, without the tabs. */
+    body.writing nav.tabs { display: none; }
+    body.writing .chat-bar { bottom: calc(8px + var(--kb, 0px)); }
+    .msg-sheet .thread { display: grid; gap: 8px; }
+    .msg-sheet .thread .rep { background: var(--surface-2); border-radius: 12px; padding: 8px 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .msg-sheet .thread .rep.own { background: var(--pt); color: var(--ink); }
+    .msg-sheet .thread .rep .who { display: flex; font-size: 13px; opacity: .8; }
+    .msg-sheet .thread .rep .who span { flex: 1; }
+    .msg-sheet .thread .rep .who button { border: 0; background: none; font-size: 13px; text-decoration: underline; padding: 0; }
+    .msg-sheet .thread .muted { text-align: start; padding: 0; }
+    .msg-sheet .emojis { display: flex; gap: 6px; }
+    .msg-sheet .emojis button { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--outline); background: none; border-radius: 99px; padding: 0; font-size: 20px; }
+    .msg-sheet .emojis button.on { background: var(--yt); border-color: var(--primary); }
+    .msg-sheet form { display: flex; gap: 8px; }
+    .msg-sheet form input { flex: 1; min-width: 0; padding: 12px 16px; border-radius: 99px; border: 1px solid var(--outline); background: var(--bg); font-size: 16px; }
+    .msg-sheet form button { flex: none; padding: 0 20px; }
+    .msg-sheet p { margin: 0; font-size: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .banner button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; }
     .banner.install { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
     .banner.install .ic img { width: 44px; height: 44px; border-radius: 10px; display: block; }
@@ -663,8 +696,6 @@
     .step.on { background: var(--k); color: var(--y); }
     /* Settings (owner, 2026-12-18): a gear beside the date; the look is picked in a sheet. */
     .gear { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; background: var(--k); color: var(--y); display: grid; place-items: center; }
-    .gear.mail { position: relative; }
-    .gear.mail .new-dot { position: absolute; top: 0; inset-inline-start: 0; }
     .gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .looks button { display: flex; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 14px; border: 1px solid var(--outline); background: var(--surface); text-align: start; font-weight: 600; }
@@ -969,8 +1000,10 @@
       reqs: null, reqKind: 'orders', reqAll: false, reqId: null, req: null, reqNews: null, rs: null,
       /** The stock count: the answer of "count", the search, an unknown barcode scanned, the product being counted ({pid} | {text, code} | {lid}). */
       cnt: null, cntQuery: '', cntLinking: null, ct: null, cntSeg: 'todo', cntCat: null,
-      /** The owner's messages not marked read yet, the newest first. */
-      msgs: [], msgPast: [], msgAll: null, msgKeep: new Set(), msgSeenAt: 0,
+      /** The updates: the owner's messages ([unread] until marked read) and the employees', the newest first; whether all were asked for; the one open. */
+      msgs: null, msgAll: false, msgError: null, msgOpen: null, msgSeenAt: 0,
+      /** The update being written. */
+      draft: { text: '', voice: null },
       /** This phone's notifications ("on", "off", "blocked", "install", or null: not known or not possible). */
       push: null,
     };
@@ -1003,6 +1036,7 @@
       const P = await import('../cloud/stock/photos.js');
       P.PHOTO_RULE.ok = (u) => typeof u === 'string' && u.startsWith('data:image/jpeg;base64,');
       if (op === 'photo') return { url: `data:image/jpeg;base64,${body.data}` };
+      if (op === 'voice') return { url: `data:${body.type};base64,${body.data}` };
       // A product's photo, kept in this browser (?dev only).
       const devImages = JSON.parse(localStorage.getItem('dev-images') ?? '{}');
       if (op === 'image' || op === 'imageOff') {
@@ -1036,9 +1070,10 @@
       }
       if (op === 'myMessages' || op.startsWith('message')) {
         const M = await import('../cloud/stock/messages.js');
+        (await import('../cloud/stock/voice.js')).VOICE_RULE.ok = (u) => typeof u === 'string' && u.startsWith('data:audio/');
         const saved = JSON.parse(localStorage.getItem('dev-messages') ?? '{}');
-        const staff = Object.values(people).filter((p) => !p.owner).map((p) => ({ key: p.key, name: p.name }));
-        const ops = M.messageOps(M.memoryMessages(saved, staff, () => localStorage.setItem('dev-messages', JSON.stringify(saved))), async () => 0);
+        const staff = Object.values(people).filter((p) => !p.owner).map((p) => ({ key: p.key, name: p.name, role: p.role }));
+        const ops = M.messageOps(M.memoryMessages(saved, staff, () => localStorage.setItem('dev-messages', JSON.stringify(saved))), async (k, subs, m) => { console.log('told:', k, m.title, m.body); return 0; }, undefined, async (t, b) => console.log('owner told:', t, b));
         return structuredClone(await ops[op](me, body));
       }
       if (op.startsWith('debt')) {
@@ -3729,7 +3764,7 @@
       const draw = () => {
         strip.replaceChildren(...keep.photos.map((u, i) => h('div', { class: 'ph' },
           h('img', { src: u, alt: '', onclick: () => showPhotos(keep.photos, i) }),
-          h('button', { class: 'x', 'aria-label': 'הסר תמונה', onclick: () => { keep.photos.splice(i, 1); draw(); } }, '×'))),
+          h('button', { class: 'x', 'aria-label': 'הסר תמונה', onclick: () => { keep.photos.splice(i, 1); keep.redraw(); } }, '×'))),
           ...Array.from({ length: keep.sending }, () => h('div', { class: 'ph wait' }, 'שולח…')));
         add.hidden = keep.photos.length + keep.sending >= MAX_PHOTOS;
       };
@@ -4451,13 +4486,14 @@
       return hr >= 5 && hr < 12 ? 'בוקר טוב' : hr >= 12 && hr < 17 ? 'צהריים טובים' : hr >= 17 && hr < 22 ? 'ערב טוב' : 'לילה טוב';
     }
     const WALLET = '<svg viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>';
-    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', goods: 'קבלת סחורה', msgs: 'הודעות', mine: 'המקדמות והשכר שלי' };
+    const TAB_TITLES = { home: 'בית', today: 'קופה', stock: 'מלאי', debts: 'חובות לקוחות', shifts: 'סידור משמרות', requests: 'בקשות והצעות', count: 'ספירת מלאי', goods: 'קבלת סחורה', msgs: 'עדכונים שוטפים', mine: 'המקדמות והשכר שלי' };
     function goTab(t) {
       if (s.tab === 'goods') s.open = null;
-      s.tab = t; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null;
+      if (t !== 'msgs') recCancel();
+      s.tab = t; s.msgOpen = null; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null;
       if (t === 'home') { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadCount(); loadTasks(); loadGoods(); loadMsgs(); }
       if (t === 'goods') loadGoods();
-      if (t === 'msgs') { s.msgPastId = null; s.msgSeenAt = +(localStorage.getItem(MSG_SEEN) ?? 0); msgsSeen(); loadMsgs(); loadMsgHistory(); }
+      if (t === 'msgs') { s.msgSeenAt = +(localStorage.getItem(MSG_SEEN) ?? 0); s.msgEnd = true; msgsSeen(); loadMsgs(); }
       if (t === 'count') { s.cntQuery = ''; s.cntLinking = null; loadCount(); }
       if (t === 'mine') { if (payNew()) s.mine = null; loadMine(payNew() ? s.day.pay.month : undefined); }
       if (t === 'today') loadDay();
@@ -4482,7 +4518,7 @@
         tabs.map(([t, label]) =>
           h('button', { class: s.tab === t ? 'on' : null, 'aria-label': label, onclick: () => goTab(t) },
             h('span', { class: 'ic', html: TAB_ICONS[t] }, dot(t)), label)),
-        h('button', { class: 'home' + (atHome ? ' on' : ''), 'aria-label': 'בית', onclick: () => goTab('home') }, h('span', { class: 'ic', html: HOME_SNAIL })));
+        h('button', { class: 'home' + (atHome ? ' on' : ''), 'aria-label': 'בית', onclick: () => goTab('home') }, h('span', { class: 'ic', html: HOME_SNAIL }, !atHome && s.msgs?.some((m) => m.unread || msgNew(m)) ? h('i', { class: 'new-dot', title: 'יש עדכון חדש' }) : null)));
     }
     /** After data came in: home shows it all, elsewhere only the bar's dots change. */
     function redrawAround() {
@@ -4501,11 +4537,9 @@
         me.owner ? null : h('button', { class: 'mine-pill' + (s.tab === 'mine' ? ' on' : ''), onclick: () => goTab('mine'), html: WALLET },
           'שלי', payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null),
         h('span', { class: 'date' }, `יום ${DAYS[now.getDay()]} · ${ddmm(iso)}`),
-        me.owner ? null : h('button', { class: 'gear mail' + (s.tab === 'msgs' ? ' on' : ''), 'aria-label': msgsNew() ? 'הודעות, יש חדש' : 'הודעות', onclick: () => goTab('msgs'), html: MAIL }, msgsNew() ? h('i', { class: 'new-dot' }) : null),
         h('button', { class: 'gear', 'aria-label': 'הגדרות', onclick: () => { s.looks = true; render(); }, html: GEAR }));
     }
 
-    const MAIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l9 6 9-6"/></svg>';
     const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 
     // Settings (owner, 2026-12-18): for now the look, as in the admin app.
@@ -4522,47 +4556,151 @@
         h('button', { class: 'ghost', onclick: close }, 'סגירה'))];
     }
 
-    // --- the owner's messages (owner, 2026-12-26) ------------------------------------------------
-    // They come as a notification, and wait here, first on home, until marked read.
+    // --- the running updates, "עדכונים שוטפים" (owner, 2026-12-28; cloud/stock/messages.js) --------------
+    // The owner's messages and what the employees write to each other, together: a card in the middle of
+    // home, and a chat screen. An owner's message waits, pink, until marked read. Before, the owner's
+    // messages stood first on home and pushed everything down, with a history behind an envelope button.
     async function loadMsgs() {
+      // On the chat the whole history once, then with each reading only the last ones.
+      const all = s.tab === 'msgs' && !s.msgAll;
       let r;
-      try { r = await call('myMessages'); } catch { return; } // the next reading, in a minute
-      // One just answered counts as read: it stays open here until it is put away.
-      const past = r.past ?? [];
-      s.msgs = [...r.messages, ...past.filter((m) => s.msgKeep.has(m.id))].sort((a, b) => b.at - a.at);
-      s.msgPast = past.filter((m) => !s.msgKeep.has(m.id));
+      try { r = await call('myMessages', { all }); } catch (e) { if (!s.msgs) { s.msgError = e.message; msgsDrawn(); } return; } // the next reading, in a minute
+      const got = [...r.messages.map((m) => ({ ...m, unread: true })), ...(r.past ?? [])];
+      // What is older than the last ones stays as it was; one of the last ones that is gone was taken away.
+      const ids = new Set(got.map((m) => m.id)), from = Math.min(...(r.past ?? []).map((m) => m.at));
+      const older = all ? [] : (s.msgs ?? []).filter((m) => !m.unread && !ids.has(m.id) && m.at < from);
+      s.msgs = [...got, ...older].sort((a, b) => b.at - a.at);
+      s.msgError = null;
+      if (all) s.msgAll = true;
       if (s.tab === 'msgs') msgsSeen();
-      if (['home', 'msgs'].includes(s.tab) && idle()) render();
+      msgsDrawn();
+    }
+    /** Shows what was read: on the chat only the list, so what is being written stays. */
+    function msgsDrawn() {
+      if (s.tab === 'home') { if (idle()) render(); return; }
+      if (s.tab !== 'msgs') { document.querySelector('nav.tabs')?.replaceWith(tabbar()); return; }
+      const list = document.querySelector('.chat');
+      if (!list || s.msgOpen || [...list.querySelectorAll('audio')].some((a) => !a.paused)) return;
+      const low = innerHeight + scrollY > document.documentElement.scrollHeight - 80;
+      list.replaceWith(chatList());
+      if (low) s.msgEnd = true;
+      chatEnd();
+    }
+    /** The chat opens at its end, and stays there while it was there. */
+    function chatEnd() {
+      if (!s.msgEnd) return;
+      scrollTo(0, document.documentElement.scrollHeight);
+      if (s.msgAll) s.msgEnd = false;
     }
     const EMOJIS = ['👍', '❤️', '😂', '😮', '🙏', '👏']; // cloud/stock/messages.js
+    const MSG_MAX = 500, VOICE_SECS = 180; // cloud/stock/messages.js, voice.js
     /** Replies being written, by message: kept while the page is drawn again. */
     const msgReplies = new Map();
     const MSG_SEEN = 'message-replies-seen';
-    /** The last reply of someone else is newer than the last look. */
-    const repliesNew = (m) => { const at = Math.max(0, ...(m.replies ?? []).filter((r) => !r.mine).map((r) => r.at)); return at > +(localStorage.getItem(MSG_SEEN) ?? 0); };
-    /** The replies so far are seen; those newer than [s.msgSeenAt] stay marked while the history is open. */
+    /** When someone else last wrote in it: an employee's update itself, or a reply. */
+    const msgLast = (m) => Math.max(0, m.by && !m.by.mine ? m.at : 0, ...(m.replies ?? []).filter((r) => !r.mine).map((r) => r.at));
+    /** What was written so far is seen; what is newer than [s.msgSeenAt] stays marked while the chat is open. */
     function msgsSeen() {
-      const at = Math.max(0, ...s.msgPast.flatMap((m) => (m.replies ?? []).map((r) => r.at)));
+      const at = Math.max(0, ...(s.msgs ?? []).map(msgLast));
       if (at > +(localStorage.getItem(MSG_SEEN) ?? 0)) try { localStorage.setItem(MSG_SEEN, String(at)); } catch {}
     }
-    const msgDay = (at) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? 'היום' : `${d.getDate()}.${d.getMonth() + 1}`; };
+    const msgNew = (m) => msgLast(m) > (s.tab === 'msgs' ? s.msgSeenAt : +(localStorage.getItem(MSG_SEEN) ?? 0));
+    const msgDay = (at) => {
+      const d = new Date(at), days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 864e5);
+      return days === 0 ? 'היום' : days === 1 ? 'אתמול' : `${d.getDate()}.${d.getMonth() + 1}`;
+    };
     const msgWhen = (at) => `${msgDay(at)} ${hhmm(at)}`;
     const msgLine = (m) => m.text || (m.voice ? '🎤 הודעה קולית' : '📷 תמונה');
-    /** What was answered to a message (owner, 2026-12-28): the emojis by name, the replies, and one's own. */
+    const msgWho = (m) => (!m.by ? 'הודעה מהבעלים' : m.by.mine ? 'אני' : m.by.name);
+    const msgClass = (m) => (!m.by ? 'own' : m.by.mine ? 'me' : '');
+    const replyCount = (m) => { const n = m.replies?.length ?? 0; return !n ? null : n === 1 ? 'תגובה אחת' : `${n} תגובות`; };
+    /** A message or an update as the server now has it. */
+    const msgPut = (m) => { const old = s.msgs.find((x) => x.id === m.id); s.msgs = [{ ...m, unread: !!old?.unread }, ...s.msgs.filter((x) => x.id !== m.id)].sort((a, b) => b.at - a.at); };
+    async function msgRead(m) {
+      if (s.busy) return;
+      s.busy = true;
+      try { await call('messageSeen', { id: m.id, rev: m.rev }); s.msgs = s.msgs.map((x) => (x.id === m.id ? { ...x, unread: false } : x)); loadMsgs(); } // read again: it may have been edited meanwhile
+      catch (e) { toast(e instanceof TypeError ? 'אין קליטה, לא סומן' : e.message); }
+      finally { s.busy = false; }
+      render();
+    }
+    const readButton = (m) => h('button', { class: 'primary read', onclick: () => msgRead(m) }, 'קראתי');
+
+    /** On home: one unread message of the owner's at a time, so the card never grows, and the last updates. */
+    function updatesCard(me) {
+      if (!me || me.owner || !s.msgs) return null;
+      const open = (m) => () => { goTab('msgs'); s.msgOpen = m.id; render(); };
+      const wait = s.msgs.filter((m) => m.unread), first = wait[0];
+      const rest = s.msgs.filter((m) => !m.unread).slice(0, first ? 2 : 3);
+      return h('div', { class: 'card upd' },
+        h('div', { class: 'home-head' }, h('h2', {}, 'עדכונים שוטפים'),
+          h('button', { class: 'chip-btn', onclick: () => { goTab('msgs'); document.querySelector('.chat-bar textarea')?.focus(); } }, '+ עדכון')),
+        first ? h('div', { class: 'upd-own' },
+          h('button', { class: 'go', onclick: open(first) }, h('small', {}, first.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 't' }, msgLine(first)),
+            wait.length > 1 ? h('span', { class: 'more' }, wait.length === 2 ? 'ועוד הודעה אחת אחריה' : `ועוד ${wait.length - 1} הודעות אחריה`) : null),
+          readButton(first)) : null,
+        rest.length ? h('div', { class: 'upd-list' }, rest.map((m) => h('button', { onclick: open(m) },
+          h('span', { class: 'upd-av ' + msgClass(m), 'aria-hidden': 'true' }, m.by ? [...m.by.name][0] : 'ב'),
+          h('span', { class: 'b' }, h('span', { class: 't' }, msgLine(m)), h('span', { class: 'm' }, [msgWho(m), msgWhen(m.at), replyCount(m)].filter(Boolean).join(' · '))),
+          msgNew(m) ? h('span', { class: 'upd-new' }, 'חדש') : null, picThumb(m.photos))))
+          : first ? null : h('p', { class: 'muted' }, 'עוד אין עדכונים. כותבים כאן מה שכדאי שכולם ידעו.'),
+        h('button', { class: 'upd-all', onclick: () => goTab('msgs') }, 'כל העדכונים'));
+    }
+
+    const voiceOut = (v) => (v ? h('audio', { controls: true, preload: 'metadata', src: v.url }) : null);
+    function renderChat() { return [chatList()]; }
+    function chatList() {
+      const out = [];
+      let day = null;
+      for (const m of [...(s.msgs ?? [])].reverse()) {
+        if (msgDay(m.at) !== day) out.push(h('span', { class: 'day' }, day = msgDay(m.at)));
+        const faces = [...new Set((m.reactions ?? []).map((r) => r.emoji))].join('');
+        out.push(h('div', { class: 'bub ' + msgClass(m) },
+          h('button', { class: 'go', onclick: () => { s.msgOpen = m.id; render(); } },
+            h('span', { class: 'h' }, h('b', {}, m.rev ? 'הודעה מעודכנת מהבעלים' : msgWho(m)), h('span', {}, hhmm(m.at))),
+            m.text ? h('span', { class: 't' }, m.text) : null),
+          photoStrip(m.photos), voiceOut(m.voice),
+          faces || m.replies?.length || msgNew(m) ? h('button', { class: 'go', onclick: () => { s.msgOpen = m.id; render(); } }, h('span', { class: 'ans' }, [faces, replyCount(m)].filter(Boolean).join(' · '), ' ',
+            msgNew(m) ? h('span', { class: 'upd-new' }, m.replies?.some((r) => !r.mine && r.at > s.msgSeenAt) ? 'תגובה חדשה' : 'חדש') : null)) : null,
+          m.unread ? readButton(m) : null));
+      }
+      return h('div', { class: 'chat' }, out.length ? out : h('p', { class: 'muted' }, s.msgError ? `העדכונים לא נטענו: ${s.msgError}` : s.msgAll ? 'עוד אין עדכונים. כותבים כאן מה שכדאי שכולם ידעו.' : 'טוען…'));
+    }
+
+    /** One opened: all of it, who answered, and one's own answer. */
+    function msgSheet() {
+      const m = s.msgs?.find((x) => x.id === s.msgOpen);
+      const close = () => { s.msgOpen = null; render(); };
+      if (!m) return [];
+      const drop = async () => {
+        if (s.busy || !confirm('למחוק את העדכון? הוא יימחק אצל כולם.')) return;
+        s.busy = true;
+        try { await call('messageDrop', { id: m.id }); s.msgs = s.msgs.filter((x) => x.id !== m.id); s.msgOpen = null; } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, לא נמחק' : `לא נמחק: ${e.message}`); }
+        finally { s.busy = false; }
+        render();
+      };
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet msg-sheet', role: 'dialog', 'aria-label': msgWho(m) },
+        h('div', { class: 'home-head' }, h('h2', {}, `${msgWho(m)} · ${msgWhen(m.at)}`), m.by?.mine ? h('button', { class: 'link danger-text', onclick: drop }, 'מחיקה') : null, h('button', { class: 'link', onclick: close }, 'סגירה')),
+        m.edited ? h('div', { class: 'sub' }, `נערכה ${msgWhen(m.edited)}`) : null,
+        m.text ? h('p', {}, m.text) : null, photoStrip(m.photos), voiceOut(m.voice),
+        m.unread ? h('button', { class: 'primary', onclick: () => msgRead(m) }, 'קראתי') : null,
+        msgThread(m))];
+    }
+    /** What was answered (owner, 2026-12-28): the emojis by name, the replies, and one's own. */
     function msgThread(m) {
       if (!m.replies) return null; // an older server
       const act = async (op, body) => {
         try {
           const { message } = await call(op, { id: m.id, ...body });
           // Whoever answers has read it (messages.js).
-          if (op !== 'messageReplyOff' && s.msgs.some((x) => x.id === m.id)) s.msgKeep.add(m.id);
-          for (const k of ['msgs', 'msgPast', 'msgAll']) if (Array.isArray(s[k])) s[k] = s[k].map((x) => (x.id === m.id ? message : x));
+          if (op !== 'messageReplyOff') m.unread = false;
+          msgPut(message);
           render();
           return true;
         } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, התגובה לא נשלחה' : `לא נשלח: ${e.message}`); return false; }
       };
       const mine = m.reactions.find((r) => r.mine)?.emoji;
-      const input = h('input', { maxlength: 500, placeholder: 'תגובה…', 'aria-label': 'תגובה', autocomplete: 'off', value: msgReplies.get(m.id)?.text ?? '', oninput: (e) => msgReplies.set(m.id, { text: e.target.value }) });
+      const input = h('input', { maxlength: MSG_MAX, placeholder: 'תגובה…', 'aria-label': 'תגובה', autocomplete: 'off', value: msgReplies.get(m.id)?.text ?? '', oninput: (e) => msgReplies.set(m.id, { text: e.target.value }) });
       const send = h('button', { class: 'primary', type: 'submit' }, 'שלח');
       return h('div', { class: 'thread' },
         EMOJIS.filter((x) => m.reactions.some((r) => r.emoji === x)).map((x) => h('div', { class: 'muted' }, `${x} ${m.reactions.filter((r) => r.emoji === x).map((r) => (r.mine ? 'אני' : r.name)).join(', ')}`)),
@@ -4582,47 +4720,95 @@
           if (!await act('messageReply', kept)) { msgReplies.set(m.id, kept); send.disabled = false; }
         } }, input, send));
     }
-    const msgBody = (m) => [m.text ? h('p', {}, m.text) : null, photoStrip(m.photos), m.voice ? h('audio', { controls: true, preload: 'metadata', src: m.voice.url }) : null];
-    function msgCards() {
-      const read = async (m) => {
-        if (s.busy) return;
-        if (s.msgKeep.delete(m.id)) { s.msgs = s.msgs.filter((x) => x.id !== m.id); s.msgPast = [m, ...s.msgPast]; if (s.tab === 'msgs') loadMsgHistory(); render(); return; }
-        s.busy = true;
-        try { await call('messageSeen', { id: m.id, rev: m.rev }); s.msgs = s.msgs.filter((x) => x.id !== m.id); loadMsgs(); if (s.tab === 'msgs') loadMsgHistory(); } // read again: it may have been edited meanwhile
-        catch (e) { alert(e.message); }
-        finally { s.busy = false; }
-        render();
+
+    // The writing line: text, photos (photoField) and a recording, up to three minutes, sent alone ("voice", voice.js).
+    const voiceKind = () => (navigator.mediaDevices ? ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t)) : null);
+    const secsText = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+    /** The recording going on: {state: 'asking' | 'on' | 'sending', secs(), stop()}. */
+    let rec = null;
+    function recCancel() { const r = rec; rec = null; r?.stop?.(); }
+    async function recStart(draw) {
+      const me = rec = { state: 'asking' };
+      draw();
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { if (rec === me) rec = null; draw(); toast(e.name === 'NotFoundError' ? 'לא נמצא מיקרופון' : 'אין גישה למיקרופון. צריך לאשר אותו בדפדפן.'); return; }
+      if (rec !== me) { stream.getTracks().forEach((t) => t.stop()); return; }
+      const type = voiceKind(), parts = [], began = Date.now(), mr = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 48000 });
+      me.secs = () => (Date.now() - began) / 1000;
+      const tick = setInterval(() => {
+        if (me.secs() >= VOICE_SECS) return me.stop();
+        const t = document.querySelector('.chat-bar .secs'); if (t) t.textContent = secsText(me.secs());
+      }, 250);
+      me.stop = () => { clearInterval(tick); if (mr.state !== 'inactive') mr.stop(); stream.getTracks().forEach((t) => t.stop()); };
+      mr.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+      mr.onstop = async () => {
+        if (rec !== me) return; // cancelled
+        const secs = Math.max(1, Math.round(me.secs()));
+        me.state = 'sending'; me.stop = null;
+        chatRedraw();
+        try {
+          const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(new Blob(parts, { type: type.split(';')[0] })); });
+          const { url } = await call('voice', { data: data.slice(data.indexOf(',') + 1), type: type.split(';')[0] });
+          if (rec === me) s.draft.voice = { url, secs };
+        } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, ההקלטה לא נשלחה' : `ההקלטה לא נשלחה: ${e.message}`); }
+        if (rec === me) { rec = null; chatRedraw(); }
       };
-      return s.msgs.map((m) => h('div', { class: 'card owner-msg' },
-        h('div', { class: 'home-head' }, h('h2', {}, m.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 'muted' }, msgWhen(m.edited ?? m.at))),
-        msgBody(m),
-        h('button', { class: 'primary', onclick: () => read(m) }, s.msgKeep.has(m.id) ? 'סגירה' : 'קראתי'),
-        msgThread(m)));
+      mr.start(1000);
+      me.state = 'on';
+      chatRedraw();
     }
-    /** Something not seen yet: a message, or a reply to one. */
-    const msgsNew = () => s.msgs.some((m) => !s.msgKeep.has(m.id)) || s.msgPast.some(repliesNew);
-    /** All that was sent to one (owner, 2026-12-28), from the button beside the settings: those not read yet, then the history as rows; a tap opens one, with what was answered. */
-    async function loadMsgHistory() {
-      try { s.msgAll = (await call('myMessages', { all: true })).past ?? []; }
-      catch (e) { if (!s.msgAll) s.msgAll = { error: e.message }; }
-      if (s.tab === 'msgs' && idle()) render();
+    // The phone put aside while recording: the microphone goes off.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' && rec?.state === 'on') { recCancel(); chatRedraw(); } });
+    const chatRedraw = () => { const bar = document.querySelector('.chat-bar'); if (bar) bar.replaceWith(chatBar()); };
+    function chatBar() {
+      document.body.classList.remove('writing');
+      const d = s.draft;
+      const pics = photoField(d), empty = () => !d.text.trim() && !d.photos.length && !d.voice;
+      // The field's own strip, over the line; its buttons are replaced by one icon, from the camera or the gallery.
+      const strip = pics.els.querySelector('.photos'), input = pics.els.querySelectorAll('input[type=file]')[1];
+      const send = h('button', { class: 'send', type: 'button', onclick: post }, 'שלח');
+      const got = h('div', { class: 'got' }, strip,
+        d.voice ? h('div', { class: 'voice' }, voiceOut(d.voice), h('button', { class: 'link', type: 'button', onclick: () => { d.voice = null; chatRedraw(); } }, 'הסר')) : null);
+      const sync = () => { got.hidden = !d.photos.length && !d.sending && !d.voice; send.disabled = !!d.posting || d.sending > 0 || !!rec || empty(); };
+      const draw = d.redraw;
+      d.redraw = () => { draw(); sync(); };
+      const grow = () => { text.style.height = '44px'; text.style.height = `${Math.min(134, text.scrollHeight)}px`; };
+      const text = h('textarea', { rows: 1, maxlength: MSG_MAX, placeholder: 'מה כדאי שכולם ידעו?', 'aria-label': 'עדכון חדש', value: d.text,
+        oninput: (e) => { d.text = e.target.value; grow(); sync(); },
+        onfocus: () => { document.body.classList.add('writing'); keyboard(); }, onblur: () => setTimeout(() => { if (!document.activeElement?.closest?.('.chat-bar')) document.body.classList.remove('writing'); }, 150) });
+      async function post() {
+        if (send.disabled) return;
+        // The same update sent again (no answer came) has the same id, and is written once.
+        const said = JSON.stringify([d.text.trim(), d.photos, d.voice]);
+        if (d.said !== said) { d.said = said; d.id = 'u' + crypto.randomUUID(); }
+        d.posting = true; sync();
+        try {
+          const { message } = await call('messagePost', { id: d.id, text: d.text.trim(), photos: d.photos, voice: d.voice });
+          s.draft = { text: '', voice: null };
+          msgPut(message);
+          s.msgEnd = true;
+          document.body.classList.remove('writing');
+          if (s.tab === 'msgs') render();
+        } catch (e) { d.posting = false; sync(); toast(e instanceof TypeError ? 'אין קליטה, העדכון לא נשלח' : `לא נשלח: ${e.message}`); }
+      }
+      sync();
+      requestAnimationFrame(grow);
+      const on = rec?.state === 'on';
+      return h('div', { class: 'chat-bar' }, got, h('div', { class: 'line' },
+        rec ? h('div', { class: 'rec', role: 'status' }, on ? [h('i', {}), 'מקליט', h('span', { class: 'secs' }, secsText(rec.secs()))] : rec.state === 'asking' ? 'מחכה למיקרופון…' : 'ההקלטה עולה…') : text,
+        rec ? [h('button', { class: 'link', type: 'button', onclick: () => { recCancel(); chatRedraw(); } }, 'ביטול'), on ? h('button', { class: 'send', type: 'button', onclick: () => rec?.stop?.() }, 'סיום') : null]
+          : [h('button', { class: 'ib', type: 'button', 'aria-label': 'תמונה', onclick: () => input.click(), html: PHOTO_ICON }), input,
+            voiceKind() && !d.voice ? h('button', { class: 'ib fill', type: 'button', 'aria-label': 'הקלטה', onclick: () => recStart(chatRedraw), html: MIC }) : null, send]));
     }
-    function renderMsgs() {
-      const list = s.msgAll;
-      const old = Array.isArray(list) ? list.filter((m) => !s.msgs.some((x) => x.id === m.id)) : null;
-      return [...msgCards(),
-        h('div', { class: 'card owner-msg past' }, h('h2', {}, 'היסטוריית הודעות'),
-          !list ? h('p', { class: 'muted' }, 'טוען…') : list.error ? h('p', { class: 'muted' }, `ההודעות לא נטענו: ${list.error}`)
-            : !old.length ? h('p', { class: 'muted' }, 'אחרי שמסמנים ״קראתי״, ההודעה נשמרת כאן.')
-              : old.map((m) => {
-                const open = s.msgPastId === m.id, n = m.replies?.length ?? 0;
-                return h('div', { class: 'msg-old' },
-                  h('button', { class: 'msg-past', 'aria-expanded': String(open), onclick: () => { s.msgPastId = open ? null : m.id; render(); } },
-                    h('span', { class: 't' }, msgLine(m)), m.replies?.some((r) => !r.mine && r.at > s.msgSeenAt) ? h('span', { class: 'new' }, 'תגובה חדשה') : null,
-                    h('span', { class: 'muted' }, n ? `💬 ${n} · ${msgDay(m.at)}` : msgDay(m.at)), h('span', { 'aria-hidden': 'true' }, open ? '▲' : '▼')),
-                  open ? [msgBody(m), msgThread(m)] : null);
-              }))];
+    /** How much of the page the keyboard covers, for the writing line to sit on it. */
+    function keyboard() {
+      const v = window.visualViewport;
+      if (v) document.body.style.setProperty('--kb', `${Math.max(0, Math.round(innerHeight - v.height - v.offsetTop))}px`);
     }
+    window.visualViewport?.addEventListener('resize', keyboard);
+    window.visualViewport?.addEventListener('scroll', keyboard);
+
 
     // --- tasks (owner, 2026-12-17) -------------------------------------------------------------
     // On home, under "משימות": anyone writes a task, for everyone, one person or a shift, maybe by a
@@ -4953,11 +5139,11 @@
       const tasks = taskList();
       const open = todo.length + tasks.open.length;
       return [
-        ...msgCards(),
         search,
         installCard(),
         pushCard(me),
         h('div', { class: 'quick' }, quick.map(([cls, icon, label, go, n]) => h('button', { class: cls || null, onclick: go, 'aria-label': n ? `${label}, ${n} בדרך` : null }, h('span', { class: 'ic', html: icon }), n ? h('span', { class: 'n', 'aria-hidden': 'true' }, String(n)) : null, label))),
+        updatesCard(me),
         h('div', { class: 'card' },
           h('div', { class: 'home-head' }, h('h2', {}, 'משימות'), open ? h('span', { class: 'n' }, String(open)) : null,
             h('button', { class: 'chip-btn', onclick: () => { s.ts = { kind: 'save' }; render(); } }, '+ משימה')),
@@ -5088,7 +5274,7 @@
     // Android skip the page and leave it on the second back (owner, 2026-12-17).
     /** How many backs from here to home with nothing open: as many as backStep() takes. */
     function depth() {
-      let d = [s.cs, s.ds, s.ss, s.rs, s.ct].filter(Boolean).length;
+      let d = [s.cs, s.ds, s.ss, s.rs, s.ct, s.msgOpen].filter(Boolean).length;
       if (s.tab === 'home') return d;
       d++;
       if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) d++;
@@ -5112,6 +5298,7 @@
       if (s.ss) { s.ss = null; return; }
       if (s.rs) { s.rs = null; return; }
       if (s.ct) { s.ct = null; return; }
+      if (s.msgOpen) { s.msgOpen = null; return; }
       if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) { s.cntQuery = ''; s.cntLinking = null; return; }
       if (s.tab === 'requests' && s.reqId) { s.reqId = null; s.req = null; return; }
       if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; return; }
@@ -5229,14 +5416,14 @@
       return h('div', { class: 'banner install' },
         h('span', { class: 'ic', html: BELL }),
         h('div', { class: 't' }, h('b', {}, 'התראות לטלפון'), h('br'),
-          s.push === 'off' ? (me.remind ? 'הודעות מהבעלים, ותזכורת במוצאי שבת להכין משמרות. מפעילים פעם אחת.' : 'הודעות מהבעלים, גם כשהאפליקציה סגורה. מפעילים פעם אחת.')
+          s.push === 'off' ? (me.remind ? 'עדכונים והודעות, ותזכורת במוצאי שבת להכין משמרות. מפעילים פעם אחת.' : 'עדכונים והודעות, גם כשהאפליקציה סגורה. מפעילים פעם אחת.')
             : s.push === 'blocked' ? 'ההתראות חסומות בטלפון הזה. צריך לאשר התראות לאפליקציה בהגדרות הטלפון.'
               : 'כדי לקבל התראות באייפון, צריך קודם להוסיף את האפליקציה למסך הבית ולפתוח אותה משם.'),
         s.push === 'off' ? h('div', { class: 'acts' }, h('button', { class: 'go', onclick: turnPushOn }, 'הפעלה')) : null);
     }
-    /** Opened from a notification: a message, on home; or the shifts, on the week it speaks of. */
+    /** Opened from a notification: a message, in the updates; or the shifts, on the week it speaks of. */
     function openFromPush({ open, week }) {
-      if (open === 'message' && key) { goTab('home'); return; }
+      if (open === 'message' && key) { goTab('msgs'); return; }
       if (open !== 'shifts' || !key) return;
       shiftsSeen();
       if (/^\d{4}-\d{2}-\d{2}$/.test(week ?? '')) { s.shiftWeek = week; s.shifts = null; }
@@ -5264,7 +5451,7 @@
     function render() {
       const focus = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
       app.replaceChildren();
-      document.querySelectorAll('.scrim, .sheet, nav.tabs').forEach((e) => e.remove());
+      document.querySelectorAll('.scrim, .sheet, nav.tabs, .chat-bar').forEach((e) => e.remove());
       if (!key) { app.append(noKey()); return; }
       const me = s.data?.me ?? s.day?.me;
       if (me?.owner && s.tab === 'mine') s.tab = 'home';
@@ -5275,12 +5462,13 @@
         ? h('div', { class: 'hello-row' }, h('h1', {}, greeting()), h('span', { class: 'snail', 'aria-hidden': 'true', html: SNAIL }))
         : s.tab === 'goods' && s.gd ? goodsHead() : h('h1', {}, TAB_TITLES[s.tab]));
       if (s.tab !== 'stock') {
-        app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'goods' ? renderGoods() : s.tab === 'mine' ? renderMine() : s.tab === 'msgs' ? renderMsgs() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()).filter((x) => x != null));
+        app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'goods' ? renderGoods() : s.tab === 'mine' ? renderMine() : s.tab === 'msgs' ? renderChat() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()).filter((x) => x != null));
         if (s.ct && s.tab === 'count') document.body.append(...countSheet());
         if (s.cs && s.tab === 'today') document.body.append(...cashSheet());
         if (s.ds && s.tab === 'debts') document.body.append(...debtSheet());
         if (s.ss && s.tab === 'shifts') document.body.append(...shiftSheet());
         if (s.rs && s.tab === 'requests') document.body.append(...reqSheet());
+        if (s.tab === 'msgs') { document.body.append(chatBar()); if (s.msgOpen) document.body.append(...msgSheet()); chatEnd(); }
         if (s.ts && s.tab === 'home') document.body.append(...taskSheet());
         if (s.open && s.tab === 'goods' && s.data) document.body.append(...sheet().filter(Boolean));
         syncHistory();
@@ -5346,8 +5534,8 @@
     loadMsgs();
     load();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.owner-msg form') && ![...document.querySelectorAll('.owner-msg audio')].some((a) => !a.paused);
-    const refresh = () => { load(); if (s.tab === 'mine') loadMine(undefined, true); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); if (['home', 'msgs'].includes(s.tab)) loadMsgs(); if (['home', 'goods'].includes(s.tab)) loadGoods(); };
+    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);
+    const refresh = () => { load(); if (s.tab === 'mine') loadMine(undefined, true); if ((s.tab === 'debts' && document.activeElement?.id !== 'dq') || s.tab === 'home') loadDebts(); loadShifts(); loadReqs(); loadCount(); if (s.tab === 'home') loadTasks(); loadMsgs(); if (['home', 'goods'].includes(s.tab)) loadGoods(); };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) { refresh(); checkPush(); } });
     if (key) checkPush();
@@ -5359,7 +5547,7 @@
     let pageTag = null;
     const askTag = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
       .then((r) => (r.ok ? r.headers.get('etag') ?? r.headers.get('last-modified') : null)).catch(() => null);
-    const calm = () => idle() && ![...document.querySelectorAll('input, textarea')].some((e) => e.value?.trim() && ['text', 'search', 'url', 'tel', 'number', 'textarea'].includes(e.type))
+    const calm = () => idle() && !s.draft.photos?.length && !s.draft.sending && !s.draft.voice && ![...document.querySelectorAll('input, textarea')].some((e) => e.value?.trim() && ['text', 'search', 'url', 'tel', 'number', 'textarea'].includes(e.type))
       && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
     async function checkVersion() {
       if (DEV || document.visibilityState !== 'visible') return;
