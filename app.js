@@ -1,22 +1,26 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=181';
-import { Data } from './data.js?v=181';
-import { timeChart } from './charts.js?v=181';
-import * as M from './money.js?v=181';
-import { account, matchAll, merge, parseStatement } from './card.js?v=181';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=181';
-import * as S from './orders.js?v=181';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=181';
-import * as Pay from './pay.js?v=181';
-import * as R from './rises.js?v=181';
-import { drawOrder } from './orderpic.js?v=181';
+import { CONFIG } from './config.js?v=182';
+import { Data } from './data.js?v=182';
+import { timeChart } from './charts.js?v=182';
+import * as M from './money.js?v=182';
+import { account, matchAll, merge, parseStatement } from './card.js?v=182';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=182';
+import * as S from './orders.js?v=182';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=182';
+import * as Pay from './pay.js?v=182';
+import * as R from './rises.js?v=182';
+import { drawOrder } from './orderpic.js?v=182';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=181';
+} from './logic.js?v=182';
 
-const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
+// What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
+// the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
+// needs its new sha384 here (and in index.html).
+const SQL_WASM = ['https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.wasm', 'sha384-kSm0AH9ho89napVfNFf/kCRTH6xBoCS3qf/ATGJeYFQFKiegBMLhQ3aUIZBlYLpa'];
+const XLSX_JS = ['https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT'];
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
@@ -288,7 +292,7 @@ async function openFile(file) {
 
 let SQL;
 async function open(bytes, source, time) {
-  SQL ??= await window.initSqlJs({ locateFile: (f) => SQL_JS + f });
+  SQL ??= await window.initSqlJs({ wasmBinary: await (await fetch(SQL_WASM[0], { integrity: SQL_WASM[1] })).arrayBuffer() });
   state.data = new Data(new SQL.Database(bytes));
   state.source = source;
   state.backupTime = time;
@@ -2327,7 +2331,8 @@ let xlsxLoading;
 function loadXlsx() {
   xlsxLoading ??= new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    [s.src, s.integrity] = XLSX_JS;
+    s.crossOrigin = 'anonymous';
     s.onload = () => resolve(window.XLSX);
     s.onerror = () => { xlsxLoading = null; reject(new Error('לא הצלחתי לטעון את רכיב ה-Excel')); };
     document.head.appendChild(s);
@@ -7117,10 +7122,11 @@ function nameDialog(s, cat, was) {
 
 // Scanning a barcode with the camera (the employees' page's scanner, html5-qrcode).
 const ORD_SCANNER = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+const ORD_SCANNER_SHA = 'sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+';
 let ordScannerLoaded = null;
 function ordLoadScanner() {
   ordScannerLoaded ??= new Promise((ok, fail) => {
-    const sc = h('script', { src: ORD_SCANNER });
+    const sc = h('script', { src: ORD_SCANNER, integrity: ORD_SCANNER_SHA, crossorigin: 'anonymous' });
     sc.onload = ok;
     sc.onerror = () => { ordScannerLoaded = null; fail(new Error('לא הצלחתי לטעון את הסורק')); };
     document.head.append(sc);

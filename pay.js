@@ -9,8 +9,10 @@ export function hoursOf(t) {
   const m = /^\s*(\d+):(\d{2})\s*$/.exec(String(t ?? ''));
   return m ? r2(+m[1] + +m[2] / 60) : null;
 }
-const minutesOf = (t) => { const m = /^\s*(\d+):(\d{2})\s*$/.exec(String(t ?? '')); return m ? +m[1] * 60 + +m[2] : null; };
-const timeOf = (t) => { const m = /^\s*(\d{1,2}):(\d{2})/.exec(String(t ?? '')); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
+// A time may also come as Excel keeps it, a part of a day (from a file that is really text; SheetJS 0.20).
+const partOfDay = (t) => { const m = Math.round(t * 1440); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const minutesOf = (t) => { const m = /^\s*(\d+):(\d{2})\s*$/.exec(typeof t === 'number' ? partOfDay(t) : String(t ?? '')); return m ? +m[1] * 60 + +m[2] : null; };
+const timeOf = (t) => { const m = /^\s*(\d{1,2}):(\d{2})/.exec(typeof t === 'number' ? partOfDay(t) : String(t ?? '')); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
 /** An Excel date (days since 1899-12-30, or a "dd-mm-yyyy" / "yyyy-mm-dd" text) → "2026-12-01". */
 function dateOf(v) {
   if (typeof v === 'number' && v > 20000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
