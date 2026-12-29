@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=187';
-import { Data } from './data.js?v=187';
-import { timeChart } from './charts.js?v=187';
-import * as M from './money.js?v=187';
-import { account, matchAll, merge, parseStatement } from './card.js?v=187';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=187';
-import * as S from './orders.js?v=187';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=187';
-import * as Pay from './pay.js?v=187';
-import * as R from './rises.js?v=187';
-import { drawOrder } from './orderpic.js?v=187';
+import { CONFIG } from './config.js?v=188';
+import { Data } from './data.js?v=188';
+import { timeChart } from './charts.js?v=188';
+import * as M from './money.js?v=188';
+import { account, matchAll, merge, parseStatement } from './card.js?v=188';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=188';
+import * as S from './orders.js?v=188';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=188';
+import * as Pay from './pay.js?v=188';
+import * as R from './rises.js?v=188';
+import { drawOrder } from './orderpic.js?v=188';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=187';
+} from './logic.js?v=188';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3250,8 +3250,8 @@ function nowPart(d) {
   const now = cashFetch('misc', 'now', 'registerNow', {});
   const again = (body) => { delete cashState.misc.now; cashFetch('misc', 'now', 'registerNow', body); render(); };
   if (!now) return h('p', { class: 'mn-small muted' }, 'קורא את הקופה…');
-  if (now.off) return h('div', {}, h('button', { class: 'text', onclick: nayaxDialog }, 'הצג כאן את נתוני הקופה מ-Nayax'));
-  if (now.refused) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'Nayax לא קיבלו את המייל או הסיסמה.'), h('button', { class: 'text', onclick: nayaxDialog }, 'התחבר מחדש'));
+  if (now.off) return h('div', {}, h('button', { class: 'text', onclick: () => nayaxDialog() }, 'הצג כאן את נתוני הקופה מ-Nayax'));
+  if (now.refused) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'Nayax לא קיבלו את המייל או הסיסמה.'), h('button', { class: 'text', onclick: () => nayaxDialog() }, 'התחבר מחדש'));
   if (now.error) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'לא הצלחתי לקרוא את הקופה מ-Nayax.'), h('button', { class: 'text', onclick: () => again({ fresh: true }) }, 'נסה שוב'));
   // Read before midnight and drawn after it: not today's.
   if (now.date !== d.date) return null;
@@ -3270,8 +3270,8 @@ function nayaxRefusal(message) {
     1008: 'Nayax העבירו את החשבון לכניסה החדשה שלהם, ולכן אי אפשר להתחבר מכאן.', 1010: 'החשבון חסום ב-Nayax.' }[code] ?? `Nayax דחו את הכניסה${code ? ` (קוד ${code})` : ''}.`;
 }
 
-/** The owner's sign-in to Nayax's back office, typed once: the server tries it and keeps it encrypted. */
-function nayaxDialog() {
+/** The owner's sign-in to Nayax's back office, typed once: the server tries it and keeps it encrypted. [then]: what was asked for before it. */
+function nayaxDialog(then = null) {
   const login = h('input', { class: 'search', type: 'email', dir: 'ltr', autocomplete: 'off' });
   const password = h('input', { class: 'search', type: 'password', dir: 'ltr', autocomplete: 'off' });
   const show = h('button', { class: 'text', type: 'button', onclick: () => { const on = password.type === 'password'; password.type = on ? 'text' : 'password'; show.textContent = on ? 'הסתר' : 'הצג'; } }, 'הצג');
@@ -3282,7 +3282,7 @@ function nayaxDialog() {
     save.disabled = true; save.textContent = 'מתחבר…'; error.hidden = true;
     try {
       cashState.misc.now = await cashCall('registerLogin', { login: login.value.trim(), password: password.value });
-      dlg.close(); render();
+      dlg.close(); render(); then?.();
     } catch (e) {
       error.textContent = /refused/.test(e.message) ? nayaxRefusal(e.message) : 'החיבור ל-Nayax לא הצליח. נסה שוב עוד מעט.';
       error.hidden = false; save.disabled = false; save.textContent = 'התחבר';
@@ -3388,6 +3388,12 @@ async function devCash(op, body) {
   }
   // The register's numbers so far, made up: nothing here reaches Nayax.
   if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 316, cash: 59, at: Date.now() };
+  if (op === 'payNayax') {
+    const shift = (d, from, to, hours) => ({ date: `${body.month}-${d}`, from, to, hours });
+    op = 'payFile';
+    body = { month: body.month, source: 'nayax', fileName: '', people: ord.employees.slice(0, 4).map((e, i) => ({ name: e.name, code: String(i + 1), hours: 40.5 + i * 13.25, missing: i === 1 ? 1 : 0,
+      shifts: [shift('01', '06:30', '14:00', 7.5), i === 1 ? shift('02', '14:00', null, null) : shift('02', '14:00', '21:00', 7)] })) };
+  }
   return structuredClone(await devCashOps[op]({ owner: true, name: 'בעלים', key: null }, body));
 }
 const cashCall = (op, body) => (ord.dev ? devCash(op, body) : ordCall(op, body));
@@ -5280,6 +5286,19 @@ async function payFile(file, ym, link) {
   } catch (e) { payError(e); }
 }
 
+/** The month's hours straight from Nayax (owner, 2026-12-29), in place of the file; what was written by hand stays. */
+async function payFromNayax(ym, btn) {
+  btn.disabled = true; btn.lastChild.textContent = 'קורא מ-Nayax…';
+  try {
+    const r = await cashCall('payNayax', { month: ym });
+    if (r.off || r.refused) nayaxDialog(() => payFromNayax(ym, btn));
+    else cashState.misc['pay' + ym] = r;
+  } catch (e) {
+    ordDialog('השעות לא עודכנו', h('p', {}, e.message === 'empty file' ? `ב-Nayax אין עדיין שעות ל${monthName(ym)}.` : 'לא הצלחתי לקרוא את הנוכחות מ-Nayax. נסה שוב עוד מעט.'), [dlgButton('סגור')]);
+  }
+  render();
+}
+
 const payMissing = (p, where) => (p?.missing ? h('div', { class: 'mn-small pay-warn pay-full' }, `⚠ ${p.missing === 1 ? 'החתמה אחת' : `${p.missing} החתמות`} בלי יציאה: `,
   p.shifts.filter((s) => !s.to).map((s) => `${shortDate(s.date)} כניסה ${s.from}`).join(', '), '. השעות שלהן לא בסה"כ: אפשר לתקן את השעות ', where, '.') : null);
 
@@ -5291,22 +5310,28 @@ function payPart(ym) {
   const link = (t, d, mm) => `#/employees?tab=pay&m=${mm}`;
   const input = h('input', { type: 'file', accept: '.xlsx,.xls', hidden: true, onchange: (e) => e.target.files[0] && payFile(e.target.files[0], ym, link) });
   const upload = h('button', { class: 'button outlined', type: 'button', onclick: () => input.click() }, oicon('add'), 'העלה קובץ נוכחות (Excel)');
+  const nayax = h('button', { class: `button ${scr.file ? 'outlined' : 'primary'}`, type: 'button', onclick: (e) => payFromNayax(ym, e.currentTarget) }, scr.file ? 'עדכן מ-Nayax' : 'הבא שעות מ-Nayax');
   const cols = Object.values(scr.sent?.people ?? {});
   const send = h('button', { class: 'button primary pay-pic', type: 'button', onclick: () => paySendDialog(ym, cols) }, oicon('send'), 'שלח לרואה החשבון');
   if (!scr.file) return h('div', { class: 'mn-stack' }, input,
-    h('p', { class: 'muted' }, `ייצא ממערכת הנוכחות את דוח השעות של ${monthName(ym)} (Excel, כל העובדים) והעלה אותו כאן. כל עובד יראה מיד את הסיכום שלו באזור האישי.`), upload,
+    h('p', { class: 'muted' }, `השעות של ${monthName(ym)} יגיעו ישר משעון הנוכחות ב-Nayax. כל עובד יראה מיד את הסיכום שלו באזור האישי.`),
+    h('div', { class: 'mn-row' }, nayax, upload),
     // A month sent before the file was kept in the cloud: the picture of what was sent.
     cols.length ? send : null);
-  const del = () => ordDialog('למחוק את קובץ הנוכחות?',
-    h('p', {}, `קובץ הנוכחות של ${monthName(ym)} יימחק, וגם מה ששונה בטבלה ביד. העובדים לא יראו את הסיכום של החודש עד שיעלה קובץ חדש.`),
+  const fromNayax = scr.file.source === 'nayax';
+  const del = () => ordDialog(fromNayax ? 'למחוק את הנוכחות?' : 'למחוק את קובץ הנוכחות?',
+    h('p', {}, `${fromNayax ? 'הנוכחות' : 'קובץ הנוכחות'} של ${monthName(ym)} ${fromNayax ? 'תימחק' : 'יימחק'}, וגם מה ששונה בטבלה ביד. העובדים לא יראו את הסיכום של החודש עד שהשעות יובאו שוב.`),
     [dlgButton('ביטול'), dlgButton('מחק', () => payCall('payFileDelete', { month: ym }), 'text strong pay-del')]);
   const staff = empStaff();
   const n = scr.lines.length;
-  const fileLine = [n === 1 ? 'עובד אחד בקובץ' : `${n} עובדים בקובץ`, `עלה ב-${shortDate(new Date(scr.file.loadedAt).toISOString().slice(0, 10))}`, payFileTitle(scr.file.fileName)].filter(Boolean).join(' · ');
+  const at = new Date(scr.file.loadedAt);
+  const fileLine = fromNayax ? `${n === 1 ? 'עובד אחד' : `${n} עובדים`} · מ-Nayax, נכון ל-${at.getDate()}.${at.getMonth() + 1} ב-${hhmm(at)}`
+    : [n === 1 ? 'עובד אחד בקובץ' : `${n} עובדים בקובץ`, `עלה ב-${shortDate(at.toISOString().slice(0, 10))}`, payFileTitle(scr.file.fileName)].filter(Boolean).join(' · ');
   const ready = cols.length && cols.every((p) => p.rate) && scr.lines.every((l) => l.key);
   return h('div', { class: 'mn-stack' }, input,
     h('div', { class: 'mn-row' }, h('div', { class: 'mn-small muted pay-file grow', title: scr.file.fileName }, h('span', { class: 'grow' }, fileLine)),
-      h('button', { class: 'button outlined pay-del', type: 'button', onclick: del }, oicon('delete'), 'מחק קובץ')),
+      h('button', { class: 'button outlined pay-del', type: 'button', onclick: del }, oicon('delete'), fromNayax ? 'מחק' : 'מחק קובץ')),
+    h('div', { class: 'mn-row' }, nayax, fromNayax ? null : upload),
     h('div', {}, scr.lines.map(({ code, name, hours, key, kind, pay: p }) => h('div', { class: 'pay-who' },
       h(p ? 'a' : 'div', { class: 'grow pay-name', ...(p ? { href: personLink(p.name, ym), title: 'השכר של העובד' } : {}) }, h('div', { class: 'strong' }, name, p ? ' ‹' : ''),
         h('div', { class: 'mn-small muted' }, `${Pay.cellText(p?.hours ?? hours, 'num')} שעות`, !key ? ' · לא נמצא עובד מתאים' : '',
@@ -5359,7 +5384,7 @@ function personPay(key, ym) {
       h('td', { class: 'strong' }, label),
       h('td', { class: 'num' + (kind === 'sum' && get(p) < 0 ? ' mn-bad' : '') },
         scr.file && PAY_EDIT[label] ? box(label, PAY_EDIT[label]) : ltr(Pay.cellText(get(p), kind)),
-        label === 'שעות עבודה' && scr.file && p.hours !== p.fileHours ? h('div', { class: 'mn-small muted' }, `בקובץ ${Pay.cellText(p.fileHours, 'num')}`) : null))))),
+        label === 'שעות עבודה' && scr.file && p.hours !== p.fileHours ? h('div', { class: 'mn-small muted' }, `בדוח הנוכחות ${Pay.cellText(p.fileHours, 'num')}`) : null))))),
     payMissing(p, 'בטבלה'),
     h('div', { class: 'mn-small muted' }, scr.file ? 'העובד רואה את אותו סיכום באזור האישי שלו, תמיד לפי מה שרשום כאן עכשיו. שינוי בשכר השעתי כאן הוא רק לחודש הזה.' : 'כפי שנשלח לעובד.'));
 }
