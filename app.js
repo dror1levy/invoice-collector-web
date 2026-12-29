@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=191';
-import { Data } from './data.js?v=191';
-import { timeChart } from './charts.js?v=191';
-import * as M from './money.js?v=191';
-import { account, matchAll, merge, parseStatement } from './card.js?v=191';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=191';
-import * as S from './orders.js?v=191';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=191';
-import * as Pay from './pay.js?v=191';
-import * as R from './rises.js?v=191';
-import { drawOrder } from './orderpic.js?v=191';
+import { CONFIG } from './config.js?v=192';
+import { Data } from './data.js?v=192';
+import { timeChart } from './charts.js?v=192';
+import * as M from './money.js?v=192';
+import { account, matchAll, merge, parseStatement } from './card.js?v=192';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=192';
+import * as S from './orders.js?v=192';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=192';
+import * as Pay from './pay.js?v=192';
+import * as R from './rises.js?v=192';
+import { drawOrder } from './orderpic.js?v=192';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=191';
+} from './logic.js?v=192';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3146,7 +3146,7 @@ function saidHours(list) {
 const salesChips = (items, at, pick) => h('div', { class: 'sl-chips' }, items.map(([k, name]) => h('button', { type: 'button', class: k === at ? 'on' : '', 'aria-pressed': String(k === at), onclick: () => { pick(k); render(); } }, name)));
 function salesTab() {
   const r = cashFetch('misc', 'sales', 'sales', {});
-  const say = (...x) => [h('section', { class: 'mn-card mn-stack' }, ...x)];
+  const say = (...x) => [h('section', { class: 'mn-card mn-stack' }, ...x), bigSaleCard()];
   if (!r) return say(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })), h('p', { class: 'muted mn-small' }, 'קורא את המכירות מ-Nayax. בפעם הראשונה זה לוקח קצת יותר זמן.'));
   const again = () => { delete cashState.misc.sales; render(); };
   if (r.off || r.refused) return say(h('p', { class: 'muted' }, r.off ? 'כדי לראות את המכירות, חבר את הקופה (Nayax).' : 'Nayax דחו את הכניסה השמורה. צריך להתחבר מחדש.'), h('button', { class: 'button primary', type: 'button', onclick: () => nayaxDialog(again) }, 'חיבור לקופה'));
@@ -3160,7 +3160,36 @@ function salesTab() {
       salesChips([['all', 'כל הימים'], ['sun', 'א׳'], ['mid', 'ב׳–ה׳'], ['fri', 'ו׳']], salesAt.days, (k) => { salesAt.days = k; }),
       h('div', { class: 'mn-small muted' }, 'כמה אחוזים מההכנסות נכנסים בכל שעה'),
       hours.length ? salesBars(hours.map((t) => [String(t.hour), t.part]), (v) => `${Math.round(v)}%`, 'הכנסה לפי שעה', saidHours(hours)) : h('p', { class: 'muted' }, 'אין מכירות בימים האלה.')),
+    bigSaleCard(),
   ];
+}
+
+/** The notification of a sale of an unusual amount (owner, 2026-12-29; cloud/stock/bigsales.js): from what amount, and changing it. */
+function bigSaleCard() {
+  const a = cashFetch('misc', 'bigSale', 'saleAlert', {});
+  const again = () => { delete cashState.misc.bigSale; render(); };
+  const text = !a ? 'טוען…' : a.error ? 'לא הצלחתי לקרוא את ההגדרה.' : a.on ? `כשנרשמת בקופה מכירה של ${shekels(a.limit)} ומעלה, מגיעה התראה לטלפון תוך כמה דקות.` : 'ההתראה כבויה.';
+  return h('section', { class: 'mn-card mn-stack' }, h('div', { class: 'mn-card-title' }, micon('cash'), 'התראה על מכירה חריגה'),
+    h('div', { class: 'mn-row' }, h('div', { class: `grow${a?.error ? ' error' : ''}` }, text),
+      !a ? null : h('button', { class: 'text', type: 'button', onclick: a.error ? again : () => bigSaleDialog(a) }, a.error ? 'נסה שוב' : a.on ? 'שינוי' : 'הפעלה')));
+}
+const shekels = (v) => `${v.toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪`;
+function bigSaleDialog(a) {
+  const limit = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', value: String(a.limit) });
+  const error = h('p', { class: 'error mn-small', hidden: true });
+  const say = (text) => { error.textContent = text; error.hidden = !text; };
+  const send = async (change) => {
+    off.disabled = save.disabled = true; say('');
+    try { cashState.misc.bigSale = await cashCall('saleAlert', change); dlg.close(); render(); } catch { say('השינוי לא נשמר. נסה שוב.'); off.disabled = save.disabled = false; }
+  };
+  const off = h('button', { class: 'text danger', type: 'button', hidden: !a.on || null, onclick: () => send({ on: false }) }, 'כיבוי ההתראה');
+  const save = h('button', { class: 'text', type: 'button', onclick: () => {
+    const v = num(limit.value);
+    if (v >= 10 && v <= 1e6) send({ limit: v, on: true }); else { say('צריך סכום בין 10 ל-1,000,000 ₪.'); limit.focus(); }
+  } }, a.on ? 'שמירה' : 'הפעלה');
+  limit.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !save.disabled) save.click(); });
+  const dlg = moneyDialog('התראה על מכירה חריגה', h('div', { class: 'mn-form' }, field('להתריע על מכירה מסכום של (₪)', limit), error), [off, h('span', { class: 'grow' }), closeBtn(), save]);
+  limit.select();
 }
 
 /** A day opened on the money tab's daily register. */
@@ -3442,7 +3471,7 @@ const CASH_ERRORS = {
   'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
 };
 
-let devCashOps = null;
+let devCashOps = null, devSaleAlert = { limit: 1000, on: true };
 /** Local testing only: the rules of cloud/stock/cash.js in the page, kept with the employees' page's test copy. */
 async function devCash(op, body) {
   if (!devCashOps) {
@@ -3466,6 +3495,7 @@ async function devCash(op, body) {
   // The register's numbers so far, made up: nothing here reaches Nayax.
   if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 316, cash: 59, at: Date.now() };
   if (op === 'payFresh') return { changed: false };
+  if (op === 'saleAlert') return (devSaleAlert = { ...devSaleAlert, ...body });
   // The Z's, made up from the closes: one the same, then one of each difference.
   if (op === 'zCheck') {
     const Z = await import('../cloud/stock/zcheck.js');
@@ -7481,7 +7511,7 @@ const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = '\n�
 const ACC_FIRST = `היי ליאור, חודש דיווח ${ACC_PERIOD}:\n• מצורף סיכום שכר לאלמוג${ACC_Z}\n• קישור לתיקיית החשבוניות בדרייב:`;
 const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 const ACC_VIA = { whatsapp: 'וואטסאפ', mail: 'מייל', copy: 'קישור הועתק', drive: 'שיתוף ב-Drive' };
-const acc = { me: undefined, shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, words: {}, busy: false };
+const acc = { me: undefined, shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, zRead: {}, words: {}, busy: false };
 
 const accLabel = (folder) => { const p = parsePeriod(folder); return p ? `${p.label}/${p.year}` : folder; };
 const accClean = (s) => String(s ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
@@ -7601,38 +7631,73 @@ async function accLoadPay() {
 // The Z file of each report (role=accountant-z, folder=<report>), shared with the phone. It sits in the
 // report's own Drive folder beside the invoices, so the accountant has it through the folder's link and
 // it is not sent on WhatsApp (owner, 2026-12-21); one kept before in חשבוניות/גיבוי/רואה חשבון is moved there.
+//
+// It comes by itself (owner, 2026-12-29): the Z's of the report's months from the register's back office
+// (cloud/stock/zs.js), written again when this screen is opened and there are new ones. Such a file
+// carries the mark of what is in it (auto) and which Z's those are; one the owner added has no mark, and is left as it is.
 const accZQuery = (folder) => `appProperties has { key='role' and value='accountant-z' } and appProperties has { key='folder' and value='${esc(folder)}' } and trashed=false`;
 async function accLoadZ(folder) {
   if (folder in acc.z) return;
   acc.z[folder] = null;
   try {
-    const f = (await driveList(accZQuery(folder), 'id,name,mimeType,parents'))[0];
+    const f = (await driveList(accZQuery(folder), 'id,name,mimeType,parents,appProperties'))[0];
     if (f) {
-      acc.z[folder] = { id: f.id, name: f.name, type: f.mimeType };
+      acc.z[folder] = { id: f.id, name: f.name, type: f.mimeType, auto: f.appProperties?.auto ?? null, zs: f.appProperties?.zs, until: f.appProperties?.until };
       const target = accFolderId(folder);
       if (target && !(f.parents ?? []).includes(target)) {
         await fetch(`${DRIVE}/${f.id}?addParents=${target}&removeParents=${(f.parents ?? []).join(',')}&fields=id`, {
           method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
       }
     }
-  } catch (e) { console.warn('z', e); }
-  if (acc.z[folder] && accPath()) render();
+    accReadZ(folder);
+  } catch (e) { console.warn('z', e); acc.zRead[folder] = 'failed'; }
+  if (accPath()) render();
+}
+/** The report's Z's brought from the register into its folder, unless the owner added a file. acc.zRead: 'reading', or why there is none. */
+async function accReadZ(folder) {
+  const p = parsePeriod(folder), had = acc.z[folder];
+  if (!p || (had && !had.auto) || acc.zRead[folder] === 'reading') return;
+  acc.zRead[folder] = 'reading';
+  let how = null;
+  try {
+    const month = (m) => `${p.year}-${String(m).padStart(2, '0')}`;
+    const r = await cashCall('zFile', { from: `${month(p.start)}-01`, to: `${month(p.end)}-${new Date(p.year, p.end, 0).getDate()}`, have: had?.auto });
+    if (r.off || r.refused) how = r.off ? 'off' : 'refused';
+    else if (!r.count) how = 'none';
+    else {
+      if (r.stale) how = 'stale';
+      // Meanwhile the owner may have added a file of theirs, or removed this one.
+      if (r.data && acc.z[folder] === had) {
+        const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        const file = new File([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], `סיכום Z ${p.year} ${p.label}.xlsx`, { type });
+        await accSetZ(folder, file, { auto: r.mark, zs: `${r.first}-${r.last}`, until: r.until });
+      }
+    }
+  } catch (e) { console.warn('z', e); how = 'failed'; }
+  acc.zRead[folder] = how;
+  if (accPath()) render();
 }
 const accTrash = (id) => fetch(`${DRIVE}/${id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
-async function accSetZ(folder, file) {
+/** Puts [file] as the report's Z summary; [made]: the marks of one that came by itself. Over the same kind the file stays the same one, so its link does too. */
+async function accSetZ(folder, file, made = null) {
   const type = file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  for (const old of await driveList(accZQuery(folder), 'id')) await accTrash(old.id);
+  const olds = await driveList(accZQuery(folder), 'id,appProperties'), over = made ? olds.find((x) => x.appProperties?.auto) : null;
+  // The owner's own file, added meanwhile on the phone, is not written over.
+  if (made && olds.some((x) => !x.appProperties?.auto)) { delete acc.z[folder]; return; }
+  for (const old of olds) if (old !== over) await accTrash(old.id);
   const parent = accFolderId(folder);
   const form = new FormData();
-  form.append('metadata', new Blob([JSON.stringify({ name: file.name, parents: [parent], appProperties: { role: 'accountant-z', folder } })], { type: 'application/json' }));
+  form.append('metadata', new Blob([JSON.stringify({ name: file.name, ...(over ? {} : { parents: [parent] }), appProperties: { role: 'accountant-z', folder, ...made } })], { type: 'application/json' }));
   form.append('file', file);
-  const r = await fetch(`${UPLOAD_API}?uploadType=multipart&fields=id`, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
+  const r = await fetch(`${UPLOAD_API}${over ? `/${over.id}` : ''}?uploadType=multipart&fields=id`, { method: over ? 'PATCH' : 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
   if (!r.ok) throw new Error(`Drive ${r.status}`);
-  acc.z[folder] = { id: (await r.json()).id, name: file.name, type };
+  acc.z[folder] = { id: (await r.json()).id, name: file.name, type, ...made };
 }
 async function accRemoveZ(folder) {
   for (const old of await driveList(accZQuery(folder), 'id')) await accTrash(old.id);
+  // The one from the register takes its place.
   acc.z[folder] = null;
+  accReadZ(folder);
 }
 
 /** The accountant's details: name, email (a Google account, to view the folder) and WhatsApp number. */
@@ -7778,6 +7843,10 @@ function accountantView(folder) {
     render();
   };
 
+  const zRead = acc.zRead[folder];
+  const zNote = z?.auto ? [`Z ${z.zs?.replace('-', ' עד ')} · עד ${displayDate(z.until)?.slice(0, 5)}`, ['stale', 'failed', 'off', 'refused'].includes(zRead) ? ' · לא התעדכן עכשיו מנאייקס' : null]
+    : z ? 'הקובץ שהעלית'
+      : { reading: 'נמשך מנאייקס…', none: 'עוד אין Z סגור בתקופה הזאת', off: 'נאייקס לא מחובר. מתחברים בלשונית קופה יומית', refused: 'נאייקס לא קיבל את הסיסמה. מתחברים שוב בלשונית קופה יומית', failed: 'לא הצלחתי למשוך מנאייקס' }[zRead];
   const zInput = h('input', { type: 'file', accept: '.xlsx,.xls,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true,
     onchange: async (e) => { const f = e.target.files[0]; if (!f) return; busy(true); try { await accSetZ(folder, f); } catch (x) { toast(x.message); } busy(false); render(); } });
   const pkgRow = (icon, text, end, onclick) => h('div', { class: 'acc-row' + (onclick ? ' tappable' : ''), onclick },
@@ -7790,8 +7859,10 @@ function accountantView(folder) {
     // The link and the Z open the report's Drive folder (owner, 2026-12-21); the Z's name in a tooltip.
     pkgRow(oicon('share', 20), folderLink(count ? `קישור ל-${count} חשבוניות` : 'קישור לחשבוניות'),
       access === true ? pill('הרשאת צפייה ✓', 'success') : access === false ? pill('אין עדיין הרשאה', 'warning') : email ? h('span', { class: 'spinner small' }) : null),
-    pkgRow(iicon('list', 20), z ? h('a', { class: 'acc-link', href: accMine(`https://drive.google.com/file/d/${z.id}/view`), target: '_blank', rel: 'noopener', title: z.name }, 'סיכום Z בתיקיית החשבוניות') : 'סיכום Z בתיקיית החשבוניות',
-      z ? h('button', { class: 'text acc-act', type: 'button', onclick: async () => { busy(true); try { await accRemoveZ(folder); } catch (x) { toast(x.message); } busy(false); render(); } }, 'הסר את הקובץ')
+    pkgRow(iicon('list', 20), [z ? h('a', { class: 'acc-link', href: accMine(`https://drive.google.com/file/d/${z.id}/view`), target: '_blank', rel: 'noopener', title: z.name }, 'סיכום Z בתיקיית החשבוניות') : 'סיכום Z בתיקיית החשבוניות', zNote ? h('div', { class: 'muted small' }, zNote) : null],
+      zRead === 'reading' ? h('span', { class: 'spinner small' })
+        : z?.auto ? [pill('אוטומטי ✓', 'success')]
+        : z ? h('button', { class: 'text acc-act', type: 'button', onclick: async () => { busy(true); try { await accRemoveZ(folder); } catch (x) { toast(x.message); } busy(false); render(); } }, 'הסר את הקובץ')
         : h('button', { class: 'button outlined small', type: 'button', onclick: () => zInput.click() }, 'העלה אקסל'), null),
     pkgRow(micon('cash'), 'סיכום שכר אחרון',
       pay === null || pay === undefined ? h('span', { class: 'spinner small' }) : pay === false ? pill('לא נמצא', 'neutral')
@@ -7883,7 +7954,7 @@ window.addEventListener('hashchange', (e) => {
   if (!onOrders()) ord.entered = false;
   if (empPath(location.hash) && !empPath(new URL(e.oldURL).hash)) empEnter();
   // The accountant's screen reads the shared details and the access again (the phone may have changed them).
-  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pay = undefined; acc.z = {}; }
+  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pay = undefined; acc.z = {}; acc.zRead = {}; }
   render(); window.scrollTo(0, 0);
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
