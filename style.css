@@ -1261,3 +1261,34 @@ button.primary.rcv-again { background: #2E7D32; color: #fff; } button.text.rcv-a
 }
 .rcv-sups summary { cursor: pointer; padding: 4px; font-weight: 600; }
 .rcv-sups .emp-check { padding: 8px 4px; }
+/* When the register was opened each morning (owner, 2026-12-29): a color for each week, and for each one's name. */
+.op { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
+.op th { text-align: start; font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 4px 6px 0; white-space: nowrap; }
+.op td { padding: 6px; white-space: nowrap; border-bottom: 1px solid rgba(30,42,68,.09); color: #1E2A44; }
+.op tbody::before { content: ''; display: block; height: 8px; }
+.op tbody tr:last-child td { border-bottom: 0; }
+.op tbody tr:first-child td:first-child { border-start-start-radius: 12px; } .op tbody tr:first-child td:last-child { border-start-end-radius: 12px; }
+.op tbody tr:last-child td:first-child { border-end-start-radius: 12px; } .op tbody tr:last-child td:last-child { border-end-end-radius: 12px; }
+.op .w0 td { background: #FFF6DD; } .op .w1 td { background: #E6F5EA; } .op .w2 td { background: #EFEAFB; } .op .w3 td { background: #FDEBE1; } .op .w4 td { background: #E4F1FA; }
+.op .n { font-variant-numeric: tabular-nums; } .op .t { font-weight: 700; font-variant-numeric: tabular-nums; } .op .g { width: 45%; }
+.op .ok { color: #1E5B1E; font-weight: 600; font-size: 13px; }
+.op-late { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; } .op-late i { flex: none; height: 14px; border-radius: 4px 0 0 4px; background: #D43C3C; }
+.op-who { display: inline-block; min-width: 58px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; text-align: center; border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.op-who.none { color: #6B7186; border-radius: 0; border-bottom: 1px dashed #9AA0AE; min-height: 20px; }
+.op-who.c0 { background: #C9DBFF; color: #1D3F8F; } .op-who.c1 { background: #FFDD82; color: #5A4200; } .op-who.c2 { background: #D9C8FF; color: #4A2A94; } .op-who.c3 { background: #AEE5DC; color: #0F524B; }
+.op-who.c4 { background: #FFC9A0; color: #6B2C00; } .op-who.c5 { background: #CFD6E1; color: #2B3646; } .op-who.c6 { background: #D3E68F; color: #3B4A00; } .op-who.c7 { background: #F0BFE8; color: #5F1A56; }
+.op-sum { color: var(--ink-2); font-size: 14px; margin: 0; }
+.op-ppl { display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 0; }
+.op-ppl h3 { font-size: 15px; font-weight: 700; margin: 0; }
+.op-ppl div { display: flex; align-items: center; gap: 12px; } .op-ppl div span:nth-child(2) { flex: 1; color: var(--ink-2); font-size: 14px; }
+select.op-who { width: 78px; padding-inline: 6px; appearance: none; border: 0; font-family: inherit; cursor: pointer; text-align-last: center; }
+select.op-who.none { background: none; border-bottom: 1px dashed #9AA0AE; } .op-who option { background: var(--surface); color: var(--ink); }
+/* The sales by day and by hour (owner, 2026-12-29). */
+.sl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sl-chips button { border: 0; border-radius: 999px; padding: 7px 15px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sl-chips .on { background: var(--primary); color: var(--on-primary); }
+.sl-bars { display: flex; align-items: flex-end; gap: 2px; margin-top: 4px; }
+.sl-bars div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.sl-bars b { font-size: 12px; font-weight: 600; min-height: 18px; white-space: nowrap; }
+.sl-bars i { width: 100%; max-width: 30px; background: var(--primary); border-radius: 4px 4px 0 0; }
+.sl-bars span { width: 100%; text-align: center; border-top: 1px solid var(--grid); padding-top: 4px; font-size: 12.5px; color: var(--ink-2); }

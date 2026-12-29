@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=189';
-import { Data } from './data.js?v=189';
-import { timeChart } from './charts.js?v=189';
-import * as M from './money.js?v=189';
-import { account, matchAll, merge, parseStatement } from './card.js?v=189';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=189';
-import * as S from './orders.js?v=189';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=189';
-import * as Pay from './pay.js?v=189';
-import * as R from './rises.js?v=189';
-import { drawOrder } from './orderpic.js?v=189';
+import { CONFIG } from './config.js?v=190';
+import { Data } from './data.js?v=190';
+import { timeChart } from './charts.js?v=190';
+import * as M from './money.js?v=190';
+import { account, matchAll, merge, parseStatement } from './card.js?v=190';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=190';
+import * as S from './orders.js?v=190';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=190';
+import * as Pay from './pay.js?v=190';
+import * as R from './rises.js?v=190';
+import { drawOrder } from './orderpic.js?v=190';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=189';
+} from './logic.js?v=190';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3110,22 +3110,57 @@ function moneyView(query) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(query.get('d') ?? '') && query.get('d') <= today ? query.get('d') : today;
   const ym = /^\d{4}-\d{2}$/.test(query.get('m') ?? '') ? query.get('m') : today.slice(0, 7);
   // מאזן (the default), the day's register (the book's day and the employees' register, owner
-  // 2026-12-16: moved here from the employees' tab), and the history.
-  const TABS = ['', 'register', 'history'];
+  // 2026-12-16: moved here from the employees' tab), the sales by day and hour (owner, 2026-12-29), and
+  // the history.
+  const TABS = ['', 'register', 'sales', 'history'];
   const tab = Math.max(0, TABS.indexOf(query.get('tab') ?? ''));
   const link = (t, d = day, mm = ym) => `#/money?${t ? `tab=${TABS[t]}&` : ''}m=${mm}&d=${d}`;
   const go = (d) => { location.hash = link(1, d, d.slice(0, 7)); };
 
   pageAlerts = moneyBell(b, today);
-  const tabs = tabRow([[micon('wallet'), 'מאזן'], [micon('cash'), 'קופה יומית'], [micon('list'), 'היסטוריה']], tab, (i) => { location.hash = link(i); });
+  const tabs = tabRow([[micon('wallet'), 'מאזן'], [micon('cash'), 'קופה יומית'], [micon('chart'), 'מכירות'], [micon('list'), 'היסטוריה']], tab, (i) => { location.hash = link(i); });
   // "השינויים עוד לא נשלחו" on the phone: here the save's error.
   const notSent = m.error ? h('p', { class: 'error mn-small' }, m.error) : null;
   const body = h('div', { class: 'mn' }, notSent, ...(tab === 0
     ? [moneyOverview(b, today, paid, auto), weekAndMonthCard(b, today), quickBalances(b)]
     : tab === 1 ? [dayEntryCard(b, day, today, go, m), registerDaysCard(day.slice(0, 7), day)]
+    : tab === 2 ? salesTab()
     : [balanceHistoryCard(b), weeksChart(M.recentWeeks(b, today, 12)), monthHistory(b, ym, today, day, link)]));
-  onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(2, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
+  onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(TABS.length - 1, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
   return page('money', 'כסף', m.dev ? 'עותק בדיקה מקומי (לא נשמר ל-Drive)' : null, tabs, body);
+}
+
+// --- the sales by day of the week and by hour (owner, 2026-12-29; cloud/stock/sales.js) ---------
+const salesAt = { range: 'months', days: 'all' };
+/** Bars of [list] ([label, value]), the first at the right; a value is written over those in [said], or all. */
+function salesBars(list, text, label, said = null) {
+  const max = Math.max(1, ...list.map(([, v]) => v));
+  return h('div', { class: 'sl-bars', role: 'img', 'aria-label': label }, list.map(([k, v], i) => h('div', { title: `${k}: ${text(v)}` },
+    h('b', {}, !said || said.has(i) ? text(v) : ''), h('i', { style: `height:${v > 0 ? Math.max(2, v / max * 125) : 0}px` }), h('span', {}, k))));
+}
+/** The hours whose numbers are written over the bars: the highest, and the first and last with 2% or more. */
+function saidHours(list) {
+  const top = list.reduce((m, x, i) => (x.part > list[m].part ? i : m), 0);
+  return new Set([top, list.findIndex((x) => x.part >= 2), list.findLastIndex((x) => x.part >= 2)]);
+}
+const salesChips = (items, at, pick) => h('div', { class: 'sl-chips' }, items.map(([k, name]) => h('button', { type: 'button', class: k === at ? 'on' : '', 'aria-pressed': String(k === at), onclick: () => { pick(k); render(); } }, name)));
+function salesTab() {
+  const r = cashFetch('misc', 'sales', 'sales', {});
+  const say = (...x) => [h('section', { class: 'mn-card mn-stack' }, ...x)];
+  if (!r) return say(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })), h('p', { class: 'muted mn-small' }, 'קורא את המכירות מ-Nayax. בפעם הראשונה זה לוקח קצת יותר זמן.'));
+  const again = () => { delete cashState.misc.sales; render(); };
+  if (r.off || r.refused) return say(h('p', { class: 'muted' }, r.off ? 'כדי לראות את המכירות, חבר את הקופה (Nayax).' : 'Nayax דחו את הכניסה השמורה. צריך להתחבר מחדש.'), h('button', { class: 'button primary', type: 'button', onclick: () => nayaxDialog(again) }, 'חיבור לקופה'));
+  if (r.error) return say(h('p', { class: 'error' }, 'לא הצלחתי לקרוא את המכירות מ-Nayax.'), h('button', { class: 'text', type: 'button', onclick: again }, 'נסה שוב'));
+  const x = r.ranges[salesAt.range], week = x.week.filter((d) => d.days && d.day < 6), hours = x.hours[salesAt.days];
+  return [
+    salesChips([['month', 'חודש'], ['months', '4 חודשים'], ['year', 'שנה']], salesAt.range, (k) => { salesAt.range = k; }),
+    h('section', { class: 'mn-card mn-stack' }, h('div', { class: 'mn-card-title' }, micon('calendar'), 'לפי יום'), h('div', { class: 'mn-small muted' }, 'הכנסה ביום רגיל, בשקלים'),
+      week.length ? salesBars(week.map((d) => [`${DAY_LETTER[d.day]}׳`, d.usual]), wholeAmount, 'הכנסה לפי יום בשבוע') : h('p', { class: 'muted' }, 'אין מכירות בתקופה הזו.')),
+    h('section', { class: 'mn-card mn-stack' }, h('div', { class: 'mn-card-title' }, micon('chart'), 'לפי שעה'),
+      salesChips([['all', 'כל הימים'], ['sun', 'א׳'], ['mid', 'ב׳–ה׳'], ['fri', 'ו׳']], salesAt.days, (k) => { salesAt.days = k; }),
+      h('div', { class: 'mn-small muted' }, 'כמה אחוזים מההכנסות נכנסים בכל שעה'),
+      hours.length ? salesBars(hours.map((t) => [String(t.hour), t.part]), (v) => `${Math.round(v)}%`, 'הכנסה לפי שעה', saidHours(hours)) : h('p', { class: 'muted' }, 'אין מכירות בימים האלה.')),
+  ];
 }
 
 /** A day opened on the money tab's daily register. */
@@ -3391,6 +3426,7 @@ async function devCash(op, body) {
       async staffList() { return structuredClone(ord.employees); },
     });
   }
+  if (op === 'sales' || op.startsWith('opening')) return (await import('./demo-nayax.js')).devNayax({ owner: true, name: 'בעלים', key: null }, op, body, ord.employees);
   // The register's numbers so far, made up: nothing here reaches Nayax.
   if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 316, cash: 59, at: Date.now() };
   if (op === 'payFresh') return { changed: false };
@@ -4001,6 +4037,46 @@ function rosterTab() {
     } }, 'העתק מהשבוע הקודם'),
     );
 }
+// --- when the register was opened each morning (owner, 2026-12-29; cloud/stock/openings.js), as the employees see it.
+const opening = { month: null };
+/** How late a morning's opening was: a bar, by the month's latest ([most]), and the time. */
+const openingLate = (late, most) => (late ? h('div', { class: 'op-late' }, h('i', { style: `width:max(3px, calc((100% - 62px) * ${late / Math.max(60, most)}))` }), late < 60 ? `${late} דק׳` : `${Math.floor(late / 60)}:${String(late % 60).padStart(2, '0')} שעות`) : h('span', { class: 'ok' }, '✓ בזמן'));
+const openingName = (p) => (p ? h('span', { class: `op-who c${p.color}` }, p.name) : h('span', { class: 'op-who none', 'aria-label': 'לא ידוע' }));
+/** The month's mornings ([o]: the server's answer) as a table, each week a part of its own color, and each one's percents below. [who](row): the name's cell. */
+function openingsTable(o, who) {
+  const weeks = [], week = (d) => Math.floor((Date.parse(d) / 864e5 + 4) / 7), most = Math.max(...o.rows.map((r) => r.late));
+  for (const r of o.rows) { if (!weeks.length || week(weeks.at(-1)[0].date) !== week(r.date)) weeks.push([]); weeks.at(-1).push(r); }
+  return [
+    h('p', { class: 'op-sum' }, `נפתחה אחרי 08:00 ב-${o.late} מתוך ${o.total} בקרים (${o.pct}%)${o.over ? `, מתוכם ${o.over} ביותר מ-10 דקות` : ''}`),
+    h('table', { class: 'op' }, h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'נפתחה', 'אחרי 08:00', 'מי פתח'].map((x) => h('th', {}, x)))),
+      weeks.map((rows, i) => h('tbody', { class: `w${i % 5}` }, rows.map((r) => h('tr', {},
+        h('td', { class: 'n' }, `${+r.date.slice(8)}.${+r.date.slice(5, 7)}`), h('td', {}, `${'אבגדהוש'[new Date(r.date + 'T12:00:00Z').getUTCDay()]}׳`),
+        h('td', { class: 't' }, r.open), h('td', { class: 'g' }, openingLate(r.late, most)), h('td', {}, who(r))))))),
+    o.people.length ? h('div', { class: 'op-ppl' }, h('h3', {}, 'אחוז האיחורים'), o.people.map((p) => h('div', {}, openingName(p), h('span', {}, `${p.late} איחורים מתוך ${p.days} בקרים`), h('b', {}, `${p.pct}%`)))) : null,
+  ];
+}
+/** The mornings' card; the owner says who opened by choosing in the name itself. */
+function openingsCard() {
+  const k = `openings ${opening.month ?? ''}`, o = cashFetch('misc', k, 'openings', opening.month ? { month: opening.month } : {});
+  if (!o) return h('p', { class: 'muted' }, 'טוען…');
+  if (o.error || !o.rows) return sectionCard({ tone: 'warning' }, h('p', {}, o.error ?? 'עוד אין נתונים מ-Nayax.'));
+  const say = (r) => h('select', { class: `op-who ${r.who ? `c${r.who.color}` : 'none'}`, 'aria-label': `מי פתח ב-${shortDate(r.date)}`, onchange: async (e) => {
+    try { cashState.misc[k] = await cashCall('openingWho', { date: r.date, key: e.target.value === 'auto' ? null : e.target.value }); toast('נשמר'); } catch (x) { alert(x.message); }
+    render();
+  } }, r.who ? null : h('option', { value: '', selected: true, disabled: true }, ''),
+  r.who && !o.staff.some((p) => p.key === r.who.id) ? h('option', { value: r.who.id, selected: true }, r.who.name) : null,
+  o.staff.map((p) => h('option', { value: p.key, selected: p.key === r.who?.id || null }, p.name)),
+  o.chosen.includes(r.date) ? h('option', { value: 'auto' }, 'לפי השעון והסידור') : null);
+  return h('section', { class: 'card' },
+    h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('store'), 'פתיחת הקופה'),
+      o.months.length ? h('select', { class: 'select mn-month', 'aria-label': 'חודש', onchange: (e) => { opening.month = e.target.value; render(); } }, o.months.map((x) => h('option', { value: x, selected: x === o.month || null }, monthName(x)))) : null),
+    o.rows.length ? [openingsTable(o, say), h('p', { class: 'mn-small muted' }, 'מתעדכן לבד מ-Nayax אחרי סגירת היום. לחיצה על שם משנה מי פתח.')] : h('p', { class: 'muted' }, 'עוד אין נתונים מ-Nayax.'));
+}
+
+/** The shifts' two tabs (owner, 2026-12-29: the opening times apart from the roster): the week, and when the register was opened. */
+const shiftsTab = (link, sub) => [
+  segLinks([['סידור', link(1), sub !== 'openings'], ['פתיחת הקופה', `${link(1)}&s=openings`, sub === 'openings']]),
+  sub === 'openings' ? openingsCard() : [rosterTab(), rosterMore()]];
 /** Under the week: the holidays, the weekly reminder and what changed, each folded to a row (owner, 2026-12-28). */
 function rosterMore() {
   const on = ord.employees.filter((e) => e.active !== false), log = roster.w?.log ?? [], last = log[0];
@@ -4659,7 +4735,7 @@ function employeesView(query) {
   pageAlerts = empBell(link);
   const tabs = tabRow([[micon('person'), 'צוות'], [micon('calendar'), 'משמרות'], [micon('wallet'), 'שכר'], [oicon('send'), 'הודעות'], [micon('card'), 'לקוחות']], tab, (i) => { location.hash = link(i); });
   const sub = query.get('s'), req = query.get('r');
-  const body = h('div', { class: 'mn' }, tab === 0 ? teamTab(person, ym, today, link, query.get('v')) : tab === 1 ? [rosterTab(), rosterMore()]
+  const body = h('div', { class: 'mn' }, tab === 0 ? teamTab(person, ym, today, link, query.get('v')) : tab === 1 ? shiftsTab(link, query.get('s'))
     : tab === 2 ? empMonthCard(ym, day, today, link) : req ? requestCard(link, req) : tab === 3 ? messagesTab(link, sub) : customersTab(link, sub, query.get('c')));
   if (!person) onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(TABS.length - 1, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
   return page('employees', null, null, tabs, body);
@@ -5888,7 +5964,7 @@ function weeksChart(weeks) {
  * A day tapped opens on the first tab, to be written or corrected.
  */
 function monthHistory(b, ym, today, day, link) {
-  const pick = h('select', { class: 'select mn-month', onchange: (e) => { location.hash = link(2, day, e.target.value); } },
+  const pick = h('select', { class: 'select mn-month', onchange: (e) => { location.hash = link(3, day, e.target.value); } },
     M.months(b, today).map((x) => h('option', { value: x, selected: x === ym || null }, `${monthName(x)}`)));
   const last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
   const dates = Array.from({ length: last }, (_, n) => `${ym}-${String(n + 1).padStart(2, '0')}`).filter((d) => d <= today);

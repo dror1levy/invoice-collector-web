@@ -487,6 +487,26 @@
     .check { display: flex; gap: 8px; align-items: center; font-size: 15px; }
     .check input { width: 20px; height: 20px; accent-color: var(--primary); }
     select.month { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--outline); background: var(--surface); color: var(--ink); font: inherit; }
+    /* When the register was opened each morning (owner, 2026-12-29): a color for each week, and for each one's name. */
+    .op { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
+    .op th { text-align: start; font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 4px 6px 0; white-space: nowrap; }
+    .op td { padding: 6px; white-space: nowrap; border-bottom: 1px solid rgba(30,42,68,.09); color: #1E2A44; }
+    .op tbody::before { content: ''; display: block; height: 8px; }
+    .op tbody tr:last-child td { border-bottom: 0; }
+    .op tbody tr:first-child td:first-child { border-start-start-radius: 12px; } .op tbody tr:first-child td:last-child { border-start-end-radius: 12px; }
+    .op tbody tr:last-child td:first-child { border-end-start-radius: 12px; } .op tbody tr:last-child td:last-child { border-end-end-radius: 12px; }
+    .op .w0 td { background: #FFF6DD; } .op .w1 td { background: #E6F5EA; } .op .w2 td { background: #EFEAFB; } .op .w3 td { background: #FDEBE1; } .op .w4 td { background: #E4F1FA; }
+    .op .n { font-variant-numeric: tabular-nums; } .op .t { font-weight: 700; font-variant-numeric: tabular-nums; } .op .g { width: 45%; }
+    .op .ok { color: #1E5B1E; font-weight: 600; font-size: 13px; }
+    .op-late { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; } .op-late i { flex: none; height: 14px; border-radius: 4px 0 0 4px; background: #D43C3C; }
+    .op-who { display: inline-block; min-width: 58px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; text-align: center; border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 600; line-height: 1.4; }
+    .op-who.none { color: #6B7186; border-radius: 0; border-bottom: 1px dashed #9AA0AE; min-height: 20px; }
+    .op-who.c0 { background: #C9DBFF; color: #1D3F8F; } .op-who.c1 { background: #FFDD82; color: #5A4200; } .op-who.c2 { background: #D9C8FF; color: #4A2A94; } .op-who.c3 { background: #AEE5DC; color: #0F524B; }
+    .op-who.c4 { background: #FFC9A0; color: #6B2C00; } .op-who.c5 { background: #CFD6E1; color: #2B3646; } .op-who.c6 { background: #D3E68F; color: #3B4A00; } .op-who.c7 { background: #F0BFE8; color: #5F1A56; }
+    .op-sum { color: var(--ink-2); font-size: 14px; margin: 0; }
+    .op-ppl { display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 0; }
+    .op-ppl h3 { font-size: 15px; font-weight: 700; margin: 0; }
+    .op-ppl div { display: flex; align-items: center; gap: 12px; } .op-ppl div span:nth-child(2) { flex: 1; color: var(--ink-2); font-size: 14px; }
     .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .totals div { background: var(--surface); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; }
     .totals span { font-size: 13px; color: var(--ink-2); }
@@ -1094,6 +1114,7 @@
         localStorage.setItem('dev-images', JSON.stringify(devImages));
         return op === 'image' ? { url: devImages[body.pid] } : {};
       }
+      if (op === 'openings') return (await import('./demo-nayax.js')).devNayax(me, op, body, Object.values(people).filter((p) => !p.owner));
       if (op === 'shifts' || op.startsWith('shift')) {
         const S = await import('../cloud/stock/shifts.js');
         const now = q.get('today'); // &today=2027-04-20: as on that day
@@ -3798,7 +3819,50 @@
         hol.soon.length ? h('div', {}, hol.soon.map((e) => row(e, dayOf(e), holStore(e.status, e.text)))) : null);
     }
 
+    // --- when the register was opened each morning (owner, 2026-12-29; cloud/stock/openings.js): everyone sees
+    // everyone's. Read when its tab is opened; what is new the server reads by itself.
+    async function loadOpenings(month) {
+      if (s.opLoading) return;
+      s.opLoading = true;
+      try { s.openings = await call('openings', month ? { month } : {}); }
+      catch (e) { s.openings ??= { error: e.message }; }
+      s.opLoading = false;
+      if (s.tab === 'shifts' && !s.ss) render();
+    }
+    /** How late a morning's opening was: a bar, by the month's latest ([most]), and the time. */
+    const openingLate = (late, most) => (late ? h('div', { class: 'op-late' }, h('i', { style: `width:max(3px, calc((100% - 62px) * ${late / Math.max(60, most)}))` }), late < 60 ? `${late} דק׳` : `${Math.floor(late / 60)}:${String(late % 60).padStart(2, '0')} שעות`) : h('span', { class: 'ok' }, '✓ בזמן'));
+    const openingName = (p) => (p ? h('span', { class: `op-who c${p.color}` }, p.name) : h('span', { class: 'op-who none', 'aria-label': 'לא ידוע' }));
+    /** The month's mornings ([o]: the server's answer) as a table, each week a part of its own color, and each one's percents below. [who](row): the name's cell. */
+    function openingsTable(o, who) {
+      const weeks = [], week = (d) => Math.floor((Date.parse(d) / 864e5 + 4) / 7), most = Math.max(...o.rows.map((r) => r.late));
+      for (const r of o.rows) { if (!weeks.length || week(weeks.at(-1)[0].date) !== week(r.date)) weeks.push([]); weeks.at(-1).push(r); }
+      return [
+        h('p', { class: 'op-sum' }, `נפתחה אחרי 08:00 ב-${o.late} מתוך ${o.total} בקרים (${o.pct}%)${o.over ? `, מתוכם ${o.over} ביותר מ-10 דקות` : ''}`),
+        h('table', { class: 'op' }, h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'נפתחה', 'אחרי 08:00', 'מי פתח'].map((x) => h('th', {}, x)))),
+          weeks.map((rows, i) => h('tbody', { class: `w${i % 5}` }, rows.map((r) => h('tr', {},
+            h('td', { class: 'n' }, `${+r.date.slice(8)}.${+r.date.slice(5, 7)}`), h('td', {}, `${'אבגדהוש'[new Date(r.date + 'T12:00:00Z').getUTCDay()]}׳`),
+            h('td', { class: 't' }, r.open), h('td', { class: 'g' }, openingLate(r.late, most)), h('td', {}, who(r))))))),
+        o.people.length ? h('div', { class: 'op-ppl' }, h('h3', {}, 'אחוז האיחורים'), o.people.map((p) => h('div', {}, openingName(p), h('span', {}, `${p.late} איחורים מתוך ${p.days} בקרים`), h('b', {}, `${p.pct}%`)))) : null,
+      ];
+    }
+    function openingsCard() {
+      const o = s.openings;
+      if (!o) return h('p', { class: 'muted' }, 'טוען…');
+      if (o.error) return h('div', { class: 'error' }, o.error);
+      if (!o.rows?.length) return h('p', { class: 'muted' }, 'עוד אין נתונים.');
+      return h('div', { class: 'card' },
+        h('div', { class: 'shift-head' }, h('h2', {}, 'פתיחת הקופה'),
+          h('select', { class: 'month', 'aria-label': 'חודש', onchange: (e) => loadOpenings(e.target.value) }, o.months.map((x) => h('option', { value: x, selected: x === o.month }, monthName(x))))),
+        openingsTable(o, (r) => openingName(r.who)));
+    }
+
+    /** The shifts' two tabs (owner, 2026-12-29: the opening times apart from the roster). */
     function renderShifts() {
+      const seg = h('div', { class: 'seg' }, [[false, 'סידור'], [true, 'פתיחת הקופה']].map(([v, label]) =>
+        h('button', { class: !!s.opView === v ? 'on' : null, 'aria-pressed': String(!!s.opView === v), onclick: () => { s.opView = v; if (v) loadOpenings(s.openings?.month); render(); scrollTo(0, 0); } }, label)));
+      return [seg, ...(s.opView ? [openingsCard()] : renderRoster())];
+    }
+    function renderRoster() {
       const w = s.shifts;
       if (!w) return [h('p', { class: 'muted' }, 'טוען…')];
       if (w.error) return [h('div', { class: 'error' }, w.error), h('button', { class: 'ghost', onclick: () => goWeek(null) }, 'לשבוע הזה')];
@@ -4858,7 +4922,7 @@
       if (t === 'debts') { s.debtId = null; s.debt = null; loadDebts(); }
       if (t === 'requests') { s.reqId = null; s.req = null; reqsSeen(); loadReqs(); }
       // A change someone made opens the week it was made in.
-      if (t === 'shifts') { if (shiftsNew() && s.shiftNews.week !== s.shiftWeek) { s.shiftWeek = s.shiftNews.week; s.shifts = null; } shiftsSeen(); loadShifts(); }
+      if (t === 'shifts') { if (shiftsNew() && s.shiftNews.week !== s.shiftWeek) { s.shiftWeek = s.shiftNews.week; s.shifts = null; } shiftsSeen(); loadShifts(); s.opView = false; }
       render();
       scrollTo(0, 0);
     }
@@ -5645,6 +5709,7 @@
       d++;
       if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) d++;
       if (s.tab === 'requests' && s.reqId) d++;
+      if (s.tab === 'shifts' && s.opView) d++;
       if (s.tab === 'debts' && s.debtId) d++;
       if (s.tab === 'goods') d += (s.gd ? 1 : 0) + (s.gd && s.open ? 1 : 0);
       if (s.tab === 'stock') {
@@ -5668,6 +5733,7 @@
       if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) { s.cntQuery = ''; s.cntLinking = null; return; }
       if (s.tab === 'requests' && s.reqId) { s.reqId = null; s.req = null; return; }
       if (s.tab === 'debts' && s.debtId) { s.debtId = null; s.debt = null; return; }
+      if (s.tab === 'shifts' && s.opView) { s.opView = false; return; }
       if (s.tab === 'goods' && s.gd) { if (s.open) s.open = null; else s.gd = null; return; }
       if (s.tab === 'stock') {
         // The product, the model, the sub-category, the category, then the search.
@@ -5827,7 +5893,7 @@
       if (s.looks) document.body.append(...looksSheet());
       const header = h('header', {}, topRow(me), s.tab === 'home'
         ? h('div', { class: 'hello-row' }, h('h1', {}, greeting()), h('span', { class: 'snail', 'aria-hidden': 'true', html: SNAIL }))
-        : s.tab === 'goods' && s.gd ? goodsHead() : h('h1', {}, TAB_TITLES[s.tab]));
+        : s.tab === 'goods' && s.gd ? goodsHead() : h('h1', {}, s.tab === 'shifts' && s.opView ? 'פתיחת הקופה' : TAB_TITLES[s.tab]));
       if (s.tab !== 'stock') {
         app.append(header, ...(s.tab === 'home' ? renderHome(me) : s.tab === 'goods' ? renderGoods() : s.tab === 'mine' ? renderMine() : s.tab === 'msgs' ? renderChat() : s.tab === 'debts' ? renderDebts() : s.tab === 'shifts' ? renderShifts() : s.tab === 'requests' ? renderReqs() : s.tab === 'count' ? renderCount() : renderToday()).filter((x) => x != null));
         if (s.ct && s.tab === 'count') document.body.append(...countSheet());
