@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=190';
-import { Data } from './data.js?v=190';
-import { timeChart } from './charts.js?v=190';
-import * as M from './money.js?v=190';
-import { account, matchAll, merge, parseStatement } from './card.js?v=190';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=190';
-import * as S from './orders.js?v=190';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=190';
-import * as Pay from './pay.js?v=190';
-import * as R from './rises.js?v=190';
-import { drawOrder } from './orderpic.js?v=190';
+import { CONFIG } from './config.js?v=191';
+import { Data } from './data.js?v=191';
+import { timeChart } from './charts.js?v=191';
+import * as M from './money.js?v=191';
+import { account, matchAll, merge, parseStatement } from './card.js?v=191';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=191';
+import * as S from './orders.js?v=191';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=191';
+import * as Pay from './pay.js?v=191';
+import * as R from './rises.js?v=191';
+import { drawOrder } from './orderpic.js?v=191';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=190';
+} from './logic.js?v=191';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3272,6 +3272,7 @@ function closePart(d, day, ex) {
       h('div', { class: 'mn-tile mn-tile-sum' }, h('div', { class: 'mn-small muted' }, 'סה"כ מזומן וחובות'), h('b', {}, c.cash == null ? '—' : money(Math.round((c.cash + (c.debts ?? 0)) * 100) / 100)))),
     h('div', { class: 'mn-small muted' }, `נסגרה על ידי ${c.mine ? 'אתה' : c.name}${c.at ? ` ב-${hhmm(c.at)}` : ''}`,
       c.edits?.length ? ` · תוקנה על ידי ${c.edits.at(-1).name}` : '', c.note ? ` · ${c.note}` : ''),
+    zPart(day),
     d.taken ? h('div', { class: 'mn-small muted' }, 'בספר החובות כוללים את החוסרים: ', ltr(`${money(c.debts ?? 0)} + ${money(d.taken)} = ${money(debts)}`)) : null,
     h('div', { class: 'mn-row mn-sub-actions' },
       h('button', { class: 'text', onclick: () => closeDialog(d) }, 'תיקון'),
@@ -3279,6 +3280,41 @@ function closePart(d, day, ex) {
         [closeBtn(), h('button', { class: 'text danger', onclick: (e) => { e.currentTarget.closest('dialog').close(); empDayCall(d.date, 'closeUndo', {}); } }, 'ביטול סגירה')]) }, 'ביטול סגירה'),
       h('span', { class: 'grow' }),
       !state.money?.book ? null : same ? h('span', { class: 'mn-small mn-ok' }, '✓ בספר') : h('button', { class: 'primary', onclick: take }, ex ? 'עדכן בספר לפי הקופה' : 'הכנס לספר')));
+}
+
+// The employees' close against the register's Z (owner, 2026-12-29; cloud/stock/zcheck.js): the difference marked, nothing written.
+const Z_WHAT = { cash: 'מזומן', card: 'אשראי', total: 'סה"כ' };
+const Z_WHY = { swap: 'הסך הכל תואם: כנראה סכום שנרשם במזומן במקום באשראי, או להפך.', taken: 'ההפרש שווה לחוסרים: כנראה המזומן נרשם אחרי שהכסף יצא מהקופה.',
+  debts: 'ההפרש שווה לחובות: כנראה הם נרשמו גם בתוך המזומן.' };
+const zCheck = (ym) => cashFetch('misc', 'z' + ym, 'zCheck', { month: ym });
+/** "חסר ₪50" / "עודף ₪50": the close beside the Z. */
+const zDiff = (v) => [v < 0 ? 'חסר ' : 'עודף ', ltr(money(Math.abs(v)))];
+const zOff = (x) => Math.abs(x.diff) >= 1;
+
+/** In the close: matches the Z in a line, or the parts side by side with what differs. Nothing without a sign-in to Nayax. */
+function zPart(day) {
+  const m = zCheck(day.slice(0, 7));
+  if (!m) return h('div', { class: 'mn-small muted' }, 'משווה ל-Z…');
+  if (m.off || m.refused) return null;
+  if (m.error) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'לא הצלחתי לקרוא את ה-Z מ-Nayax.'),
+    h('button', { class: 'text', onclick: () => { delete cashState.misc['z' + day.slice(0, 7)]; render(); } }, 'נסה שוב'));
+  const z = m.days[day];
+  if (!z) return null;
+  if (!z.z.length) return h('div', { class: 'mn-small muted' }, 'עוד אין Z ליום הזה, ולכן אין למה להשוות.');
+  const name = `Z ${z.z.join(', ')}`;
+  if (z.same) return h('div', { class: 'mn-small mn-ok' }, '✓ תואם ל-', ltr(name), z.rows.length < 2 ? ' (רק הסך הכל: לא נרשם כמה במזומן)' : '');
+  return h('div', { class: 'mn-z' },
+    h('div', { class: 'mn-row' }, h('b', { class: 'grow' }, 'השוואה ל-', ltr(name)), pill('יש הפרש', 'danger')),
+    h('table', {}, h('thead', {}, h('tr', {}, ['', 'העובד', 'Z', 'הפרש'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, z.rows.map((x) => h('tr', {}, h('td', {}, Z_WHAT[x.what]), h('td', {}, ltr(money(x.close))), h('td', {}, ltr(money(x.z))),
+        h('td', { class: zOff(x) ? 'mn-bad strong' : 'mn-ok' }, zOff(x) ? zDiff(x.diff) : '✓'))))),
+    z.why ? h('div', { class: 'mn-small muted' }, Z_WHY[z.why]) : null);
+}
+
+/** In the month's days: ✓, or what differs from the Z. */
+function zCell(z) {
+  if (!z?.z.length) return h('td', {});
+  return z.same ? h('td', { class: 'mn-ok' }, '✓') : h('td', { class: 'mn-bad nowrap' }, z.rows.filter(zOff).map((x) => h('div', {}, `${Z_WHAT[x.what]}: `, zDiff(x.diff))));
 }
 
 /**
@@ -3430,6 +3466,15 @@ async function devCash(op, body) {
   // The register's numbers so far, made up: nothing here reaches Nayax.
   if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 316, cash: 59, at: Date.now() };
   if (op === 'payFresh') return { changed: false };
+  // The Z's, made up from the closes: one the same, then one of each difference.
+  if (op === 'zCheck') {
+    const Z = await import('../cloud/stock/zcheck.js');
+    const off = [[0, 0], [0, -50], [30, 0], [0, 40]];
+    return Z.zCheckOps(devCashOps.cashMonth, async () => ({ list: (await devCashOps.cashMonth({ owner: true }, body)).days.filter((d) => d.register != null).map((d, i) => {
+      const [cash, card] = off[i % off.length];
+      return { date: d.date, number: 512 + i, income: d.register + cash + card, tenders: [{ name: 'מזומן', amount: (d.cash ?? 0) + cash }] };
+    }) })).zCheck({ owner: true }, body);
+  }
   if (op === 'payNayax') {
     const shift = (d, from, to, hours) => ({ date: `${body.month}-${d}`, from, to, hours });
     op = 'payFile';
@@ -4789,7 +4834,7 @@ async function empDayCall(date, op, body) {
       if (!(await askSure(DUP_OFF))) return false;
       cashState.days[date] = await cashCall(op, { date, ...body, sure: true });
     }
-    delete cashState.months[date.slice(0, 7)];
+    delete cashState.months[date.slice(0, 7)]; delete cashState.misc['z' + date.slice(0, 7)];
     render();
     return true;
   } catch (e) {
@@ -5119,15 +5164,15 @@ function empMonthCard(ym, day, today, link) {
 /** The month's days in the register, on the money tab (owner, 2026-12-28; before, on the employees' month). */
 function registerDaysCard(ym, day) {
   if (!ordConfigured()) return null;
-  const m = cashMonth(ym);
+  const m = cashMonth(ym), zs = m?.days?.length ? zCheck(ym)?.days : null;
   const cell = (v) => h('td', { class: 'num' }, wholeAmount(v));
   return h('section', { class: 'card mn-history' },
     h('h2', { class: 'mn-card-title' }, micon('list'), `ימי הקופה · ${monthName(ym)}`),
     !m ? h('p', { class: 'muted' }, 'טוען…') : m.error ? h('p', { class: 'error' }, m.error)
       : m.days.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
-        h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סה"כ קופה', 'מזומן', 'חובות', 'חוסרים', 'נסגרה על ידי'].map((x) => h('th', {}, x)))),
+        h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סה"כ קופה', 'מזומן', 'חובות', 'חוסרים', zs ? 'מול ה-Z' : null, 'נסגרה על ידי'].filter(Boolean).map((x) => h('th', {}, x)))),
         h('tbody', {}, m.days.map((x) => h('tr', { class: x.date === day ? 'on' : '', onclick: () => { location.hash = moneyDayLink(x.date); } },
-          h('td', {}, +x.date.slice(8, 10)), h('td', {}, dayLetter(x.date)), cell(x.register), cell(x.cash), cell(x.debts), cell(x.taken), h('td', {}, x.closedBy ?? ''))))))
+          h('td', {}, +x.date.slice(8, 10)), h('td', {}, dayLetter(x.date)), cell(x.register), cell(x.cash), cell(x.debts), cell(x.taken), zs ? zCell(zs[x.date]) : null, h('td', {}, x.closedBy ?? ''))))))
         : h('p', { class: 'muted' }, 'העובדים עוד לא רשמו כלום בחודש הזה.'));
 }
 
