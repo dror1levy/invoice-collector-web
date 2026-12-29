@@ -824,6 +824,16 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 /* The employees' tab in five (owner, 2026-12-28): rows in one card, and rows that open in place. */
 .emp-tabs { display: flex; background: var(--surface-3); border-radius: 999px; padding: 4px; }
 .emp-tabs a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 999px; padding: 0 6px; color: var(--ink-2); font-weight: 600; font-size: 15px; }
+.part-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--grid); }
+.part-tabs button { min-height: 48px; padding: 6px 4px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; cursor: pointer; }
+.part-tabs button.on { color: var(--primary); border-bottom-color: var(--primary); }
+.pay-bar { display: flex; gap: 8px; align-items: center; }
+.pay-tabs { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* The settings beside the names, and unlike them. */
+.pay-gear { flex: none; display: flex; gap: 4px; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--ink-2); border-radius: 12px; background: none; color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; }
+.pay-gear.on { border: 1px solid var(--primary); color: var(--primary); font-weight: 600; }
+.pay-tabs button { flex: 1 0 auto; min-height: 44px; border: 0; background: none; border-radius: 999px; padding: 0 18px; color: var(--ink-2); font: inherit; font-weight: 600; font-size: 15px; white-space: nowrap; cursor: pointer; }
+.pay-tabs button.on { background: var(--surface); color: var(--ink); }
 .emp-tabs a.on { background: var(--surface); color: var(--ink); }
 .emp-h { font-size: 20px; font-weight: 700; }
 .card.team-card, .card.set-card, .card.fold-card { padding: 4px 16px; gap: 0; }
@@ -870,14 +880,10 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .emp-daylink { display: block; margin-top: 6px; color: var(--primary); }
 .mn-wm.three { grid-template-columns: repeat(3, 1fr); }
 /* the month's pay (owner, 2026-12-14) */
-.pay-file { display: flex; gap: 8px; align-items: center; }
-.pay-file .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .button.pay-del, .pay-del { color: var(--danger); }
-.pay-pic:disabled { opacity: .45; cursor: default; }
-.pay-pic { width: 100%; justify-content: center; }
 .pay-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: .5px solid var(--grid); }
 .pay-who .select { max-width: 45%; }
-.pay-name { color: inherit; text-decoration: none; }
+.pay-whos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); column-gap: 24px; }
 .pay-one { width: 100%; }
 .pay-one td.num { width: 45%; }
 .pay-full { flex-basis: 100%; }
@@ -1214,6 +1220,7 @@ img.dpick-pic { background: #fff; }
 .acc-end { display: inline-flex; align-items: center; gap: 8px; }
 .acc-pay-link { display: inline-flex; align-items: center; gap: 10px; }
 .acc-month { color: var(--primary); text-decoration: underline; font-weight: 600; }
+.acc-pay-name { padding: 0; min-height: 0; font-size: inherit; }
 .acc-link { color: var(--primary); text-decoration: underline; font-weight: 600; }
 .acc-link:hover { text-decoration-thickness: 2px; }
 .acc-thumb { width: 44px; height: 48px; object-fit: cover; object-position: right top; border-radius: 8px; border: 1px solid var(--grid); }

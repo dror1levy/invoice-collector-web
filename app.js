@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=192';
-import { Data } from './data.js?v=192';
-import { timeChart } from './charts.js?v=192';
-import * as M from './money.js?v=192';
-import { account, matchAll, merge, parseStatement } from './card.js?v=192';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=192';
-import * as S from './orders.js?v=192';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=192';
-import * as Pay from './pay.js?v=192';
-import * as R from './rises.js?v=192';
-import { drawOrder } from './orderpic.js?v=192';
+import { CONFIG } from './config.js?v=193';
+import { Data } from './data.js?v=193';
+import { timeChart } from './charts.js?v=193';
+import * as M from './money.js?v=193';
+import { account, matchAll, merge, parseStatement } from './card.js?v=193';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=193';
+import * as S from './orders.js?v=193';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=193';
+import * as Pay from './pay.js?v=193';
+import * as R from './rises.js?v=193';
+import { drawOrder } from './orderpic.js?v=193';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=192';
+} from './logic.js?v=193';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -2983,6 +2983,7 @@ const MICON = {
   edit: 'M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z',
   calendar: 'M19,4h-1V2h-2v2H8V2H6v2H5C3.89,4 3.01,4.9 3.01,6L3,20c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM19,20H5V9h14v11z',
   chart: 'M5,9.2h3V19H5V9.2zM10.6,5h2.8v14h-2.8V5zM16.2,13H19v6h-2.8V13z',
+  gear: 'M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94 0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94l-0.36,-2.54c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41l-0.36,2.54c-0.59,0.24 -1.13,0.57 -1.62,0.94l-2.39,-0.96c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87c-0.12,0.21 -0.08,0.47 0.12,0.61l2.03,1.58c-0.05,0.3 -0.09,0.63 -0.09,0.94s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61l-2.01,-1.58zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6 3.6,1.62 3.6,3.6 -1.62,3.6 -3.6,3.6z',
   percent: 'M7.5,11C9.43,11 11,9.43 11,7.5S9.43,4 7.5,4 4,5.57 4,7.5 5.57,11 7.5,11zM7.5,6C8.33,6 9,6.67 9,7.5S8.33,9 7.5,9 6,8.33 6,7.5 6.67,6 7.5,6zM4.0,18.58l14.58,-14.58l1.41,1.41l-14.58,14.58zM16.5,13c-1.93,0 -3.5,1.57 -3.5,3.5s1.57,3.5 3.5,3.5 3.5,-1.57 3.5,-3.5 -1.57,-3.5 -3.5,-3.5zM16.5,18c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5z',
 };
 function micon(name, color) {
@@ -5159,37 +5160,31 @@ const lastMonths = (today) => {
 };
 const personLink = (name, ym) => `#/employees?p=${encodeURIComponent(name)}&m=${ym}`;
 
+/** Whose pay is open on the pay tab, or its settings: kept when the month changes. */
+let payWho = null;
+const PAY_SETTINGS = '\u0000settings';
+/** The pay tab (owner, 2026-12-29: a tab per employee): the month, then the chosen one's month as on their page. The attendance is in a tab of its own, unlike the names. */
 function empMonthCard(ym, day, today, link) {
   const pick = h('select', { class: 'select mn-month', onchange: (e) => { location.hash = link(2, day, e.target.value); } },
     lastMonths(today).map((x) => h('option', { value: x, selected: x === ym || null }, monthName(x))));
-  const m = cashMonth(ym);
-  // The month's pay is here (owner, 2026-12-28; before, on a screen of its own): the attendance file, and the picture for the accountant.
-  const head = [h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('wallet'), 'שכר'), pick), payPart(ym)];
-  const first = h('section', { class: 'card mn-history' }, head);
-  if (!m) return [first, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'טוען…'))];
-  if (m.error) return [first, h('section', { class: 'card' }, h('p', { class: 'error' }, m.error))];
-  const cell = (v) => h('td', { class: 'num' }, wholeAmount(v));
-  // Out of the register here; the manual advances in a card of their own below (owner, 2026-12-16).
-  const fromRegister = m.people.filter((p) => p.advance || p.wage);
-  // Travel in a column of its own when any was paid (owner, 2026-12-16); the wage without it.
-  const travel = fromRegister.some((p) => p.travel);
-  // What of it was paid not out of the register, written in the day (owner, 2026-12-16).
-  const off = fromRegister.some((p) => p.off);
-  // Of the advances, products taken (owner, 2026-12-28): a column of their own.
-  const goods = fromRegister.some((p) => p.goods);
-  return [first, h('section', { class: 'card mn-history' },
-    h('h2', { class: 'mn-card-title' }, micon('cash'), 'מקדמות ושכר יומי לפי עובד'),
-    fromRegister.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
-      h('thead', {}, h('tr', {}, ['עובד', 'שעות', 'שכר יומי', travel ? 'נסיעות' : null, 'מקדמות', goods ? 'מוצרים' : null, 'סה"כ', off ? 'מתוכם לא מהקופה' : null].filter(Boolean).map((x) => h('th', {}, x)))),
-      h('tbody', {}, fromRegister.map((p) => h('tr', { class: 'clickable', title: 'כל המקדמות והשכר', onclick: () => { location.hash = personLink(p.name, ym); } },
-        h('td', { class: 'strong' }, p.name, ' ‹'), h('td', { class: 'num' }, p.hours ? ltr(String(p.hours)) : ''), cell(Math.round((p.wage - (p.travel ?? 0)) * 100) / 100),
-        travel ? cell(p.travel) : null, cell(Math.round((p.advance - (p.goods ?? 0)) * 100) / 100), goods ? cell(p.goods) : null,
-        h('td', { class: 'num strong' }, wholeAmount(p.advance + p.wage)), off ? cell(p.off || null) : null)))))
-      : h('p', { class: 'muted' }, 'לא נרשמו מקדמות או שכר יומי בחודש הזה.')),
-    h('section', { class: 'card fold-card' }, (() => {
-      const manual = manualItems(m.people);
-      return foldRow('manual', 'מקדמות ידניות', 'ששולמו לא מהקופה, למשל בהעברה', h('b', {}, money(manual.reduce((x, it) => x + it.amount, 0))), () => manualCard(manual, ym, null, true));
-    })())];
+  const first = h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('wallet'), 'שכר'), pick);
+  const scr = payScreen(ym), settings = () => h('section', { class: 'card mn-history' }, h('h2', { class: 'mn-card-title' }, micon('gear'), 'הגדרות נוכחות'), payPart(ym));
+  const m = cashMonth(ym), cols = Object.values(scr?.sent?.people ?? {});
+  // Everyone paid, and whoever left the list but has something in this month.
+  const kinds = cashStaff()?.staff ?? {};
+  const had = [...cols, ...(m?.people ?? []).filter((p) => personTotal(p))];
+  const people = payStaff().filter((e) => kinds[e.key]?.kind !== 'none' || had.some((p) => p.key === e.key)).map(({ key, name }) => ({ key, name }));
+  for (const p of had) if (!people.some((x) => (p.key ? x.key === p.key : x.name === p.name))) people.push({ key: p.key ?? null, name: p.name });
+  if (!people.length) return [first, settings(), m?.error ? h('section', { class: 'card' }, h('p', { class: 'error' }, m.error)) : h('p', { class: 'muted' }, ord.state ? 'אין עובדים ברשימה.' : 'טוען…')];
+  const who = payWho === PAY_SETTINGS ? null : people.find((x) => (x.key ?? x.name) === payWho) ?? people[0];
+  const warns = (x) => cols.some((c) => c.key === x.key && (!c.rate || c.missing));
+  const tabs = h('nav', { class: 'emp-tabs pay-tabs', role: 'tablist' }, people.map((x) => h('button', { type: 'button', role: 'tab', class: x === who ? 'on' : null, 'aria-selected': String(x === who),
+    onclick: () => { payWho = x.key ?? x.name; render(); } }, x.name, warns(x) ? h('span', { class: 'pay-warn', title: 'חסר פרט בשכר' }, ' ⚠') : null)));
+  queueMicrotask(() => { const on = tabs.querySelector('.on'); if (on && tabs.isConnected && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft += on.getBoundingClientRect().left - tabs.getBoundingClientRect().left - (tabs.clientWidth - on.offsetWidth) / 2; });
+  // A name of the clock that is nobody's yet is matched there.
+  const gear = h('button', { type: 'button', class: `pay-gear${who ? '' : ' on'}`, 'aria-pressed': String(!who), onclick: () => { payWho = PAY_SETTINGS; render(); } }, micon('gear'), 'הגדרות',
+    scr?.lines?.some((l) => !l.key) ? h('span', { class: 'pay-warn', title: 'יש שם בשעון בלי עובד' }, ' ⚠') : null);
+  return [first, h('div', { class: 'pay-bar' }, tabs, gear), who ? personMonth(who.key ? who : null, who.name, ym, today, false) : settings()];
 }
 /** The month's days in the register, on the money tab (owner, 2026-12-28; before, on the employees' month). */
 function registerDaysCard(ym, day) {
@@ -5217,15 +5212,33 @@ function personBody(who, name, ym, today, link, view) {
     h('div', { class: 'mn emp-month' }, personMonth(who, name, ym, today)),
     h('div', { class: 'mn emp-details' }, e ? personDetails(e) : h('p', { class: 'muted' }, ord.state ? 'העובד כבר לא ברשימה.' : 'טוען…')));
 }
-/** The month: what they took, the manual advances, and each day's row. */
-function personMonth(who, name, ym, today) {
+/** The month: what they took, the manual advances, and each day's row. [months]: with the choice of the month (the pay tab has its own). */
+function personMonth(who, name, ym, today, months = true) {
   const pick = h('select', { class: 'select mn-month', onchange: (ev) => { location.hash = personLink(name, ev.target.value); } },
     lastMonths(today).map((x) => h('option', { value: x, selected: x === ym || null }, monthName(x))));
   const m = cashMonth(ym);
   const p = m && !m.error ? m.people.find((x) => (who?.key ? x.key === who.key : x.name === name)) ?? m.people.find((x) => x.name === name) : null;
   const tile = (label, v) => h('div', { class: 'mn-wm-tile' }, h('div', { class: 'mn-label' }, label), h('strong', {}, v));
+  // The month's parts, a tab each (owner, 2026-12-29).
+  const at = personPart ?? (p?.wage ? 'days' : 'pay');
+  const none = (text) => h('section', { class: 'mn-card' }, h('p', { class: 'muted' }, text));
+  const body = () => {
+    if (at === 'pay' || at === 'hours') {
+      const scr = who && payScreen(ym), c = who && scr?.sent?.people?.[who.key];
+      if (who && !scr) return none('טוען…');
+      if (scr?.error) return none(scr.error);
+      return (at === 'pay' ? c && personPay(c, scr, ym) : c && attendancePart(c)) || none(at === 'pay' ? `ל${name} אין סיכום שכר בחודש הזה.` : `ל${name} אין דוח נוכחות בחודש הזה.`);
+    }
+    if (!m || m.error) return m ? null : none('טוען…');
+    // None for the shop's owner on the list, unless some were written before (owner, 2026-12-16).
+    const manual = manualItems(p ? [p] : []);
+    if (at === 'manual') return who && !(isBoss(who.key) && !manual.length) ? manualCard(manual, ym, { key: who.key, name: who.name }) : none('אין מקדמות ידניות בחודש הזה.');
+    return p && (p.advance || p.wage) ? h('section', { class: 'mn-card mn-stack' },
+      h('h2', { class: 'mn-card-title' }, micon('cash'), 'מקדמות ושכר יומי'),
+      personTable(p, (date) => { location.hash = moneyDayLink(date); })) : none(`ל${name} אין מקדמות או שכר יומי בחודש הזה.`);
+  };
   return [h('section', { class: 'mn-card mn-stack' },
-    h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('list'), 'החודש'), pick),
+    h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('list'), months ? 'החודש' : name), months ? pick : null),
     !m ? h('p', { class: 'muted' }, 'טוען…') : m.error ? h('p', { class: 'error' }, m.error) : [
       // From the register, not out of it (written in the day as such, and the manual advances), and both (owner, 2026-12-16).
       h('div', { class: 'mn-wm three' }, tile('מהקופה', money(Math.round(((p?.advance ?? 0) + (p?.wage ?? 0) - (p?.off ?? 0)) * 100) / 100)),
@@ -5233,17 +5246,14 @@ function personMonth(who, name, ym, today) {
       // How many days they were paid by the day, and the hours (owner, 2026-12-16: the month's summary).
       p?.hours ? h('div', { class: 'mn-small muted' }, (() => { const n = new Set(p.items.filter((it) => it.type === 'wage').map((it) => it.date)).size; return n === 1 ? 'יום אחד · ' : `${n} ימים · `; })(),
         `${hoursText(p.hours)} בשכר יומי`, p.travel ? ` · מתוכו נסיעות ${money(p.travel)}` : '') : null,
-      !p ? h('p', { class: 'muted' }, `ל${name} אין מקדמות או שכר יומי בחודש הזה.`) : null,
     ]),
-  // Their part of the month's pay table, above the manual advances (owner, 2026-12-28).
-  who ? personPay(who.key, ym) : null,
-  // The manual advances above the register's long table, to stand out (owner, 2026-12-16).
-  // None for the shop's owner on the list, unless some were written before (owner, 2026-12-16).
-  m && !m.error && who && !(isBoss(who.key) && !manualItems(p ? [p] : []).length) ? manualCard(manualItems(p ? [p] : []), ym, { key: who.key, name: who.name }) : null,
-  p && (p.advance || p.wage) ? h('section', { class: 'mn-card mn-stack' },
-    h('h2', { class: 'mn-card-title' }, micon('cash'), 'מקדמות ושכר יומי'),
-    personTable(p, (date) => { location.hash = moneyDayLink(date); })) : null];
+  partTabs(at), body()];
 }
+/** Which of the month's parts is open on an employee's page, the same for all once chosen; null: by how they are paid. */
+let personPart = null;
+const PERSON_PARTS = [['pay', 'שכר לחודש'], ['hours', 'דוח נוכחות'], ['manual', 'מקדמות ידניות'], ['days', 'מקדמות ושכר יומי']];
+const partTabs = (at) => h('nav', { class: 'part-tabs', role: 'tablist' }, PERSON_PARTS.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: k === at ? 'on' : null, 'aria-selected': String(k === at),
+  onclick: () => { personPart = k; render(); } }, label)));
 /** Everything set for an employee, a row each, a tap changes it (owner, 2026-12-28; before, a card each and buttons on the team's list). */
 function personDetails(e) {
   const who = { key: e.key, name: e.name }, boss = isBoss(e.key), active = e.active !== false;
@@ -5471,7 +5481,7 @@ async function payFromNayax(ym, btn) {
 const payMissing = (p, where) => (p?.missing ? h('div', { class: 'mn-small pay-warn pay-full' }, `⚠ ${p.missing === 1 ? 'החתמה אחת' : `${p.missing} החתמות`} בלי יציאה: `,
   p.shifts.filter((s) => !s.to).map((s) => `${shortDate(s.date)} כניסה ${s.from}`).join(', '), '. השעות שלהן לא בסה"כ: אפשר לתקן את השעות ', where, '.') : null);
 
-/** The attendance file on the pay tab: read or deleted, who is who in it, and the picture for the accountant. */
+/** The attendance file, in the settings of the pay tab: read or deleted, who is who in it. The accountant gets it with the report (accLoadPay; owner, 2026-12-29: not from here too). */
 function payPart(ym) {
   const scr = payScreen(ym);
   if (!scr) return h('p', { class: 'muted' }, 'טוען…');
@@ -5480,13 +5490,9 @@ function payPart(ym) {
   const input = h('input', { type: 'file', accept: '.xlsx,.xls', hidden: true, onchange: (e) => e.target.files[0] && payFile(e.target.files[0], ym, link) });
   const upload = h('button', { class: 'button outlined', type: 'button', onclick: () => input.click() }, oicon('add'), 'העלה קובץ נוכחות (Excel)');
   const nayax = h('button', { class: `button ${scr.file ? 'outlined' : 'primary'}`, type: 'button', onclick: (e) => payFromNayax(ym, e.currentTarget) }, scr.file ? 'עדכן מ-Nayax' : 'הבא שעות מ-Nayax');
-  const cols = Object.values(scr.sent?.people ?? {});
-  const send = h('button', { class: 'button primary pay-pic', type: 'button', onclick: () => paySendDialog(ym, cols) }, oicon('send'), 'שלח לרואה החשבון');
   if (!scr.file) return h('div', { class: 'mn-stack' }, input,
     h('p', { class: 'muted' }, `השעות של ${monthName(ym)} יגיעו ישר משעון הנוכחות ב-Nayax. כל עובד יראה מיד את הסיכום שלו באזור האישי.`),
-    h('div', { class: 'mn-row' }, nayax, upload),
-    // A month sent before the file was kept in the cloud: the picture of what was sent.
-    cols.length ? send : null);
+    h('div', { class: 'mn-row' }, nayax, upload));
   const fromNayax = scr.file.source === 'nayax';
   const del = () => ordDialog(fromNayax ? 'למחוק את הנוכחות?' : 'למחוק את קובץ הנוכחות?',
     h('p', {}, `${fromNayax ? 'הנוכחות' : 'קובץ הנוכחות'} של ${monthName(ym)} ${fromNayax ? 'תימחק' : 'יימחק'}, וגם מה ששונה בטבלה ביד. העובדים לא יראו את הסיכום של החודש עד שהשעות יובאו שוב.`),
@@ -5496,66 +5502,40 @@ function payPart(ym) {
   const at = new Date(scr.file.checkedAt ?? scr.file.loadedAt);
   const fileLine = fromNayax ? `${n === 1 ? 'עובד אחד' : `${n} עובדים`} · מ-Nayax, נכון ל-${at.getDate()}.${at.getMonth() + 1} ב-${hhmm(at)}`
     : [n === 1 ? 'עובד אחד בקובץ' : `${n} עובדים בקובץ`, `עלה ב-${shortDate(at.toISOString().slice(0, 10))}`, payFileTitle(scr.file.fileName)].filter(Boolean).join(' · ');
-  const ready = cols.length && cols.every((p) => p.rate) && scr.lines.every((l) => l.key);
-  return h('div', { class: 'mn-stack' }, input,
-    h('div', { class: 'mn-row' }, h('div', { class: 'mn-small muted pay-file grow', title: scr.file.fileName }, h('span', { class: 'grow' }, fileLine)),
+  const body = h('div', { class: 'mn-stack' },
+    h('div', { class: 'mn-row' }, nayax, fromNayax ? null : upload,
       h('button', { class: 'button outlined pay-del', type: 'button', onclick: del }, oicon('delete'), fromNayax ? 'מחק' : 'מחק קובץ')),
-    h('div', { class: 'mn-row' }, nayax, fromNayax ? null : upload),
-    h('div', {}, scr.lines.map(({ code, name, hours, key, kind, pay: p }) => h('div', { class: 'pay-who' },
-      h(p ? 'a' : 'div', { class: 'grow pay-name', ...(p ? { href: personLink(p.name, ym), title: 'השכר של העובד' } : {}) }, h('div', { class: 'strong' }, name, p ? ' ‹' : ''),
-        h('div', { class: 'mn-small muted' }, `${Pay.cellText(p?.hours ?? hours, 'num')} שעות`, !key ? ' · לא נמצא עובד מתאים' : '',
-          p?.rate ? [' · לתשלום ', h('b', { class: p.net < 0 ? 'mn-bad' : null }, money(p.net))] : null)),
+    h('div', { class: 'mn-small muted' }, 'של מי השעות של כל שם בשעון. "לא לכלול": בלי שכר חודשי, למשל עובד יומי.'),
+    h('div', { class: 'pay-whos' }, scr.lines.map(({ code, name, hours, key, kind, pay: p }) => h('div', { class: 'pay-who' },
+      h('div', { class: 'grow' }, h('div', { class: 'strong' }, name),
+        h('div', { class: 'mn-small muted' }, `${Pay.cellText(p?.hours ?? hours, 'num')} שעות`, !key ? ' · לא נמצא עובד מתאים' : '')),
       h('select', { class: 'select', 'aria-label': `מי זה ${name}`, onchange: (e) => payCall('payEdit', { month: ym, code, key: e.target.value }) },
         h('option', { value: '', selected: !key || null, disabled: true }, 'בחר עובד'),
         staff.map((e) => h('option', { value: e.key, selected: e.key === key || null }, e.name)),
         p && !staff.some((e) => e.key === key) ? h('option', { value: key, selected: true }, p.name) : null,
         h('option', { value: SKIP, selected: key === SKIP || null }, 'לא לכלול')),
-      p && !p.rate ? h('div', { class: 'mn-small error pay-full' }, `ל${p.name} אין שכר שעתי, ולכן הסיכום עוד לא מוצג אצלו. כותבים אותו בדף העובד.`) : null,
-      p && kind === 'daily' ? h('div', { class: 'mn-small pay-warn pay-full' }, `${p.name} מוגדר עובד יומי. נבחר כאן ידנית, ולכן נכלל בסיכום.`) : null,
-      payMissing(p, 'בדף העובד')))),
-    ready ? null : h('div', { class: 'mn-small muted' }, cols.length ? 'לפני השליחה צריך לבחור עובד לכל שם, ולכל עובד שכר שעתי.' : 'אין עובדים בסיכום.'),
-    Object.assign(send, { disabled: !ready }));
-}
-
-/** The picture for the accountant, as it will go, and how: on the computer straight to the accountant's WhatsApp chat, to paste it there. */
-async function paySendDialog(ym, cols) {
-  const title = `שכר - חודש ${+ym.slice(5, 7)}`;
-  const blob = await new Promise((r) => Pay.drawPayTable(title, cols).toBlob(r, 'image/png'));
-  const url = URL.createObjectURL(blob), file = new File([blob], `שכר ${monthName(ym)}.png`, { type: 'image/png' });
-  if (acc.shared === undefined && state.token) await accLoad();
-  const phone = matchMedia('(pointer: coarse)').matches;
-  const whatsapp = () => {
-    // A phone's own sharing takes the picture itself.
-    if (phone && navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title }).catch(() => {}); return; }
-    const copied = navigator.clipboard?.write ? navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => true, () => false) : Promise.resolve(false);
-    openWhatsApp(S.whatsappNumber(acc.shared?.phone), title);
-    copied.then((ok) => ordDialog('נפתח וואטסאפ', h('p', {}, ok ? 'תמונת השכר הועתקה: בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.' : 'את תמונת השכר הדפדפן לא העתיק: הורד אותה וצרף אותה מהמחשב.'), [dlgButton('הבנתי', null, 'text strong')]));
-  };
-  const download = () => { const a = h('a', { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); };
-  ordDialog(`לשלוח ל${acc.shared?.name ?? 'רואה החשבון'}?`, h('img', { class: 'acc-pay-big', src: url, alt: title }),
-    [dlgButton('ביטול'), dlgButton('הורד תמונה', download), dlgButton('וואטסאפ', whatsapp, 'text strong')], 'acc-pay-dialog');
+      p && kind === 'daily' ? h('div', { class: 'mn-small pay-warn pay-full' }, `${p.name} מוגדר עובד יומי. נבחר כאן ידנית, ולכן נכלל בסיכום.`) : null))));
+  return h('div', { class: 'mn-stack' }, input, h('div', { class: 'mn-small muted' }, fileLine), body);
 }
 
 /** An employee's own part of the month's table (owner, 2026-12-28), on their page: what is written by hand is changed here. */
 const PAY_EDIT = { 'שכר שעתי': 'rate', 'שעות עבודה': 'hours', 'נסיעות': 'travel', 'ניצול ימי חופש': 'vacUsed', 'ניצול ימי מחלה': 'sickUsed', 'צבירת ימי חופש': 'vacAcc', 'צבירת ימי מחלה': 'sickAcc' };
-function personPay(key, ym) {
-  const scr = payScreen(ym);
-  const p = scr?.sent?.people?.[key];
-  if (!p) return scr?.error ? h('section', { class: 'mn-card' }, h('p', { class: 'error' }, scr.error)) : null;
+function personPay(p, scr, ym) {
   const box = (label, f) => h('input', { class: 'pay-in', inputmode: 'decimal', 'aria-label': label, value: String(p[f] || (f === 'rate' ? '' : 0)), onchange: (e) => {
     const v = num(e.target.value);
     if (v == null || Number.isNaN(v) || v < 0) { e.target.value = String(p[f] ?? ''); return; }
     payCall('payEdit', { month: ym, code: p.code, [f]: v });
   } });
-  return [h('section', { class: 'mn-card mn-stack' },
+  return h('section', { class: 'mn-card mn-stack' },
     h('h2', { class: 'mn-card-title' }, micon('wallet'), `שכר - חודש ${+ym.slice(5, 7)}`),
     h('table', { class: 'money-table pay-table pay-one' }, h('tbody', {}, Pay.PAY_ROWS.map(([label, get, kind]) => h('tr', { class: kind === 'sum' ? 'pay-sum' : null },
       h('td', { class: 'strong' }, label),
       h('td', { class: 'num' + (kind === 'sum' && get(p) < 0 ? ' mn-bad' : '') },
         scr.file && PAY_EDIT[label] ? box(label, PAY_EDIT[label]) : ltr(Pay.cellText(get(p), kind)),
         label === 'שעות עבודה' && scr.file && p.hours !== p.fileHours ? h('div', { class: 'mn-small muted' }, `בדוח הנוכחות ${Pay.cellText(p.fileHours, 'num')}`) : null))))),
+    p.rate ? null : h('div', { class: 'mn-small error' }, `ל${p.name} אין שכר שעתי, ולכן הסיכום עוד לא מוצג אצלו. כותבים אותו בטבלה.`),
     payMissing(p, 'בטבלה'),
-    h('div', { class: 'mn-small muted' }, scr.file ? 'העובד רואה את אותו סיכום באזור האישי שלו, תמיד לפי מה שרשום כאן עכשיו. שינוי בשכר השעתי כאן הוא רק לחודש הזה.' : 'כפי שנשלח לעובד.')), attendancePart(p)];
+    h('div', { class: 'mn-small muted' }, scr.file ? 'העובד רואה את אותו סיכום באזור האישי שלו, תמיד לפי מה שרשום כאן עכשיו. שינוי בשכר השעתי כאן הוא רק לחודש הזה.' : 'כפי שנשלח לעובד.'));
 }
 
 /** The employee's punches of the month (owner, 2026-12-29), as on their own page. */
@@ -7511,7 +7491,7 @@ const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = '\n�
 const ACC_FIRST = `היי ליאור, חודש דיווח ${ACC_PERIOD}:\n• מצורף סיכום שכר לאלמוג${ACC_Z}\n• קישור לתיקיית החשבוניות בדרייב:`;
 const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 const ACC_VIA = { whatsapp: 'וואטסאפ', mail: 'מייל', copy: 'קישור הועתק', drive: 'שיתוף ב-Drive' };
-const acc = { me: undefined, shared: undefined, fileId: null, error: null, access: {}, pay: undefined, z: {}, zRead: {}, words: {}, busy: false };
+const acc = { me: undefined, shared: undefined, fileId: null, error: null, access: {}, pays: {}, z: {}, zRead: {}, words: {}, busy: false };
 
 const accLabel = (folder) => { const p = parsePeriod(folder); return p ? `${p.label}/${p.year}` : folder; };
 const accClean = (s) => String(s ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
@@ -7605,28 +7585,35 @@ async function accCheckAccess(folder) {
   if (accPath()) render();
 }
 
-/** The newest of the last months that has a pay table (its attendance file, or as sent before), drawn as the accountant's picture. */
-async function accLoadPay() {
-  if (acc.pay !== undefined) return;
-  acc.pay = null;
-  const now = new Date();
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+/**
+ * The pay of each of the report's months, a picture each. The accountant gets it every month (owner,
+ * 2026-12-29), sent from this screen only; the report itself takes the last one (owner, 2026-12-21),
+ * never a month after the report.
+ */
+async function accLoadPay(folder) {
+  if (acc.pays[folder] !== undefined) return;
+  acc.pays[folder] = null;
+  const pays = acc.pays, p = parsePeriod(folder), thisMonth = M.todayIso().slice(0, 7);
+  const months = [];
+  for (let m = p?.start; p && m <= p.end; m++) months.push(`${p.year}-${String(m).padStart(2, '0')}`);
+  pays[folder] = await Promise.all(months.filter((ym) => ym <= thisMonth).map(async (ym) => {
     try {
-      const people = (await cashCall('payMonth', { month: ym }))?.sent?.people;
-      const cols = people ? Object.values(people) : [];
-      if (!cols.length) continue;
-      for (const p of cols) Object.assign(p, Pay.payOf(p));
-      const cv = Pay.drawPayTable(`שכר - חודש ${+ym.slice(5, 7)}`, cols);
-      const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
-      acc.pay = { ym, blob, url: URL.createObjectURL(blob) };
-      break;
-    } catch (e) { console.warn('pay', ym, e); }
-  }
-  acc.pay ??= false;
+      // The hours as they are in Nayax now, also when the pay tab was not opened since; failing, as kept.
+      const fresh = await cashCall('payFresh', { month: ym }).catch(() => null);
+      const scr = fresh?.pay ?? await cashCall('payMonth', { month: ym });
+      const cols = Object.values(scr.sent?.people ?? {}).map((c) => ({ ...c, ...Pay.payOf(c) }));
+      if (!cols.length) return { ym, note: 'אין סיכום שכר' };
+      const blob = await new Promise((r) => Pay.drawPayTable(accPayTitle(ym), cols).toBlob(r, 'image/png'));
+      const ready = cols.every((c) => c.rate) && (scr.lines ?? []).every((l) => l.key);
+      return { ym, blob, url: URL.createObjectURL(blob), ready, note: ready ? ym === thisMonth ? 'החודש עוד לא נגמר' : null : 'חסר עובד לשם או שכר שעתי, במסך השכר' };
+    } catch (e) { console.warn('pay', ym, e); return { ym, note: 'לא נקרא, רענן את הדף' }; }
+  }));
   if (accPath()) render();
 }
+const accPayTitle = (ym) => `שכר - חודש ${+ym.slice(5, 7)}`;
+const accPayFile = (pay) => ({ name: `שכר ${monthName(pay.ym)}.png`, type: 'image/png', blob: pay.blob });
+/** When a month's pay was sent by itself, kept beside the reports' (accountant.json sent), so the phone shows it too. */
+const accPayKey = (ym) => `pay-${ym}`;
 
 // The Z file of each report (role=accountant-z, folder=<report>), shared with the phone. It sits in the
 // report's own Drive folder beside the invoices, so the accountant has it through the folder's link and
@@ -7722,9 +7709,39 @@ function accDetailsDialog(after) {
 }
 
 /** The pay picture, large, over the page. */
-function accPayDialog() {
-  ordDialog(`סיכום שכר · ${monthName(acc.pay.ym)}`, h('img', { class: 'acc-pay-big', src: acc.pay.url, alt: '' }),
+function accPayDialog(pay) {
+  ordDialog(`סיכום שכר · ${monthName(pay.ym)}`, h('img', { class: 'acc-pay-big', src: pay.url, alt: '' }),
     [dlgButton('סגור')], 'acc-pay-dialog');
+}
+
+/** A month's pay by itself to the accountant: the picture as it will go, and how. */
+function accPaySend(pay) {
+  const title = accPayTitle(pay.ym), f = accPayFile(pay), email = accClean(acc.shared.email);
+  const record = (via) => accSave((d) => accRecord(d, accPayKey(pay.ym), via, title)).then(() => accPath() && render(), (e) => toast(e.message));
+  const whatsapp = () => {
+    const file = new File([f.blob], f.name, { type: f.type });
+    // A phone's own sharing takes the picture itself; kept as sent only when it went on.
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      navigator.share({ files: [file], title }).then(() => record('whatsapp'), () => {});
+      return;
+    }
+    const copied = navigator.clipboard?.write ? navigator.clipboard.write([new ClipboardItem({ 'image/png': f.blob })]).then(() => true, () => false) : Promise.resolve(false);
+    openWhatsApp(S.whatsappNumber(acc.shared.phone), title);
+    record('whatsapp');
+    copied.then((ok) => ordDialog('נפתח וואטסאפ', h('p', {}, ok ? 'תמונת השכר הועתקה: בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.' : 'את תמונת השכר הדפדפן לא העתיק: צרף אותה מהמחשב.'), [dlgButton('הבנתי', null, 'text strong')]));
+  };
+  const mail = () => {
+    const go = () => ordDialog('לשלוח במייל?', h('p', {}, 'המייל יישלח מהחשבון שלך ב-Google אל ', ltr(email), `, בצירוף השכר של ${monthName(pay.ym)}.`),
+      [dlgButton('ביטול'), dlgButton('שלח', async () => {
+        try { await accMail(email, title, title, [f]); } catch (e) { toast(e.message); return; }
+        toast('המייל נשלח לרואה החשבון');
+        record('mail');
+      }, 'text strong')]);
+    if ((state.scopes ?? '').includes(GMAIL_SEND)) go();
+    else { state.afterSignIn = go; signIn(GMAIL_SEND); }
+  };
+  ordDialog(`לשלוח ל${acc.shared.name ?? 'רואה החשבון'}?`, h('img', { class: 'acc-pay-big', src: pay.url, alt: title }),
+    [dlgButton('ביטול'), email ? dlgButton('מייל', mail, 'text strong') : null, dlgButton('וואטסאפ', whatsapp, 'text strong')].filter(Boolean), 'acc-pay-dialog');
 }
 
 /** Sends by Gmail from the signed-in account: the words with the link, the pay picture and the Z file attached. */
@@ -7764,7 +7781,7 @@ function accountantView(folder) {
   if (!state.token) return page('invoices', 'דיווח לרואה החשבון', accLabel(folder), null, card(null, h('p', {}, 'צריך להתחבר מחדש ל-Google כדי לשתף.'), h('button', { class: 'primary', onclick: () => signIn() }, 'התחבר מחדש')));
   if (acc.shared === undefined) { accLoad(); return page('invoices', 'דיווח לרואה החשבון', accLabel(folder), null, loadingView('טוען את פרטי רואה החשבון…')); }
   accCheckAccess(folder);
-  accLoadPay();
+  accLoadPay(folder);
   accLoadZ(folder);
 
   const s = acc.shared;
@@ -7797,7 +7814,8 @@ function accountantView(folder) {
     render();
   };
   // Only the pay picture goes with the words; the Z is in the folder (owner, 2026-12-21).
-  const files = () => (acc.pay ? [{ name: `שכר ${monthName(acc.pay.ym)}.png`, type: 'image/png', blob: acc.pay.blob }] : []);
+  const pays = acc.pays[folder], pay = pays?.findLast((x) => x.blob) ?? null;
+  const files = () => (pay ? [accPayFile(pay)] : []);
 
   /**
    * Straight to the accountant's chat in WhatsApp (owner, 2026-12-21: no list of contacts to pick
@@ -7809,12 +7827,12 @@ function accountantView(folder) {
     if (!email) { accDetailsDialog(); return; }
     const text = acc.words[folder].text.trim();
     const body = text ? `${text}\n${accFolderUrl(folder)}` : accFolderUrl(folder);
-    const copied = acc.pay && navigator.clipboard?.write
-      ? navigator.clipboard.write([new ClipboardItem({ 'image/png': acc.pay.blob })]).then(() => true, () => false) : Promise.resolve(false);
+    const copied = pay && navigator.clipboard?.write
+      ? navigator.clipboard.write([new ClipboardItem({ 'image/png': pay.blob })]).then(() => true, () => false) : Promise.resolve(false);
     openWhatsApp(intl, body);
     send('whatsapp', async () => {
       const note = (await copied) ? 'תמונת השכר הועתקה: בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.'
-        : acc.pay ? 'את תמונת השכר הדפדפן לא העתיק: צרף אותה מהמחשב.' : '';
+        : pay ? 'את תמונת השכר הדפדפן לא העתיק: צרף אותה מהמחשב.' : '';
       ordDialog('נפתח וואטסאפ', h('p', {}, 'רואה החשבון קיבל הרשאת צפייה בתיקייה. ', note), [dlgButton('הבנתי', null, 'text strong')]);
     });
   };
@@ -7851,7 +7869,6 @@ function accountantView(folder) {
     onchange: async (e) => { const f = e.target.files[0]; if (!f) return; busy(true); try { await accSetZ(folder, f); } catch (x) { toast(x.message); } busy(false); render(); } });
   const pkgRow = (icon, text, end, onclick) => h('div', { class: 'acc-row' + (onclick ? ' tappable' : ''), onclick },
     h('span', { class: 'acc-icon' }, icon), h('span', { class: 'acc-text' }, text), h('span', { class: 'acc-end' }, end));
-  const pay = acc.pay;
   accLoadMe();
   const folderLink = (text, title) => accFolderId(folder)
     ? h('a', { class: 'acc-link', href: accOwnUrl(folder), target: '_blank', rel: 'noopener', title: title ?? 'פתח את התיקייה ב-Drive' }, text) : text;
@@ -7865,10 +7882,19 @@ function accountantView(folder) {
         : z ? h('button', { class: 'text acc-act', type: 'button', onclick: async () => { busy(true); try { await accRemoveZ(folder); } catch (x) { toast(x.message); } busy(false); render(); } }, 'הסר את הקובץ')
         : h('button', { class: 'button outlined small', type: 'button', onclick: () => zInput.click() }, 'העלה אקסל'), null),
     pkgRow(micon('cash'), 'סיכום שכר אחרון',
-      pay === null || pay === undefined ? h('span', { class: 'spinner small' }) : pay === false ? pill('לא נמצא', 'neutral')
+      !pays ? h('span', { class: 'spinner small' }) : !pay ? pill('לא נמצא', 'neutral')
         : h('span', { class: 'acc-pay-link' }, h('span', { class: 'acc-month' }, monthName(pay.ym)), h('img', { class: 'acc-thumb', src: pay.url, alt: '' })),
-      pay ? accPayDialog : null),
+      pay ? () => accPayDialog(pay) : null),
     zInput);
+
+  // Each month's pay goes by itself when the month ends (owner, 2026-12-29).
+  const monthly = card('שכר חודשי', !pays ? h('span', { class: 'spinner small' }) : pays.map((x) => {
+    const last = s.sent?.[accPayKey(x.ym)]?.[0], d = last && new Date(last.at);
+    return pkgRow(micon('cash'), [x.blob ? h('button', { class: 'text acc-month acc-pay-name', type: 'button', onclick: () => accPayDialog(x) }, monthName(x.ym)) : monthName(x.ym),
+      x.note ? h('div', { class: 'mn-small pay-warn' }, x.note) : null,
+      last ? h('div', { class: 'mn-small muted' }, `נשלח ב-${d.getDate()}.${d.getMonth() + 1} ב-${hhmm(last.at)} · ${ACC_VIA[last.via] ?? last.via}`) : null],
+    x.blob ? h('button', { class: `button ${last ? 'outlined' : 'primary'} small`, type: 'button', disabled: !x.ready || null, onclick: () => accPaySend(x) }, last ? 'שלח שוב' : 'שלח') : null, null);
+  }), h('p', { class: 'note' }, 'שליחה של השכר לבד, בלי החשבוניות'));
 
   const words = h('textarea', { class: 'acc-words', rows: 6, oninput: (e) => { acc.words[folder].text = e.target.value; } });
   words.value = acc.words[folder].text;
@@ -7896,7 +7922,7 @@ function accountantView(folder) {
     h('div', { class: 'stack acc' }, h('div', { class: 'title acc-title' }, h('div', {}, h('h1', {}, 'דיווח לרואה החשבון'), h('p', {}, [label, s.name ?? email].filter(Boolean).join(' · '))),
       h('button', { class: 'text', type: 'button', onclick: () => accDetailsDialog() }, iicon('edit', 18), 'ערוך פרטים')),
     acc.error ? card(null, h('p', { class: 'error' }, acc.error)) : null,
-      what, message, status));
+      monthly, what, message, status));
 }
 
 // --- router ---------------------------------------------------------------------------------
@@ -7954,7 +7980,7 @@ window.addEventListener('hashchange', (e) => {
   if (!onOrders()) ord.entered = false;
   if (empPath(location.hash) && !empPath(new URL(e.oldURL).hash)) empEnter();
   // The accountant's screen reads the shared details and the access again (the phone may have changed them).
-  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pay = undefined; acc.z = {}; acc.zRead = {}; }
+  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pays = {}; acc.z = {}; acc.zRead = {}; }
   render(); window.scrollTo(0, 0);
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
