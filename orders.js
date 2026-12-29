@@ -513,7 +513,7 @@ export function devStock() {
     ordered: (b) => { for (const id of b.ids) { const r = report(id); Object.assign(r, { closed: true, orderedAt: Date.now(), sentQty: r.qty ?? (r.pid ? product(r.pid).lastQty : null) ?? null }); } },
     settle: (b) => {
       const r = report(b.id);
-      if (b.how === 'again') data.reports.push({ id: 'r' + ++seq, pid: r.pid, sid: r.sid, text: r.text, code: r.code, photo: r.photo, level: 'out', qty: b.qty ?? null, by: data.me.name, at: Date.now() });
+      if (b.how === 'again' && !data.reports.some((x) => !x.closed && (r.pid ? x.pid === r.pid : !x.pid && x.text === r.text))) data.reports.push({ id: 'r' + ++seq, pid: r.pid, sid: r.sid, text: r.text, code: r.code, photo: r.photo, level: 'out', qty: b.qty ?? null, by: data.me.name, at: Date.now() });
       Object.assign(r, { settled: b.how ?? null, settledAt: b.how ? Date.now() : null });
     },
     reopen: (b) => { Object.assign(report(b.id), { closed: false, orderedAt: null }); },

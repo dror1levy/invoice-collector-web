@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compares, stateOf } from './orders.js';
-import { billsToSend, gotOf, markOf, modelsOf, receiving, shortOf, verdictOf } from './receiving.js';
+import { billsToSend, gotOf, leftOf, markOf, modelsOf, receiving, shortOf, verdictOf } from './receiving.js';
 
 const at = (day, hour = '10:00') => Date.parse(`${day}T${hour}:00+02:00`);
 const NOW = at('2026-12-26');
@@ -166,6 +166,25 @@ test('credits and order emails are not goods that came', () => {
 test('a missing product already in the next order says so', () => {
   const r = run([ordered('a', '1:apple', 5, '2026-12-20'), ordered('m', '1:mango', 1, '2026-12-20'), { id: 'n', pid: '1:apple', sid: '1', level: 'out', closed: false, at: NOW }], supplier([['2026-12-22', { mango: 1 }]]));
   assert.deepEqual(r.deliveries[0].rows.map((x) => [x.key, x.again]), [['a', true], ['m', false]]);
+});
+
+test('only what the open order lacks is left to order again, as it changes there', () => {
+  const sup = supplier([['2026-12-22', { mango: 1 }]]), later = at('2026-12-23');
+  const a = (more, ...others) => run([ordered('a', '1:apple', 30, '2026-12-20', more), ordered('m', '1:mango', 1, '2026-12-20'), ...others], sup).deliveries.find((d) => d.day === '2026-12-20').rows.find((x) => x.key === 'a');
+  const open = (qty) => ({ id: 'n', pid: '1:apple', sid: '1', level: 'out', closed: false, at: NOW, qty });
+  assert.deepEqual([[30], [29], [40], [null]].map(([q]) => { const r = a({}, open(q)); return [r.next.quantity, leftOf(r, 0)]; }), [[30, 0], [29, 1], [40, 0], [5, 25]]);
+  assert.equal(leftOf(a({}), 0), 30);
+  // Ordered again by hand: a gap shows while that order is open; not once it was sent.
+  const again = { settled: 'again', settledAt: later };
+  const r = a(again, open(29));
+  assert.deepEqual([r.settled, r.follow, leftOf(r, 0)], ['again', true, 1]);
+  const sent = a(again, ordered('n', '1:apple', 29, '2026-12-24'));
+  assert.deepEqual([sent.settled, sent.follow, sent.dropped, leftOf(sent, 0)], ['again', false, false, 0]);
+  // Taken off the open order: missing as before.
+  const gone = a(again);
+  assert.deepEqual([gone.settled, gone.dropped, leftOf(gone, 0)], [null, true, 30]);
+  // Given up: nothing to order.
+  assert.equal(leftOf(a({ settled: 'cancelled', settledAt: later }), 0), 0);
 });
 
 test('an invoice moved to another order: that one has it, and the server is told of both', () => {

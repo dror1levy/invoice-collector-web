@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=183';
-import { Data } from './data.js?v=183';
-import { timeChart } from './charts.js?v=183';
-import * as M from './money.js?v=183';
-import { account, matchAll, merge, parseStatement } from './card.js?v=183';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=183';
-import * as S from './orders.js?v=183';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=183';
-import * as Pay from './pay.js?v=183';
-import * as R from './rises.js?v=183';
-import { drawOrder } from './orderpic.js?v=183';
+import { CONFIG } from './config.js?v=184';
+import { Data } from './data.js?v=184';
+import { timeChart } from './charts.js?v=184';
+import * as M from './money.js?v=184';
+import { account, matchAll, merge, parseStatement } from './card.js?v=184';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=184';
+import * as S from './orders.js?v=184';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=184';
+import * as Pay from './pay.js?v=184';
+import * as R from './rises.js?v=184';
+import { drawOrder } from './orderpic.js?v=184';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=183';
+} from './logic.js?v=184';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -6782,7 +6782,7 @@ function deliveryView(d, r) {
   const n = d.rows.filter((x) => x.problem).length;
   const say = n ? (d.came ? `${n} מתוך ${d.rows.length} מוצרים לא תואמים` : `${n === 1 ? 'הבדל אחד' : `${n} הבדלים`}, עוד לפני שהסחורה הגיעה`)
     : d.came ? (d.compares && !isBilled(d) ? 'סומן מה הגיע. כשתיכנס חשבונית, היא תושווה לבד.' : isNoted(d) ? 'הכול תואם לתעודת המשלוח. כשתיכנס החשבונית, היא תושווה לבד.' : 'הכול תואם') : isNoted(d) ? 'תעודת המשלוח כמו ההזמנה, מחכים לסחורה' : isBilled(d) ? 'החשבונית כמו ההזמנה, מחכים לסחורה' : 'מחכים לסחורה';
-  const missing = missingRows(d), units = Math.round(missing.reduce((t, x) => t + shortOf(x, gotNow(d, x)), 0) * 100) / 100, unsaved = Object.keys(cameEdits(d)).length > 0;
+  const missing = missingRows(d), units = Math.round(missing.reduce((t, x) => t + againNow(d, x), 0) * 100) / 100, unsaved = Object.keys(cameEdits(d)).length > 0;
   const movable = [...d.invoices, d.unread].filter((x) => x?.documentId != null);
   return h('article', { class: 'rcv-main' },
     h('header', {}, h('div', {}, h('h2', {}, d.supplier ?? ORD_NO_SUPPLIER), h('p', {}, say)),
@@ -6794,7 +6794,7 @@ function deliveryView(d, r) {
     h('div', { class: 'rcv-main-acts' },
       canCount(d) && (!d.came || unsaved) ? h('button', { class: 'primary', type: 'button', onclick: () => saveCame(d) }, 'שמור מה הגיע') : null,
       unsaved ? h('button', { class: 'text', type: 'button', onclick: () => { delete ord.cameEdits[d.id]; render(); } }, 'בטל שינויים') : null,
-      missing.length > 1 && !unsaved && !d.closed ? h('button', { class: d.came ? 'primary' : 'text', type: 'button', onclick: () => settleRows(d, missing, 'again') }, `להזמין שוב את כל מה שחסר (${S.quantity(units)})`) : null),
+      missing.length > 1 && !unsaved && !d.closed ? h('button', { class: d.came ? 'primary rcv-again' : 'text rcv-again', type: 'button', onclick: () => orderAgain(d, missing) }, `להזמין שוב את כל מה שחסר (${S.quantity(units)})`) : null),
     h('div', { class: 'rcv-foot' },
       d.state === 'problem' ? h('button', { class: 'text', type: 'button', onclick: () => ordChange('deliveryClose', { id: d.id, done: true }) }, 'טיפלתי בהבדלים') : null,
       d.closed ? h('button', { class: 'text', type: 'button', onclick: () => ordChange('deliveryClose', { id: d.id, done: false }) }, 'פתח שוב') : null));
@@ -6817,23 +6817,61 @@ const cameEdits = (d) => ((ord.cameEdits ??= {})[d.id] ??= {});
 const gotNow = (d, x) => { const e = cameEdits(d); return x.key in e ? e[x.key] : gotOf(x, d.came); };
 /** Older than that, the server doesn't take a count any more. */
 const canCount = (d) => !d.closed && d.day >= dayOf(Date.now() - 45 * 864e5);
-/** To order again: missing, not dealt with, and not in the open order already. */
-const missingRows = (d) => d.rows.filter((x) => !x.settled && !x.again && shortOf(x, gotNow(d, x)) > 0);
+/** How many more to order of a row: what is missing and not in the open order yet, unless the owner changed it (2026-12-29). */
+const againEdits = () => (ord.againEdits ??= {});
+const againNow = (d, x) => (x.key in againEdits() ? againEdits()[x.key] : leftOf(x, gotNow(d, x)));
+/** To order again: missing, not dealt with, and not all of it in the open order already. */
+const missingRows = (d) => d.rows.filter((x) => !x.settled && leftOf(x, gotNow(d, x)) > 0 && againNow(d, x) > 0);
 
-/** The same for several rows, one after the other; the list is read again once, at the end. */
-async function settleRows(d, rows, how) {
-  const list = rows.map((x) => ({ id: x.key, how, qty: shortOf(x, gotNow(d, x)) }));
-  for (const x of list.slice(0, -1)) try { await ordCall('settle', x); } catch (e) { ord.error = e.message || String(e); await ordLoad(false); return; }
-  if (list.length) await ordChange('settle', list.at(-1));
+/** One at a time, and not right after: the rows move up when one is dealt with, so a second tap would fall on the next one's button. */
+async function settling(run) {
+  if (ord.settling) return;
+  ord.settling = true;
+  try { await run(); await ordLoading; await ordLoad(false); } finally { setTimeout(() => { ord.settling = false; }, 700); }
+}
+
+/** What is missing of [rows] is given up. */
+async function giveUpRows(rows) {
+  let told = null;
+  await settling(async () => {
+    try { for (const x of rows) { if (x.dropped) await ordCall('settle', { id: x.key, how: null }); await ordCall('settle', { id: x.key, how: 'cancelled' }); } } catch (e) { told = e.message || String(e); }
+  });
+  if (told) ordDialog('לא נשמר', h('p', {}, told), [dlgButton('הבנתי')]);
+}
+
+/**
+ * Ordered again, how many more of each: added to what the open order has. One whose quantity there was changed
+ * meanwhile is left as it is, to be looked at again; pressed twice, it is added once. Like the app's orderAgain.
+ */
+async function orderAgain(d, rows) {
+  const list = rows.map((x) => ({ x, more: againNow(d, x) })).filter((r) => r.more > 0);
+  let told = null;
+  await settling(async () => {
+    for (const { x } of list) delete againEdits()[x.key];
+    try {
+      const now = list.some(({ x }) => x.next) ? new Map((await ordCall('init')).reports.filter((r) => !r.closed).map((r) => [r.id, r])) : null;
+      for (const { x, more } of list) {
+        if (x.next && (!now.has(x.next.id) || (now.get(x.next.id).qty ?? null) !== x.next.qty)) { told = 'הכמות בהזמנה השתנתה בינתיים, ולכן לא הוספתי לה. המספרים כאן כבר מעודכנים.'; continue; }
+        const total = Math.round(((x.next?.quantity ?? 0) + more) * 100) / 100;
+        if (x.next) await ordCall('qty', { id: x.next.id, qty: total });
+        if (x.dropped) await ordCall('settle', { id: x.key, how: null });
+        if (!x.settled) await ordCall('settle', { id: x.key, how: 'again', qty: total });
+      }
+    } catch (e) { told = e.message || String(e); }
+  });
+  if (told) ordDialog('לא נוסף להזמנה', h('p', {}, told), [dlgButton('הבנתי')]);
 }
 
 /** What came is saved: asked first when nothing was changed, as a save without counting says all of it came (owner, 2026-12-26). */
 function saveCame(d) {
   const all = d.rows.map((x) => ({ x, qty: gotNow(d, x) })), due = all.filter((r) => r.qty !== 0), blind = due.filter((r) => r.qty == null).length;
   const save = async () => {
-    await ordChange('arrived', { id: d.id, items: all.map(({ x, qty }) => ({ key: x.key, qty })),
-      others: all.filter(({ x, qty }) => !x.line && qty).map(({ x, qty }) => ({ title: x.title, pid: x.key.startsWith('u:') ? x.key.slice(2) : null, qty })) });
-    if (!ord.error) { delete ord.cameEdits[d.id]; render(); }
+    // Not saved: the numbers stay as they were typed, and it is said.
+    try { await ordCall('arrived', { id: d.id, items: all.map(({ x, qty }) => ({ key: x.key, qty })),
+      others: all.filter(({ x, qty }) => !x.line && qty).map(({ x, qty }) => ({ title: x.title, pid: x.key.startsWith('u:') ? x.key.slice(2) : null, qty })) }); } catch (e) { ordDialog('לא נשמר', h('p', {}, e.message || String(e)), [dlgButton('הבנתי')]); return; }
+    delete ord.cameEdits[d.id];
+    await ordLoading;
+    await ordLoad(false);
   };
   if (d.came) { save(); return; }
   const units = Math.round(due.reduce((t, r) => t + (r.qty ?? 0), 0) * 100) / 100;
@@ -6865,17 +6903,33 @@ function deliveryTable(d) {
   const image = (x) => { const src = ord.state.product(x.pid)?.image; return src ? h('img', { class: 'thumb', src, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }); };
   const noteOf = (x) => [x.settled ? RCV_SETTLED[x.settled] : null,
     x.line ? null : x.billed ? (isNoted(d) ? 'רק בתעודה' : 'רק בחשבונית') : 'נוסף בספירה', x.handwritten ? 'נכתב ידנית' : null, x.unnamed && x.billed != null ? `הסוג לא כתוב ב${isNoted(d) ? 'תעודה' : 'חשבונית'}` : null].filter(Boolean).join(' · ');
-  const acts = (rows, all = false) => {
-    const due = rows.filter((x) => !x.settled && shortOf(x, gotNow(d, x)) > 0), again = due.filter((x) => !x.again), n = sum(again.map((x) => shortOf(x, gotNow(d, x))));
-    return !due.length ? [] : [again.length ? h('button', { class: 'button tonal', type: 'button', 'aria-label': again.length > 1 ? null : `להזמין שוב ${S.quantity(n)}: ${again[0].title}`, onclick: () => settleRows(d, again, 'again') }, all && again.length > 1 ? `להזמין שוב את כולם (${S.quantity(n)})` : `להזמין שוב ${S.quantity(n)}`) : pill('כבר בהזמנה הבאה', 'neutral'),
-      h('button', { class: 'text', type: 'button', 'aria-label': due.length > 1 ? null : `לוותר: ${due[0].title}`, onclick: () => settleRows(d, due, 'cancelled') }, 'לוותר')];
+  // Something to say or do about it: missing, or ordered again and still in the open order.
+  const isDue = (x) => (!x.settled || x.follow) && shortOf(x, gotNow(d, x)) > 0;
+  const againStep = (x) => {
+    const n = againNow(d, x), set = (v) => { againEdits()[x.key] = v; }, by = (k) => () => { set(Math.max(0, Math.round(((againNow(d, x) ?? 0) + k) * 100) / 100)); render(); };
+    return h('div', { class: 'rcv-step' }, h('button', { type: 'button', 'aria-label': `פחות להזמין שוב: ${x.title}`, onclick: by(-1) }, '−'),
+      h('input', { type: 'number', inputmode: 'decimal', min: '0', 'aria-label': `כמה להזמין שוב: ${x.title}`, value: n ?? '', placeholder: '?', onfocus: (e) => e.target.select(),
+        oninput: (e) => { const v = e.target.value.trim(); set(v === '' ? null : Math.max(0, +v || 0)); }, onchange: () => render() }),
+      h('button', { type: 'button', 'aria-label': `עוד להזמין שוב: ${x.title}`, onclick: by(1) }, '+'));
   };
-  const more = (open, rows, says, page, pick) => h('tr', { class: open ? 'more on' : 'more' }, h('td', { colspan: cols }, says ? h('p', {}, says) : null,
+  const acts = (rows, all = false) => {
+    const due = rows.filter(isDue), left = due.filter((x) => leftOf(x, gotNow(d, x)) > 0), one = due.length === 1 ? left[0] : null, n = sum(left.map((x) => againNow(d, x))), drop = due.filter((x) => !x.settled);
+    return [left.length ? h('button', { class: 'primary rcv-again', type: 'button', disabled: !(n > 0) || null, 'aria-label': one ? `להזמין ${one.next ? 'עוד' : 'שוב'} ${S.quantity(n)}: ${one.title}` : null, onclick: () => orderAgain(d, left) },
+      one ? (one.next ? 'להזמין עוד' : 'להזמין שוב') : all ? `להזמין שוב את כולם (${S.quantity(n)})` : `להזמין שוב ${S.quantity(n)}`) : null,
+    one ? againStep(one) : null,
+    drop.length ? h('button', { class: 'text', type: 'button', 'aria-label': drop.length > 1 ? null : `לוותר: ${drop[0].title}`, onclick: () => giveUpRows(drop) }, 'לוותר') : null];
+  };
+  /** How many the open order has now: changed there, it changes here. */
+  const inNext = (rows) => {
+    const next = rows.filter(isDue).map((x) => x.next).filter(Boolean);
+    return next.length ? h('div', { class: 'rcv-next' }, pill(next.every((n) => n.quantity == null) ? 'בהזמנה הבאה, בלי כמות' : `בהזמנה הבאה: ${S.quantity(sum(next.map((n) => n.quantity)))}`, 'success')) : null;
+  };
+  const more = (open, rows, says, page, pick) => h('tr', { class: open ? 'more on' : 'more' }, h('td', { colspan: cols }, says ? h('p', {}, says) : null, inNext(rows),
     h('div', { class: 'acts' }, acts(rows, open), pick ? h('button', { class: 'text', type: 'button', onclick: pick }, 'לבחור סוגים') : null, page ? h('button', { class: 'text', type: 'button', onclick: page }, 'לדף המוצר') : null)));
   const row = (x, sub) => {
     const key = `${d.id}|${x.key}`, open = !!opened[key], t = tone(x), note = noteOf(x), page = productOpener(x.pid), says = x.key in cameEdits(d) ? null : verdictText(x.verdict, isNoted(d));
     // What is missing is dealt with in plain sight, each product by itself (owner, 2026-12-28); a tap tells the rest.
-    const due = acts([x]).length > 0, plain = due && !d.closed, has = says || page || (due && !plain);
+    const due = isDue(x), plain = due && !d.closed, has = says || page || (due && !plain);
     const name = [h('span', { class: 'name' }, sub ? x.title.slice(sub.length).replace(/^[\s·(]+|\)$/g, '') : x.title), note ? h('small', {}, note) : null];
     return [h('tr', { class: [open ? 'open' : '', sub ? 'sub' : ''].join(' ') },
       h('th', { scope: 'row' }, h('div', {}, sub ? null : image(x), has ? h('button', { type: 'button', 'aria-expanded': String(open), onclick: toggle(key, open) }, name) : h('div', {}, name))),
@@ -6890,7 +6944,7 @@ function deliveryTable(d) {
       h('th', { scope: 'row' }, h('div', {}, image(g.rows[0]), h('button', { type: 'button', 'aria-expanded': String(open), onclick: toggle(key, open) }, h('span', { class: 'name' }, g.model), h('small', {}, `${g.rows.length} סוגים ${open ? '▴' : '▾'}`)))),
       cell(S.quantity(sum(g.rows.map((x) => x.ordered)))), billed ? cell(S.quantity(sum(g.rows.map((x) => x.billed))), pick('bill')) : null,
       h('td', { class: `in ${pick('got')}` }, h('b', {}, S.quantity(sum(g.rows.map((x) => gotNow(d, x))))))),
-    (open || !d.closed) && acts(g.rows).length ? more(open, g.rows, null, null, open ? null : toggle(key, open)) : null, ...(open ? g.rows.flatMap((x) => row(x, g.model)) : [])];
+    (open || !d.closed) && g.rows.some(isDue) ? more(open, g.rows, null, null, open ? null : toggle(key, open)) : null, ...(open ? g.rows.flatMap((x) => row(x, g.model)) : [])];
   });
   const inv = d.invoices.at(-1);
   const invText = inv && (inv.number || (inv.date ? dayText(inv.date) : inv.note ? '' : 'לחשבונית'));
