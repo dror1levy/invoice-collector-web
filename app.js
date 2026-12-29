@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=186';
-import { Data } from './data.js?v=186';
-import { timeChart } from './charts.js?v=186';
-import * as M from './money.js?v=186';
-import { account, matchAll, merge, parseStatement } from './card.js?v=186';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=186';
-import * as S from './orders.js?v=186';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=186';
-import * as Pay from './pay.js?v=186';
-import * as R from './rises.js?v=186';
-import { drawOrder } from './orderpic.js?v=186';
+import { CONFIG } from './config.js?v=187';
+import { Data } from './data.js?v=187';
+import { timeChart } from './charts.js?v=187';
+import * as M from './money.js?v=187';
+import { account, matchAll, merge, parseStatement } from './card.js?v=187';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=187';
+import * as S from './orders.js?v=187';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=187';
+import * as Pay from './pay.js?v=187';
+import * as R from './rises.js?v=187';
+import { drawOrder } from './orderpic.js?v=187';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=186';
+} from './logic.js?v=187';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3263,10 +3263,18 @@ function nowPart(d) {
     h('div', { class: 'mn-small' }, `היום עוד לא נסגר. נכון ל-${hhmm(now.at)}, מהקופה.`));
 }
 
+/** Why Nayax refused the sign-in, by the code in the server's words ("nayax refused 16"). */
+function nayaxRefusal(message) {
+  const code = /refused (.+)/.exec(message)?.[1];
+  return { 16: 'Nayax ענו שהמייל או הסיסמה שגויים. לחץ "הצג" ובדוק שהסיסמה הוקלדה נכון.', 17: 'הסיסמה ב-Nayax פגה. צריך להחליף אותה באתר שלהם.',
+    1008: 'Nayax העבירו את החשבון לכניסה החדשה שלהם, ולכן אי אפשר להתחבר מכאן.', 1010: 'החשבון חסום ב-Nayax.' }[code] ?? `Nayax דחו את הכניסה${code ? ` (קוד ${code})` : ''}.`;
+}
+
 /** The owner's sign-in to Nayax's back office, typed once: the server tries it and keeps it encrypted. */
 function nayaxDialog() {
   const login = h('input', { class: 'search', type: 'email', dir: 'ltr', autocomplete: 'off' });
   const password = h('input', { class: 'search', type: 'password', dir: 'ltr', autocomplete: 'off' });
+  const show = h('button', { class: 'text', type: 'button', onclick: () => { const on = password.type === 'password'; password.type = on ? 'text' : 'password'; show.textContent = on ? 'הסתר' : 'הצג'; } }, 'הצג');
   const error = h('p', { class: 'error mn-small', hidden: true });
   const save = h('button', { class: 'text', onclick: async () => {
     if (!login.value.trim()) { login.focus(); return; }
@@ -3276,13 +3284,13 @@ function nayaxDialog() {
       cashState.misc.now = await cashCall('registerLogin', { login: login.value.trim(), password: password.value });
       dlg.close(); render();
     } catch (e) {
-      error.textContent = /refused/.test(e.message) ? 'Nayax לא קיבלו את המייל או הסיסמה.' : 'החיבור ל-Nayax לא הצליח. נסה שוב עוד מעט.';
+      error.textContent = /refused/.test(e.message) ? nayaxRefusal(e.message) : 'החיבור ל-Nayax לא הצליח. נסה שוב עוד מעט.';
       error.hidden = false; save.disabled = false; save.textContent = 'התחבר';
     }
   } }, 'התחבר');
   const dlg = moneyDialog('חיבור לקופה (Nayax)', h('div', { class: 'mn-form' },
     h('p', { class: 'muted mn-small' }, 'המייל והסיסמה שבהם נכנסים לאתר של Nayax. מקלידים פעם אחת, והם נשמרים מוצפנים בשרת.'),
-    field('מייל', login), field('סיסמה', password), error), [h('span', { class: 'grow' }), closeBtn(), save]);
+    field('מייל', login), field('סיסמה', h('div', { class: 'mn-row' }, password, show)), error), [h('span', { class: 'grow' }), closeBtn(), save]);
   login.focus();
 }
 
