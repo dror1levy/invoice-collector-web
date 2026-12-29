@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=185';
-import { Data } from './data.js?v=185';
-import { timeChart } from './charts.js?v=185';
-import * as M from './money.js?v=185';
-import { account, matchAll, merge, parseStatement } from './card.js?v=185';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=185';
-import * as S from './orders.js?v=185';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=185';
-import * as Pay from './pay.js?v=185';
-import * as R from './rises.js?v=185';
-import { drawOrder } from './orderpic.js?v=185';
+import { CONFIG } from './config.js?v=186';
+import { Data } from './data.js?v=186';
+import { timeChart } from './charts.js?v=186';
+import * as M from './money.js?v=186';
+import { account, matchAll, merge, parseStatement } from './card.js?v=186';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=186';
+import * as S from './orders.js?v=186';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=186';
+import * as Pay from './pay.js?v=186';
+import * as R from './rises.js?v=186';
+import { drawOrder } from './orderpic.js?v=186';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=185';
+} from './logic.js?v=186';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3218,6 +3218,7 @@ function closePart(d, day, ex) {
   if (!c) {
     return h('div', { class: 'mn-sub' }, head,
       d.undone ? h('div', { class: 'mn-small muted' }, `הסגירה על ${money(d.undone.register)} בוטלה על ידי ${d.undone.name}${d.undone.at ? ` ב-${hhmm(d.undone.at)}` : ''}`) : null,
+      shut || day !== M.todayIso() ? null : nowPart(d),
       h('button', { class: 'button outlined', onclick: () => closeDialog(d) }, 'סגירת קופה'));
   }
   // Into the book: the close's total, and as its debts the debts and what was taken out of the register (owner, 2026-12-14).
@@ -3238,6 +3239,51 @@ function closePart(d, day, ex) {
         [closeBtn(), h('button', { class: 'text danger', onclick: (e) => { e.currentTarget.closest('dialog').close(); empDayCall(d.date, 'closeUndo', {}); } }, 'ביטול סגירה')]) }, 'ביטול סגירה'),
       h('span', { class: 'grow' }),
       !state.money?.book ? null : same ? h('span', { class: 'mn-small mn-ok' }, '✓ בספר') : h('button', { class: 'primary', onclick: take }, ex ? 'עדכן בספר לפי הקופה' : 'הכנס לספר')));
+}
+
+/**
+ * Until the employees close today: the register's own numbers so far (owner, 2026-12-29), read from
+ * Nayax (cloud/stock/nayax.js), in the close's tiles and marked as not final. No debts: the employees
+ * write them only in the close. Never written into the book.
+ */
+function nowPart(d) {
+  const now = cashFetch('misc', 'now', 'registerNow', {});
+  const again = (body) => { delete cashState.misc.now; cashFetch('misc', 'now', 'registerNow', body); render(); };
+  if (!now) return h('p', { class: 'mn-small muted' }, 'קורא את הקופה…');
+  if (now.off) return h('div', {}, h('button', { class: 'text', onclick: nayaxDialog }, 'הצג כאן את נתוני הקופה מ-Nayax'));
+  if (now.refused) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'Nayax לא קיבלו את המייל או הסיסמה.'), h('button', { class: 'text', onclick: nayaxDialog }, 'התחבר מחדש'));
+  if (now.error) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'לא הצלחתי לקרוא את הקופה מ-Nayax.'), h('button', { class: 'text', onclick: () => again({ fresh: true }) }, 'נסה שוב'));
+  // Read before midnight and drawn after it: not today's.
+  if (now.date !== d.date) return null;
+  const tile = (label, v) => h('div', { class: 'mn-tile' }, h('div', { class: 'mn-small muted' }, label), h('b', {}, money(v)));
+  return h('div', { class: 'mn-now' },
+    h('div', { class: 'mn-row' }, h('div', { class: 'grow' }, pill('זמני, לא סופי', 'warning')),
+      h('button', { class: 'text mn-now-again', onclick: () => again({ fresh: true }) }, 'רענן')),
+    h('div', { class: 'mn-tiles three' }, tile('סה"כ קופה', now.register), tile('מתוכם מזומן', now.cash), tile('חוסרים', d.taken ?? 0)),
+    h('div', { class: 'mn-small' }, `היום עוד לא נסגר. נכון ל-${hhmm(now.at)}, מהקופה.`));
+}
+
+/** The owner's sign-in to Nayax's back office, typed once: the server tries it and keeps it encrypted. */
+function nayaxDialog() {
+  const login = h('input', { class: 'search', type: 'email', dir: 'ltr', autocomplete: 'off' });
+  const password = h('input', { class: 'search', type: 'password', dir: 'ltr', autocomplete: 'off' });
+  const error = h('p', { class: 'error mn-small', hidden: true });
+  const save = h('button', { class: 'text', onclick: async () => {
+    if (!login.value.trim()) { login.focus(); return; }
+    if (!password.value) { password.focus(); return; }
+    save.disabled = true; save.textContent = 'מתחבר…'; error.hidden = true;
+    try {
+      cashState.misc.now = await cashCall('registerLogin', { login: login.value.trim(), password: password.value });
+      dlg.close(); render();
+    } catch (e) {
+      error.textContent = /refused/.test(e.message) ? 'Nayax לא קיבלו את המייל או הסיסמה.' : 'החיבור ל-Nayax לא הצליח. נסה שוב עוד מעט.';
+      error.hidden = false; save.disabled = false; save.textContent = 'התחבר';
+    }
+  } }, 'התחבר');
+  const dlg = moneyDialog('חיבור לקופה (Nayax)', h('div', { class: 'mn-form' },
+    h('p', { class: 'muted mn-small' }, 'המייל והסיסמה שבהם נכנסים לאתר של Nayax. מקלידים פעם אחת, והם נשמרים מוצפנים בשרת.'),
+    field('מייל', login), field('סיסמה', password), error), [h('span', { class: 'grow' }), closeBtn(), save]);
+  login.focus();
 }
 
 /** The money taken out of the register (the close's shortages), a row each; tapped, changed. */
@@ -3332,6 +3378,8 @@ async function devCash(op, body) {
       async staffList() { return structuredClone(ord.employees); },
     });
   }
+  // The register's numbers so far, made up: nothing here reaches Nayax.
+  if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 316, cash: 59, at: Date.now() };
   return structuredClone(await devCashOps[op]({ owner: true, name: 'בעלים', key: null }, body));
 }
 const cashCall = (op, body) => (ord.dev ? devCash(op, body) : ordCall(op, body));
