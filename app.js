@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=180';
-import { Data } from './data.js?v=180';
-import { timeChart } from './charts.js?v=180';
-import * as M from './money.js?v=180';
-import { account, matchAll, merge, parseStatement } from './card.js?v=180';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=180';
-import * as S from './orders.js?v=180';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=180';
-import * as Pay from './pay.js?v=180';
-import * as R from './rises.js?v=180';
-import { drawOrder } from './orderpic.js?v=180';
+import { CONFIG } from './config.js?v=181';
+import { Data } from './data.js?v=181';
+import { timeChart } from './charts.js?v=181';
+import * as M from './money.js?v=181';
+import { account, matchAll, merge, parseStatement } from './card.js?v=181';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=181';
+import * as S from './orders.js?v=181';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=181';
+import * as Pay from './pay.js?v=181';
+import * as R from './rises.js?v=181';
+import { drawOrder } from './orderpic.js?v=181';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=180';
+} from './logic.js?v=181';
 
 const SQL_JS = 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -6845,22 +6845,23 @@ function deliveryTable(d) {
   const image = (x) => { const src = ord.state.product(x.pid)?.image; return src ? h('img', { class: 'thumb', src, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }); };
   const noteOf = (x) => [x.settled ? RCV_SETTLED[x.settled] : null,
     x.line ? null : x.billed ? (isNoted(d) ? 'רק בתעודה' : 'רק בחשבונית') : 'נוסף בספירה', x.handwritten ? 'נכתב ידנית' : null, x.unnamed && x.billed != null ? `הסוג לא כתוב ב${isNoted(d) ? 'תעודה' : 'חשבונית'}` : null].filter(Boolean).join(' · ');
-  const acts = (rows) => {
+  const acts = (rows, all = false) => {
     const due = rows.filter((x) => !x.settled && shortOf(x, gotNow(d, x)) > 0), again = due.filter((x) => !x.again), n = sum(again.map((x) => shortOf(x, gotNow(d, x))));
-    return !due.length ? [] : [again.length ? h('button', { class: 'primary', type: 'button', onclick: () => settleRows(d, again, 'again') }, `להזמין שוב ${S.quantity(n)}`) : pill('כבר בהזמנה הבאה', 'neutral'),
-      h('button', { class: 'text', type: 'button', onclick: () => settleRows(d, due, 'cancelled') }, 'לוותר')];
+    return !due.length ? [] : [again.length ? h('button', { class: 'button tonal', type: 'button', 'aria-label': again.length > 1 ? null : `להזמין שוב ${S.quantity(n)}: ${again[0].title}`, onclick: () => settleRows(d, again, 'again') }, all && again.length > 1 ? `להזמין שוב את כולם (${S.quantity(n)})` : `להזמין שוב ${S.quantity(n)}`) : pill('כבר בהזמנה הבאה', 'neutral'),
+      h('button', { class: 'text', type: 'button', 'aria-label': due.length > 1 ? null : `לוותר: ${due[0].title}`, onclick: () => settleRows(d, due, 'cancelled') }, 'לוותר')];
   };
-  const more = (rows, says, page) => h('tr', { class: 'more' }, h('td', { colspan: cols }, says ? h('p', {}, says) : null,
-    h('div', { class: 'acts' }, acts(rows), page ? h('button', { class: 'text', type: 'button', onclick: page }, 'לדף המוצר') : null)));
+  const more = (open, rows, says, page, pick) => h('tr', { class: open ? 'more on' : 'more' }, h('td', { colspan: cols }, says ? h('p', {}, says) : null,
+    h('div', { class: 'acts' }, acts(rows, open), pick ? h('button', { class: 'text', type: 'button', onclick: pick }, 'לבחור סוגים') : null, page ? h('button', { class: 'text', type: 'button', onclick: page }, 'לדף המוצר') : null)));
   const row = (x, sub) => {
     const key = `${d.id}|${x.key}`, open = !!opened[key], t = tone(x), note = noteOf(x), page = productOpener(x.pid), says = x.key in cameEdits(d) ? null : verdictText(x.verdict, isNoted(d));
-    const has = says || page || acts([x]).length;
+    // What is missing is dealt with in plain sight, each product by itself (owner, 2026-12-28); a tap tells the rest.
+    const due = acts([x]).length > 0, plain = due && !d.closed, has = says || page || (due && !plain);
     const name = [h('span', { class: 'name' }, sub ? x.title.slice(sub.length).replace(/^[\s·(]+|\)$/g, '') : x.title), note ? h('small', {}, note) : null];
     return [h('tr', { class: [open ? 'open' : '', sub ? 'sub' : ''].join(' ') },
       h('th', { scope: 'row' }, h('div', {}, sub ? null : image(x), has ? h('button', { type: 'button', 'aria-expanded': String(open), onclick: toggle(key, open) }, name) : h('div', {}, name))),
       cell(x.line ? q(x.ordered) : '–', x.line ? '' : 'none'), billed ? cell(!x.line && !x.billed && !x.unsure ? '–' : x.unsure ? '?' : q(x.billed ?? 0), t.bill) : null,
       h('td', { class: `in ${t.got}` }, edit && !x.settled ? stepper(x) : h('b', {}, gotNow(d, x) == null ? '–' : q(gotNow(d, x))))),
-    open && has ? more([x], says, page) : null];
+    plain || (open && has) ? more(open, [x], open ? says : null, open ? page : null) : null];
   };
   const body = modelsOf(d.rows).flatMap((g) => {
     if (!g.model) return row(g.rows[0]);
@@ -6869,7 +6870,7 @@ function deliveryTable(d) {
       h('th', { scope: 'row' }, h('div', {}, image(g.rows[0]), h('button', { type: 'button', 'aria-expanded': String(open), onclick: toggle(key, open) }, h('span', { class: 'name' }, g.model), h('small', {}, `${g.rows.length} סוגים ${open ? '▴' : '▾'}`)))),
       cell(S.quantity(sum(g.rows.map((x) => x.ordered)))), billed ? cell(S.quantity(sum(g.rows.map((x) => x.billed))), pick('bill')) : null,
       h('td', { class: `in ${pick('got')}` }, h('b', {}, S.quantity(sum(g.rows.map((x) => gotNow(d, x))))))),
-    open && acts(g.rows).length ? more(g.rows) : null, ...(open ? g.rows.flatMap((x) => row(x, g.model)) : [])];
+    (open || !d.closed) && acts(g.rows).length ? more(open, g.rows, null, null, open ? null : toggle(key, open)) : null, ...(open ? g.rows.flatMap((x) => row(x, g.model)) : [])];
   });
   const inv = d.invoices.at(-1);
   const invText = inv && (inv.number || (inv.date ? dayText(inv.date) : inv.note ? '' : 'לחשבונית'));
