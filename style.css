@@ -278,6 +278,9 @@ details.fixed > summary input[type=checkbox] { margin-inline-end: 8px; }
 .mn-step:disabled { opacity: .3; cursor: default; }
 .mn-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .mn-field { display: flex; flex-direction: column; gap: 2px; background: var(--surface); border-radius: 16px; padding: 10px 14px; border: 2px solid transparent; }
+/* Today's numbers before the close: framed as a warning, not as the book's own (owner, 2026-12-29). */
+.mn-field.live { border: 2px dashed var(--warning); }
+.mn-live { color: var(--ink); flex-wrap: wrap; }
 .mn-field:focus-within { border-color: var(--primary); }
 .mn-input { border: 0; background: transparent; font-size: 24px; font-weight: 400; width: 100%; outline: none; color: var(--ink); direction: ltr; text-align: right; padding: 0; font-variant-numeric: tabular-nums; }
 .mn-input::placeholder { color: var(--ink-2); opacity: .35; }
@@ -890,10 +893,6 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .mn-sub-title { display: flex; align-items: center; font-size: 15px; font-weight: 700; }
 .mn-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @media (max-width: 520px) { .mn-tiles { grid-template-columns: repeat(2, 1fr); } }
-.mn-tiles.three { grid-template-columns: repeat(3, 1fr); }
-/* Today's numbers before the close: framed as a warning, not as the close's own (owner, 2026-12-29). */
-.mn-now { display: flex; flex-direction: column; gap: 8px; border: 2px dashed var(--warning); border-radius: 14px; padding: 10px; }
-.mn-now-again { padding-block: 4px; }
 .mn-tile { background: var(--surface-2); border-radius: 12px; padding: 6px 10px; }
 .mn-tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .mn-tile-sum { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }

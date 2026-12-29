@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=188';
-import { Data } from './data.js?v=188';
-import { timeChart } from './charts.js?v=188';
-import * as M from './money.js?v=188';
-import { account, matchAll, merge, parseStatement } from './card.js?v=188';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=188';
-import * as S from './orders.js?v=188';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=188';
-import * as Pay from './pay.js?v=188';
-import * as R from './rises.js?v=188';
-import { drawOrder } from './orderpic.js?v=188';
+import { CONFIG } from './config.js?v=189';
+import { Data } from './data.js?v=189';
+import { timeChart } from './charts.js?v=189';
+import * as M from './money.js?v=189';
+import { account, matchAll, merge, parseStatement } from './card.js?v=189';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=189';
+import * as S from './orders.js?v=189';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=189';
+import * as Pay from './pay.js?v=189';
+import * as R from './rises.js?v=189';
+import { drawOrder } from './orderpic.js?v=189';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=188';
+} from './logic.js?v=189';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3158,12 +3158,17 @@ function dayPill(day, today, go) {
 /** One day (DayEntryCard): two big fields, the total and save, the note on demand; the date opens a calendar. */
 function dayEntryCard(b, day, today, go, m) {
   const ex = b.days[day] && !b.days[day].deleted ? b.days[day] : null;
-  const field = (label, value) => {
-    const input = h('input', { class: 'mn-input', inputmode: 'decimal', value: amountText(value), placeholder: '0' });
-    return [input, h('label', { class: 'mn-field' }, h('span', { class: 'mn-label' }, label), input)];
+  // What the book lacks of today, so far: shown in the fields, and saved only if typed over.
+  const live = ex?.register != null && ex?.debts != null ? null : liveDay(day);
+  const field = (label, k) => {
+    const input = h('input', { class: 'mn-input', inputmode: 'decimal', value: amountText(ex?.[k] ?? live?.[k]), placeholder: '0' });
+    const box = h('label', { class: 'mn-field' + (live && ex?.[k] == null ? ' live' : '') }, h('span', { class: 'mn-label' }, label), input);
+    input.addEventListener('input', () => box.classList.remove('live'));
+    // The amount to save: a number only shown so far is not the owner's.
+    return [input, box, () => (box.classList.contains('live') ? null : num(input.value))];
   };
-  const [reg, regBox] = field('קופה', ex?.register);
-  const [debt, debtBox] = field('חובות', ex?.debts);
+  const [reg, regBox, regNum] = field('קופה', 'register');
+  const [debt, debtBox, debtNum] = field('חובות', 'debts');
   const note = h('input', { class: 'search mn-note', value: ex?.note ?? '', placeholder: 'הערה: חג, מלחמה…', hidden: !ex?.note || null });
   const noteToggle = ex?.note ? null : h('button', { class: 'text', onclick: () => { note.hidden = false; noteToggle.remove(); note.focus(); } }, '+ הערה');
   const sum = h('div', { class: 'mn-sum' }, money(M.dayTotal(ex ?? {})));
@@ -3173,16 +3178,16 @@ function dayEntryCard(b, day, today, go, m) {
     const r = num(reg.value), dd = num(debt.value);
     sum.textContent = money((Number.isNaN(r) ? 0 : r ?? 0) + (Number.isNaN(dd) ? 0 : dd ?? 0));
     const valid = !Number.isNaN(r) && !Number.isNaN(dd);
-    const changed = r !== (ex?.register ?? null) || dd !== (ex?.debts ?? null) || note.value.trim() !== (ex?.note ?? '');
+    const changed = regNum() !== (ex?.register ?? null) || debtNum() !== (ex?.debts ?? null) || note.value.trim() !== (ex?.note ?? '');
     saveBtn.disabled = !(valid && changed) || !!m.saving;
   };
   const save = () => {
-    const r = num(reg.value), dd = num(debt.value);
+    const r = regNum(), dd = debtNum();
     if (Number.isNaN(r) || Number.isNaN(dd)) return;
     const empty = r == null && dd == null && !note.value.trim();
     saveMoney((bk) => ({ ...bk, days: { ...bk.days, [day]: { date: day, register: r, debts: dd, note: note.value.trim() || null, at: Date.now(), ...(empty ? { deleted: true } : {}) } } }));
   };
-  [reg, debt, note].forEach((i) => { i.oninput = update; i.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !saveBtn.disabled) save(); }); });
+  [reg, debt, note].forEach((i) => { i.addEventListener('input', update); i.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !saveBtn.disabled) save(); }); });
   update();
   return h('section', { class: 'mn-entry' },
     h('div', { class: 'mn-entry-top' },
@@ -3191,9 +3196,10 @@ function dayEntryCard(b, day, today, go, m) {
         h('div', { class: 'mn-small ' + (ex ? 'mn-ok' : 'muted') }, ex ? '✓ נרשם בספר' : 'עוד לא נרשם בספר')),
       dayPill(day, today, go)),
     h('div', { class: 'mn-fields' }, regBox, debtBox),
+    live?.line,
     note,
     h('div', { class: 'mn-entry-bottom' },
-      h('div', { class: 'mn-total' }, h('span', { class: 'mn-small muted' }, 'סה"כ'), sum),
+      h('div', { class: 'mn-total' }, h('span', { class: 'mn-small muted' }, live ? 'סה"כ עד עכשיו' : 'סה"כ'), sum),
       noteToggle, saveBtn),
     ...registerParts(day, ex));
 }
@@ -3218,7 +3224,6 @@ function closePart(d, day, ex) {
   if (!c) {
     return h('div', { class: 'mn-sub' }, head,
       d.undone ? h('div', { class: 'mn-small muted' }, `הסגירה על ${money(d.undone.register)} בוטלה על ידי ${d.undone.name}${d.undone.at ? ` ב-${hhmm(d.undone.at)}` : ''}`) : null,
-      shut || day !== M.todayIso() ? null : nowPart(d),
       h('button', { class: 'button outlined', onclick: () => closeDialog(d) }, 'סגירת קופה'));
   }
   // Into the book: the close's total, and as its debts the debts and what was taken out of the register (owner, 2026-12-14).
@@ -3242,25 +3247,25 @@ function closePart(d, day, ex) {
 }
 
 /**
- * Until the employees close today: the register's own numbers so far (owner, 2026-12-29), read from
- * Nayax (cloud/stock/nayax.js), in the close's tiles and marked as not final. No debts: the employees
- * write them only in the close. Never written into the book.
+ * Today until the employees close it (owner, 2026-12-29): the register's own total so far, read from Nayax
+ * (cloud/stock/nayax.js), and as the debts what was taken out of the register, shown in the day's two
+ * fields; marked as not closed yet, and never written into the book by themselves. Null: closed, shut, or
+ * not today. {register, debts} (null: nothing yet, or not known) and the line that says so.
  */
-function nowPart(d) {
+function liveDay(day) {
+  if (day !== M.todayIso() || !ordConfigured()) return null;
+  const d = cashDay(day);
+  if (!d || d.error || d.close || d.shut) return null;
   const now = cashFetch('misc', 'now', 'registerNow', {});
-  const again = (body) => { delete cashState.misc.now; cashFetch('misc', 'now', 'registerNow', body); render(); };
-  if (!now) return h('p', { class: 'mn-small muted' }, 'קורא את הקופה…');
-  if (now.off) return h('div', {}, h('button', { class: 'text', onclick: () => nayaxDialog() }, 'הצג כאן את נתוני הקופה מ-Nayax'));
-  if (now.refused) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'Nayax לא קיבלו את המייל או הסיסמה.'), h('button', { class: 'text', onclick: () => nayaxDialog() }, 'התחבר מחדש'));
-  if (now.error) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'לא הצלחתי לקרוא את הקופה מ-Nayax.'), h('button', { class: 'text', onclick: () => again({ fresh: true }) }, 'נסה שוב'));
-  // Read before midnight and drawn after it: not today's.
-  if (now.date !== d.date) return null;
-  const tile = (label, v) => h('div', { class: 'mn-tile' }, h('div', { class: 'mn-small muted' }, label), h('b', {}, money(v)));
-  return h('div', { class: 'mn-now' },
-    h('div', { class: 'mn-row' }, h('div', { class: 'grow' }, pill('זמני, לא סופי', 'warning')),
-      h('button', { class: 'text mn-now-again', onclick: () => again({ fresh: true }) }, 'רענן')),
-    h('div', { class: 'mn-tiles three' }, tile('סה"כ קופה', now.register), tile('מתוכם מזומן', now.cash), tile('חוסרים', d.taken ?? 0)),
-    h('div', { class: 'mn-small' }, `היום עוד לא נסגר. נכון ל-${hhmm(now.at)}, מהקופה.`));
+  const again = () => { delete cashState.misc.now; cashFetch('misc', 'now', 'registerNow', { fresh: true }); render(); };
+  const read = now && !now.off && !now.refused && !now.error && now.date === day;
+  const [text, label, act] = !now ? ['קורא את הקופה…'] : now.off ? ['', 'הצג כאן את הקופה מ-Nayax', () => nayaxDialog()]
+    : now.refused ? ['Nayax לא קיבלו את המייל או הסיסמה.', 'התחבר מחדש', () => nayaxDialog()]
+    : now.error ? ['לא הצלחתי לקרוא את הקופה מ-Nayax.', 'נסה שוב', again]
+    : [read ? `זמני, נכון ל-${hhmm(now.at)}` : '', 'רענן', again];
+  return { register: read ? now.register || null : null, debts: d.taken || null,
+    line: h('div', { class: 'mn-row mn-live' }, pill('הקופה עוד לא נסגרה', 'warning'), h('span', { class: `mn-small grow${now?.refused || now?.error ? ' error' : ''}` }, text),
+      label ? h('button', { class: 'text', onclick: act }, label) : null) };
 }
 
 /** Why Nayax refused the sign-in, by the code in the server's words ("nayax refused 16"). */
@@ -3388,6 +3393,7 @@ async function devCash(op, body) {
   }
   // The register's numbers so far, made up: nothing here reaches Nayax.
   if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 316, cash: 59, at: Date.now() };
+  if (op === 'payFresh') return { changed: false };
   if (op === 'payNayax') {
     const shift = (d, from, to, hours) => ({ date: `${body.month}-${d}`, from, to, hours });
     op = 'payFile';
@@ -5254,7 +5260,19 @@ function manualDialog(ex, person, ym) {
 // each employee sees their part from the moment the file is read, always as it is now (owner,
 // 2026-12-28; before, sent to each). The accountant gets a picture of the table (no Excel: owner,
 // 2026-12-14). Those paid by the day get no payslip and are left out.
-const payScreen = (ym) => cashFetch('misc', 'pay' + ym, 'payMonth', { month: ym });
+function payScreen(ym) {
+  const scr = cashFetch('misc', 'pay' + ym, 'payMonth', { month: ym });
+  // The hours as they are in Nayax now (owner, 2026-12-29), once a visit, after what is kept is shown.
+  if (scr && !scr.error && !cashState.misc['fresh' + ym]) {
+    cashState.misc['fresh' + ym] = true;
+    cashCall('payFresh', { month: ym }).then(({ pay }) => {
+      if (!pay || cashState.misc['pay' + ym] !== scr) return;
+      cashState.misc['pay' + ym] = pay;
+      if (empPath(location.hash) && !document.querySelector('dialog[open]') && !document.activeElement?.matches?.('input, select')) render();
+    }, () => {});
+  }
+  return scr;
+}
 /** An advance or a rate changed: the months' pay is read again. */
 const payStale = () => { for (const k of Object.keys(cashState.misc)) if (/^pay\d/.test(k)) delete cashState.misc[k]; };
 const payError = (e) => ordDialog('לא נשמר', h('p', {}, CASH_ERRORS[e.message] ?? e.message), [dlgButton('סגור')]);
@@ -5324,7 +5342,7 @@ function payPart(ym) {
     [dlgButton('ביטול'), dlgButton('מחק', () => payCall('payFileDelete', { month: ym }), 'text strong pay-del')]);
   const staff = empStaff();
   const n = scr.lines.length;
-  const at = new Date(scr.file.loadedAt);
+  const at = new Date(scr.file.checkedAt ?? scr.file.loadedAt);
   const fileLine = fromNayax ? `${n === 1 ? 'עובד אחד' : `${n} עובדים`} · מ-Nayax, נכון ל-${at.getDate()}.${at.getMonth() + 1} ב-${hhmm(at)}`
     : [n === 1 ? 'עובד אחד בקובץ' : `${n} עובדים בקובץ`, `עלה ב-${shortDate(at.toISOString().slice(0, 10))}`, payFileTitle(scr.file.fileName)].filter(Boolean).join(' · ');
   const ready = cols.length && cols.every((p) => p.rate) && scr.lines.every((l) => l.key);
@@ -5378,7 +5396,7 @@ function personPay(key, ym) {
     if (v == null || Number.isNaN(v) || v < 0) { e.target.value = String(p[f] ?? ''); return; }
     payCall('payEdit', { month: ym, code: p.code, [f]: v });
   } });
-  return h('section', { class: 'mn-card mn-stack' },
+  return [h('section', { class: 'mn-card mn-stack' },
     h('h2', { class: 'mn-card-title' }, micon('wallet'), `שכר - חודש ${+ym.slice(5, 7)}`),
     h('table', { class: 'money-table pay-table pay-one' }, h('tbody', {}, Pay.PAY_ROWS.map(([label, get, kind]) => h('tr', { class: kind === 'sum' ? 'pay-sum' : null },
       h('td', { class: 'strong' }, label),
@@ -5386,7 +5404,20 @@ function personPay(key, ym) {
         scr.file && PAY_EDIT[label] ? box(label, PAY_EDIT[label]) : ltr(Pay.cellText(get(p), kind)),
         label === 'שעות עבודה' && scr.file && p.hours !== p.fileHours ? h('div', { class: 'mn-small muted' }, `בדוח הנוכחות ${Pay.cellText(p.fileHours, 'num')}`) : null))))),
     payMissing(p, 'בטבלה'),
-    h('div', { class: 'mn-small muted' }, scr.file ? 'העובד רואה את אותו סיכום באזור האישי שלו, תמיד לפי מה שרשום כאן עכשיו. שינוי בשכר השעתי כאן הוא רק לחודש הזה.' : 'כפי שנשלח לעובד.'));
+    h('div', { class: 'mn-small muted' }, scr.file ? 'העובד רואה את אותו סיכום באזור האישי שלו, תמיד לפי מה שרשום כאן עכשיו. שינוי בשכר השעתי כאן הוא רק לחודש הזה.' : 'כפי שנשלח לעובד.')), attendancePart(p)];
+}
+
+/** The employee's punches of the month (owner, 2026-12-29), as on their own page. */
+function attendancePart(p) {
+  if (!p.shifts?.length) return null;
+  return h('section', { class: 'mn-card mn-stack' },
+    h('h2', { class: 'mn-card-title' }, micon('calendar'), 'דוח נוכחות'),
+    h('table', { class: 'money-table' },
+      h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'כניסה', 'יציאה', 'שעות'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, p.shifts.map((x) => h('tr', {},
+        h('td', { class: 'nowrap' }, ltr(shortDate(x.date))), h('td', {}, dayLetter(x.date)), h('td', {}, ltr(x.from ?? '')),
+        h('td', {}, x.to ? ltr(x.to) : pill('בלי יציאה', 'warning')), h('td', { class: 'num' }, x.hours == null ? '' : Pay.cellText(x.hours, 'num'))))),
+      h('tfoot', {}, h('tr', { class: 'pay-sum' }, h('td', { class: 'strong', colspan: 4 }, 'סה"כ שעות'), h('td', { class: 'num strong' }, Pay.cellText(p.fileHours ?? p.hours, 'num'))))));
 }
 
 // --- the team: the employees, their personal links and hourly rates ---------------------------

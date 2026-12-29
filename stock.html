@@ -3030,6 +3030,11 @@
       try { s.mine = await call('myHistory', { month: s.mineMonth ?? undefined }); }
       catch (e) { if (quiet) return; s.mine = { error: e.message }; }
       if (s.tab === 'mine' && JSON.stringify(s.mine) !== was) render();
+      // The hours as they are in Nayax now (owner, 2026-12-29); shown again only when they changed.
+      if (!quiet && s.mine?.month && s.day?.me?.kind !== 'daily') {
+        const r = await call('payFresh', { month: s.mine.month }).catch(() => null);
+        if (r?.changed && s.tab === 'mine' && s.mine?.month) loadMine(undefined, true);
+      }
     }
     function renderMine() {
       const m = s.mine;
