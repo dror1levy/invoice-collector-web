@@ -1012,6 +1012,8 @@
     let key = fromLink;
     try {
       if (fromLink) {
+        // A new link (the one before was replaced): the phone signs up for notifications again.
+        if (localStorage.getItem('stock-key') !== fromLink) localStorage.removeItem('push-sent');
         localStorage.setItem('stock-key', fromLink);
         // Kept: out of the address bar, so out of the browser's history and a shared screenshot.
         history.replaceState(null, '', location.pathname + location.search);
@@ -1240,6 +1242,8 @@
     }
     if (DEV) key ||= 'dev';
 
+    /** The server doesn't know this phone's link: replaced, or turned off. The page asks for the new one. */
+    let badLink = false;
     async function call(op, body = {}) {
       if (DEV) {
         try {
@@ -1253,7 +1257,7 @@
       if (asked) return new Promise((ok, no) => asked.push({ op, body, ok, no }));
       const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body }) });
       const j = await r.json().catch(() => ({}));
-      if (r.status === 401) forget();
+      if (r.status === 401) { forget(); if (!badLink) { badLink = true; render(); } }
       if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : ERRORS[j.error] ?? j.error ?? `שגיאה ${r.status}`), { code: j.onWay ? ON_WAY : j.error });
       return j;
     }
@@ -5796,12 +5800,12 @@
       const go = () => {
         const m = /[#&?]k=([^&#\s]+)/.exec(input.value.trim());
         if (!m) { err.hidden = false; return; }
-        try { localStorage.setItem('stock-key', decodeURIComponent(m[1])); } catch {}
+        try { localStorage.setItem('stock-key', decodeURIComponent(m[1])); localStorage.removeItem('push-sent'); } catch {}
         location.reload();
       };
       return h('div', { class: 'card' },
         h('h2', {}, 'כניסה'),
-        h('p', { class: 'muted' }, 'צריך להיכנס מהקישור האישי ששלחו לך. אפשר ללחוץ עליו, או להעתיק אותו ולהדביק כאן:'),
+        h('p', { class: 'muted' }, badLink ? 'הקישור שהיה כאן כבר לא תקף. בקש מהמנהל את הקישור החדש, העתק אותו והדבק כאן:' : 'צריך להיכנס מהקישור האישי ששלחו לך. אפשר ללחוץ עליו, או להעתיק אותו ולהדביק כאן:'),
         input, err,
         h('button', { class: 'primary', onclick: go }, 'כניסה'));
     }
@@ -5810,7 +5814,7 @@
       const focus = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
       app.replaceChildren();
       document.querySelectorAll('.scrim, .sheet, nav.tabs, .chat-bar').forEach((e) => e.remove());
-      if (!key) { app.append(noKey()); return; }
+      if (!key || badLink) { app.append(noKey()); return; }
       const me = s.data?.me ?? s.day?.me ?? s.me;
       if (me?.owner && s.tab === 'mine') s.tab = 'home';
       if (!TAB_TITLES[s.tab]) s.tab = 'home';

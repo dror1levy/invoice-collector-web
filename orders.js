@@ -473,6 +473,7 @@ export function devStock() {
     ],
   };
   const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true, remind: true, push: true }, { key: 'dev-key-uri', name: 'אורי', active: true, remind: false, push: false }, { key: 'dev-key-tal', name: 'טל', active: true, remind: false, push: true }, { key: 'dev-key-old', name: 'דנה', active: false }];
+  for (const e of employees) Object.assign(e, { link: e.key, linkAt: null });
   const messages = [{ id: 'dev-message-1', text: 'מחר בבוקר מגיע משלוח גדול, צריך לפנות מקום במחסן.', at: now - 26 * H, to: [{ key: 'dev-key-uri', name: 'אורי', sent: false, seen: null }, { key: 'dev-key-noa', name: 'נועה', sent: true, seen: now - 25 * H }],
     replies: [{ id: 'dev-reply-1', name: 'נועה', owner: false, mine: false, text: 'פיניתי את המדף השמאלי', at: now - 24 * H }], reactions: [{ emoji: '👍', name: 'נועה', owner: false, mine: false }] }];
   const updates = [{ id: 'dev-update-1', by: { name: 'אורי', mine: false }, text: 'נגמרו השקיות הגדולות, הזמנתי עוד. מגיעות ביום רביעי.', photos: [], voice: null, at: now - 2 * H, replies: [{ id: 'dev-reply-2', name: 'נועה', owner: false, mine: false, text: 'יש עוד חבילה מתחת לקופה', at: now - H }], reactions: [] },
@@ -548,7 +549,8 @@ export function devStock() {
         else if (b.was) { c.subs = c.subs.map((x) => (x === b.was ? b.name : x)); data.products.forEach((p) => { if (p.cat === b.cat && p.sub === b.was) p.sub = b.name; }); } else c.subs.push(b.name);
       }
     },
-    hire: (b) => { const key = 'dev-key-' + ++seq; employees.push({ key, name: b.name, active: true, remind: false, push: false }); return { key }; },
+    hire: (b) => { const key = 'dev-key-' + ++seq; employees.push({ key, link: key, linkAt: null, name: b.name, active: true, remind: false, push: false }); return { key }; },
+    relink: (b) => { Object.assign(employees.find((e) => e.key === b.key), { link: 'dev-link-' + ++seq, linkAt: Date.now(), push: false }); return { employees }; },
     revoke: (b) => { employees.find((e) => e.key === b.key).active = false; },
     activate: (b) => { employees.find((e) => e.key === b.key).active = true; },
     shiftReminder: (b) => { employees.find((e) => e.key === b.key).remind = b.on; },

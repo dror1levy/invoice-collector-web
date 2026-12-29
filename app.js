@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=182';
-import { Data } from './data.js?v=182';
-import { timeChart } from './charts.js?v=182';
-import * as M from './money.js?v=182';
-import { account, matchAll, merge, parseStatement } from './card.js?v=182';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=182';
-import * as S from './orders.js?v=182';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=182';
-import * as Pay from './pay.js?v=182';
-import * as R from './rises.js?v=182';
-import { drawOrder } from './orderpic.js?v=182';
+import { CONFIG } from './config.js?v=183';
+import { Data } from './data.js?v=183';
+import { timeChart } from './charts.js?v=183';
+import * as M from './money.js?v=183';
+import { account, matchAll, merge, parseStatement } from './card.js?v=183';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=183';
+import * as S from './orders.js?v=183';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, modelsOf, receiving, shortOf } from './receiving.js?v=183';
+import * as Pay from './pay.js?v=183';
+import * as R from './rises.js?v=183';
+import { drawOrder } from './orderpic.js?v=183';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=182';
+} from './logic.js?v=183';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -5046,13 +5046,28 @@ function personDetails(e) {
     active ? group('הטלפון',
       e.push === undefined ? null : row('התראות', pill(e.push ? 'פעילות' : 'עוד לא הופעלו', e.push ? 'success' : 'warning')),
       typeof e.remind === 'boolean' ? row('תזכורת להכין משמרות', e.remind ? 'פעילה' : 'כבויה', () => { e.remind = !e.remind; render(); ordChange('shiftReminder', { key: e.key, on: e.remind }); }) : null,
-      row('קישור אישי לאפליקציה', 'שלח שוב', () => shareLink(e.name, e.key), { button: true })) : null,
+      row('קישור אישי לאפליקציה', 'שלח שוב', () => shareLink(e.name, e.link ?? e.key), { button: true }),
+      // An older server doesn't say, and can't replace it (security, 2026-12-29).
+      e.link ? row(e.linkAt ? `החלפת הקישור · הוחלף ב-${shortDate(new Date(e.linkAt).toLocaleDateString('sv', { timeZone: 'Asia/Jerusalem' }))}` : 'החלפת הקישור', 'החלף', () => relinkDialog(e), { button: true }) : null) : null,
     // A status, not a delete (owner, 2026-12-22): "לא פעיל" keeps the link, the pay settings and the history.
     active ? h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () =>
       ordDialog(`לשנות את ${e.name} ללא פעיל?`, h('p', {}, 'הקישור יפסיק לעבוד ולא יהיה אפשר לשבץ במשמרות. השכר, המקדמות וההיסטוריה נשמרים, ואפשר להחזיר לפעיל בכל רגע, עם אותו קישור.'),
         [dlgButton('ביטול'), dlgButton('שנה ללא פעיל', () => ordChange('revoke', { key: e.key }))]) }, 'שנה ללא פעיל')
       : h('button', { class: 'button primary ord-wide', type: 'button', onclick: () => ordChange('activate', { key: e.key }) }, 'החזר לפעיל')];
 }
+
+/** Replaces the personal link: the one they have stops working at once, so the new one is sent right after. */
+const relinkDialog = (e) => ordDialog(`להחליף את הקישור של ${e.name}?`,
+  h('p', {}, 'הקישור הנוכחי יפסיק לעבוד מיד, בכל טלפון. תקבל קישור חדש לשלוח. השכר, השעות וההיסטוריה נשמרים.'),
+  [dlgButton('ביטול'), dlgButton('החלף ושלח', async () => {
+    try {
+      ord.employees = (await ordCall('relink', { key: e.key })).employees ?? ord.employees; ord.error = null;
+      const now = ord.employees.find((x) => x.key === e.key);
+      render();
+      ordDialog('הקישור הוחלף', h('p', {}, `שלח עכשיו ל${e.name} את הקישור החדש. עד שהוא ייפתח בטלפון, האפליקציה של ${e.name} לא תעבוד.`),
+        [dlgButton('אחר כך'), dlgButton('שלח קישור', () => shareLink(now.name, now.link), 'text strong')]);
+    } catch (x) { ord.error = x.message || String(x); render(); }
+  }, 'text strong')]);
 
 /** An employee's advances and wages as a table (owner, 2026-12-14): by date, a row each, the totals below. A row opens its day. */
 function personTable(p, openDay) {
