@@ -506,7 +506,7 @@
     .op-today { --op: #44598C; display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 10px 12px; background: #E8EDF8; color: #1E2A44; }
     .op-today > i { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--op); } .op-today svg { display: block; width: 22px; height: 22px; margin: 6px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
     .op-today b { display: block; font-size: 16px; } .op-today span { font-size: 14px; font-weight: 600; color: var(--op); }
-    .op-today.ok { --op: #1E7B34; background: #DFF4E4; } .op-today.late { --op: #A84B00; background: #FFE6CC; } .op-today.not { --op: #B3261E; background: #FDE0DC; } .op-today.wait svg { stroke-width: 3; }
+    .op-today.ok { --op: #1E7B34; background: #DFF4E4; } .op-today.open { --op: #0B6E75; background: #D9F1F2; } .op-today.late { --op: #A84B00; background: #FFE6CC; } .op-today.not { --op: #B3261E; background: #FDE0DC; } .op-today.wait svg { stroke-width: 3; }
     .op-sum { color: var(--ink-2); font-size: 14px; margin: 0; }
     .op-ppl { display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 0; }
     .op-ppl h3 { font-size: 15px; font-weight: 700; margin: 0; }
@@ -3842,18 +3842,19 @@
     /** How late a morning's opening was: a bar, by the month's latest ([most]), and the time. */
     const openingLate = (late, most) => (late ? h('div', { class: 'op-late' }, h('i', { style: `width:max(3px, calc((100% - 62px) * ${late / Math.max(60, most)}))` }), late < 60 ? `${late} דק׳` : `${Math.floor(late / 60)}:${String(late % 60).padStart(2, '0')} שעות`) : h('span', { class: 'ok' }, '✓ בזמן'));
     const openingName = (p) => (p ? h('span', { class: `op-who c${p.color}` }, p.name) : h('span', { class: 'op-who none', 'aria-label': 'לא ידוע' }));
-    /** Today's morning, above the table (owner, 2026-12-31): opened and when, or not yet, as last looked at in Nayax. A color and a mark to each state. */
-    const OPEN_MARKS = { ok: 'M6,12.5l4,4l8,-9', late: 'M12,4a8,8 0 1 0 0.01,0zM12,7.5V12l3,2', not: 'M7,7l10,10M17,7L7,17', wait: 'M7,12h0.01M12,12h0.01M17,12h0.01' };
+    /** Today, above the table (owner, 2026-12-31): while it is open only its first sale is known, and its opening once the Z is closed. A color and a mark to each state. */
+    const OPEN_MARKS = { open: 'M6,12.5l4,4l8,-9', ok: 'M6,12.5l4,4l8,-9', late: 'M12,4a8,8 0 1 0 0.01,0zM12,7.5V12l3,2', not: 'M7,7l10,10M17,7L7,17', wait: 'M7,12h0.01M12,12h0.01M17,12h0.01' };
     const openingToday = (t) => {
       if (!t) return null;
       const long = (m) => (m < 60 ? `${m} דק׳` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שעות`), day = (d) => `${+d.slice(8)}.${+d.slice(5, 7)}`;
+      const early = t.sale && t.sale <= '08:00';
       // Before 08:00 it isn't late yet; and with a Z left open there is no saying.
-      const is = t.open ? (t.late ? 'late' : 'ok') : t.late && !t.since ? 'not' : 'wait';
-      return h('div', { class: `op-today ${is}` },
-        h('i', { html: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${OPEN_MARKS[is]}"/></svg>` }),
-        h('div', {}, h('b', {}, t.open ? `היום הקופה נפתחה ב-${t.open}` : t.since ? 'אין עדיין שעת פתיחה להיום' : 'היום הקופה עוד לא נפתחה'),
-          h('span', {}, t.open ? (t.late ? `באיחור של ${long(t.late)}` : 'בזמן')
-            : t.since ? `הקופה פתוחה מאז ${day(t.since)}, בלי סגירת Z. נבדק ב-${t.checked}` : `${t.late ? `עברו ${long(t.late)} מ-08:00. ` : ''}נבדק ב-${t.checked}`)));
+      const is = t.open ? (t.late ? 'late' : 'ok') : early ? 'ok' : t.sale ? 'open' : t.late && !t.since ? 'not' : 'wait';
+      const [title, more] = t.open ? [`היום הקופה נפתחה ב-${t.open}`, t.late ? `באיחור של ${long(t.late)}` : 'בזמן']
+        : t.sale ? [early ? 'היום הקופה נפתחה בזמן' : 'היום הקופה פתוחה', `מכירה ראשונה ב-${t.sale}. שעת הפתיחה תופיע אחרי סגירת היום`]
+          : t.since ? ['אין עדיין נתון להיום', `לא נסגר Z מאז ${day(t.since)}. נבדק ב-${t.checked}`]
+            : ['היום עוד אין מכירות בקופה', `${t.late ? 'ייתכן שעוד לא נפתחה. ' : ''}נבדק ב-${t.checked}`];
+      return h('div', { class: `op-today ${is}` }, h('i', { html: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${OPEN_MARKS[is]}"/></svg>` }), h('div', {}, h('b', {}, title), h('span', {}, more)));
     };
     /** The month's mornings ([o]: the server's answer) as a table, each week a part of its own color, and each one's percents below. [who](row): the name's cell. */
     function openingsTable(o, who) {
@@ -3872,11 +3873,11 @@
       const o = s.openings;
       if (!o) return h('p', { class: 'muted' }, 'טוען…');
       if (o.error) return h('div', { class: 'error' }, o.error);
-      if (!o.rows?.length) return o.today ? h('div', { class: 'card' }, h('h2', {}, 'פתיחת הקופה'), openingToday(o.today)) : h('p', { class: 'muted' }, 'עוד אין נתונים.');
+      if (!o.rows?.length) return o.now ? h('div', { class: 'card' }, h('h2', {}, 'פתיחת הקופה'), openingToday(o.now)) : h('p', { class: 'muted' }, 'עוד אין נתונים.');
       return h('div', { class: 'card' },
         h('div', { class: 'shift-head' }, h('h2', {}, 'פתיחת הקופה'),
           h('select', { class: 'month', 'aria-label': 'חודש', onchange: (e) => loadOpenings(e.target.value) }, o.months.map((x) => h('option', { value: x, selected: x === o.month }, monthName(x))))),
-        openingToday(o.today), openingsTable(o, (r) => openingName(r.who)));
+        openingToday(o.now), openingsTable(o, (r) => openingName(r.who)));
     }
 
     /** The shifts' two tabs (owner, 2026-12-29: the opening times apart from the roster). */

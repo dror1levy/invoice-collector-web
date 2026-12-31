@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=195';
-import { Data } from './data.js?v=195';
-import { timeChart } from './charts.js?v=195';
-import * as M from './money.js?v=195';
-import { account, matchAll, merge, parseStatement } from './card.js?v=195';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=195';
-import * as S from './orders.js?v=195';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=195';
-import * as Pay from './pay.js?v=195';
-import * as R from './rises.js?v=195';
-import { drawOrder } from './orderpic.js?v=195';
+import { CONFIG } from './config.js?v=196';
+import { Data } from './data.js?v=196';
+import { timeChart } from './charts.js?v=196';
+import * as M from './money.js?v=196';
+import { account, matchAll, merge, parseStatement } from './card.js?v=196';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=196';
+import * as S from './orders.js?v=196';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=196';
+import * as Pay from './pay.js?v=196';
+import * as R from './rises.js?v=196';
+import { drawOrder } from './orderpic.js?v=196';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=195';
+} from './logic.js?v=196';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -4165,18 +4165,19 @@ const opening = { month: null, asked: 0 };
 /** How late a morning's opening was: a bar, by the month's latest ([most]), and the time. */
 const openingLate = (late, most) => (late ? h('div', { class: 'op-late' }, h('i', { style: `width:max(3px, calc((100% - 62px) * ${late / Math.max(60, most)}))` }), late < 60 ? `${late} דק׳` : `${Math.floor(late / 60)}:${String(late % 60).padStart(2, '0')} שעות`) : h('span', { class: 'ok' }, '✓ בזמן'));
 const openingName = (p) => (p ? h('span', { class: `op-who c${p.color}` }, p.name) : h('span', { class: 'op-who none', 'aria-label': 'לא ידוע' }));
-/** Today's morning, above the table (owner, 2026-12-31): opened and when, or not yet, as last looked at in Nayax. A color and a mark to each state. */
-const OPEN_MARKS = { ok: 'M6,12.5l4,4l8,-9', late: 'M12,4a8,8 0 1 0 0.01,0zM12,7.5V12l3,2', not: 'M7,7l10,10M17,7L7,17', wait: 'M7,12h0.01M12,12h0.01M17,12h0.01' };
+/** Today, above the table (owner, 2026-12-31): while it is open only its first sale is known, and its opening once the Z is closed. A color and a mark to each state. */
+const OPEN_MARKS = { open: 'M6,12.5l4,4l8,-9', ok: 'M6,12.5l4,4l8,-9', late: 'M12,4a8,8 0 1 0 0.01,0zM12,7.5V12l3,2', not: 'M7,7l10,10M17,7L7,17', wait: 'M7,12h0.01M12,12h0.01M17,12h0.01' };
 const openingToday = (t) => {
   if (!t) return null;
   const long = (m) => (m < 60 ? `${m} דק׳` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שעות`), day = (d) => `${+d.slice(8)}.${+d.slice(5, 7)}`;
+  const early = t.sale && t.sale <= '08:00';
   // Before 08:00 it isn't late yet; and with a Z left open there is no saying.
-  const is = t.open ? (t.late ? 'late' : 'ok') : t.late && !t.since ? 'not' : 'wait';
-  return h('div', { class: `op-today ${is}` },
-    Object.assign(document.createElement('i'), { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${OPEN_MARKS[is]}"/></svg>` }),
-    h('div', {}, h('b', {}, t.open ? `היום הקופה נפתחה ב-${t.open}` : t.since ? 'אין עדיין שעת פתיחה להיום' : 'היום הקופה עוד לא נפתחה'),
-      h('span', {}, t.open ? (t.late ? `באיחור של ${long(t.late)}` : 'בזמן')
-        : t.since ? `הקופה פתוחה מאז ${day(t.since)}, בלי סגירת Z. נבדק ב-${t.checked}` : `${t.late ? `עברו ${long(t.late)} מ-08:00. ` : ''}נבדק ב-${t.checked}`)));
+  const is = t.open ? (t.late ? 'late' : 'ok') : early ? 'ok' : t.sale ? 'open' : t.late && !t.since ? 'not' : 'wait';
+  const [title, more] = t.open ? [`היום הקופה נפתחה ב-${t.open}`, t.late ? `באיחור של ${long(t.late)}` : 'בזמן']
+    : t.sale ? [early ? 'היום הקופה נפתחה בזמן' : 'היום הקופה פתוחה', `מכירה ראשונה ב-${t.sale}. שעת הפתיחה תופיע אחרי סגירת היום`]
+      : t.since ? ['אין עדיין נתון להיום', `לא נסגר Z מאז ${day(t.since)}. נבדק ב-${t.checked}`]
+        : ['היום עוד אין מכירות בקופה', `${t.late ? 'ייתכן שעוד לא נפתחה. ' : ''}נבדק ב-${t.checked}`];
+  return h('div', { class: `op-today ${is}` }, Object.assign(document.createElement('i'), { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${OPEN_MARKS[is]}"/></svg>` }), h('div', {}, h('b', {}, title), h('span', {}, more)));
 };
 /** The month's mornings ([o]: the server's answer) as a table, each week a part of its own color, and each one's percents below. [who](row): the name's cell. */
 function openingsTable(o, who) {
@@ -4197,7 +4198,7 @@ function openingsCard() {
   if (!o) return h('p', { class: 'muted' }, 'טוען…');
   if (o.error || !o.rows) return sectionCard({ tone: 'warning' }, h('p', {}, o.error ?? 'עוד אין נתונים מ-Nayax.'));
   // Not opened yet: looked at again when the screen is drawn later, the old answer shown meanwhile.
-  if (o.today && !o.today.open && Date.now() - Math.max(o.at, opening.asked) > 2 * 60e3) {
+  if (o.now && !o.now.open && !o.now.sale && Date.now() - Math.max(o.at, opening.asked) > 2 * 60e3) {
     opening.asked = Date.now();
     cashCall('openings', opening.month ? { month: opening.month } : {}).then((r) => { cashState.misc[k] = r; if (empPath(location.hash) && !document.querySelector('dialog[open]')) render(); }, () => {});
   }
@@ -4211,8 +4212,8 @@ function openingsCard() {
   return h('section', { class: 'card' },
     h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('store'), 'פתיחת הקופה'),
       o.months.length ? h('select', { class: 'select mn-month', 'aria-label': 'חודש', onchange: (e) => { opening.month = e.target.value; render(); } }, o.months.map((x) => h('option', { value: x, selected: x === o.month || null }, monthName(x)))) : null),
-    openingToday(o.today),
-    o.rows.length ? [openingsTable(o, say), h('p', { class: 'mn-small muted' }, 'מתעדכן לבד מ-Nayax, גם ביום הנוכחי. לחיצה על שם משנה מי פתח.')] : h('p', { class: 'muted' }, 'עוד אין נתונים מ-Nayax.'));
+    openingToday(o.now),
+    o.rows.length ? [openingsTable(o, say), h('p', { class: 'mn-small muted' }, 'מתעדכן לבד מ-Nayax אחרי סגירת היום. לחיצה על שם משנה מי פתח.')] : h('p', { class: 'muted' }, 'עוד אין נתונים מ-Nayax.'));
 }
 
 /** The shifts' two tabs (owner, 2026-12-29: the opening times apart from the roster): the week, and when the register was opened. */

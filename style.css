@@ -1295,7 +1295,7 @@ button.primary.rcv-again { background: #2E7D32; color: #fff; } button.text.rcv-a
 .op-today { --op: #44598C; display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 10px 12px; background: #E8EDF8; color: #1E2A44; }
 .op-today > i { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--op); } .op-today svg { display: block; width: 22px; height: 22px; margin: 6px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .op-today b { display: block; font-size: 16px; } .op-today span { font-size: 14px; font-weight: 600; color: var(--op); }
-.op-today.ok { --op: #1E7B34; background: #DFF4E4; } .op-today.late { --op: #A84B00; background: #FFE6CC; } .op-today.not { --op: #B3261E; background: #FDE0DC; } .op-today.wait svg { stroke-width: 3; }
+.op-today.ok { --op: #1E7B34; background: #DFF4E4; } .op-today.open { --op: #0B6E75; background: #D9F1F2; } .op-today.late { --op: #A84B00; background: #FFE6CC; } .op-today.not { --op: #B3261E; background: #FDE0DC; } .op-today.wait svg { stroke-width: 3; }
 .op-sum { color: var(--ink-2); font-size: 14px; margin: 0; }
 .op-ppl { display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 0; }
 .op-ppl h3 { font-size: 15px; font-weight: 700; margin: 0; }
