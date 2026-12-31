@@ -1298,6 +1298,13 @@ button.primary.rcv-again { background: #2E7D32; color: #fff; } button.text.rcv-a
 .op-ppl div { display: flex; align-items: center; gap: 12px; } .op-ppl div span:nth-child(2) { flex: 1; color: var(--ink-2); font-size: 14px; }
 select.op-who { width: 78px; padding-inline: 6px; appearance: none; border: 0; font-family: inherit; cursor: pointer; text-align-last: center; }
 select.op-who.none { background: none; border-bottom: 1px dashed #9AA0AE; } .op-who option { background: var(--surface); color: var(--ink); }
+/* A day's transactions, under its register. */
+.ds-title { display: flex; align-items: center; gap: 8px; }
+.ds-row { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--grid); }
+.ds-row:first-child { border-top: 0; }
+.ds-row .grow { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds-time { min-width: 44px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ds-row.gone b { text-decoration: line-through; color: var(--ink-2); }
 /* The sales by day and by hour (owner, 2026-12-29). */
 .sl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sl-chips button { border: 0; border-radius: 999px; padding: 7px 15px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

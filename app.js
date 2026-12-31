@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=193';
-import { Data } from './data.js?v=193';
-import { timeChart } from './charts.js?v=193';
-import * as M from './money.js?v=193';
-import { account, matchAll, merge, parseStatement } from './card.js?v=193';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=193';
-import * as S from './orders.js?v=193';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=193';
-import * as Pay from './pay.js?v=193';
-import * as R from './rises.js?v=193';
-import { drawOrder } from './orderpic.js?v=193';
+import { CONFIG } from './config.js?v=194';
+import { Data } from './data.js?v=194';
+import { timeChart } from './charts.js?v=194';
+import * as M from './money.js?v=194';
+import { account, matchAll, merge, parseStatement } from './card.js?v=194';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=194';
+import * as S from './orders.js?v=194';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=194';
+import * as Pay from './pay.js?v=194';
+import * as R from './rises.js?v=194';
+import { drawOrder } from './orderpic.js?v=194';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=193';
+} from './logic.js?v=194';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3117,6 +3117,7 @@ function moneyView(query) {
   const tab = Math.max(0, TABS.indexOf(query.get('tab') ?? ''));
   const link = (t, d = day, mm = ym) => `#/money?${t ? `tab=${TABS[t]}&` : ''}m=${mm}&d=${d}`;
   const go = (d) => { location.hash = link(1, d, d.slice(0, 7)); };
+  const monthDays = query.get('s') === 'days' && ordConfigured();
 
   pageAlerts = moneyBell(b, today);
   const tabs = tabRow([[micon('wallet'), 'מאזן'], [micon('cash'), 'קופה יומית'], [micon('chart'), 'מכירות'], [micon('list'), 'היסטוריה']], tab, (i) => { location.hash = link(i); });
@@ -3124,7 +3125,9 @@ function moneyView(query) {
   const notSent = m.error ? h('p', { class: 'error mn-small' }, m.error) : null;
   const body = h('div', { class: 'mn' }, notSent, ...(tab === 0
     ? [moneyOverview(b, today, paid, auto), weekAndMonthCard(b, today), quickBalances(b)]
-    : tab === 1 ? [dayEntryCard(b, day, today, go, m), registerDaysCard(day.slice(0, 7), day)]
+    // In two (owner, 2026-12-30): a day's register, its transactions under it; and the month's days.
+    : tab === 1 ? [segLinks([['קופה של יום', link(1, day, day.slice(0, 7)), !monthDays], ['ימי הקופה', `${link(1)}&s=days`, monthDays]]),
+      ...(monthDays ? [registerDaysCard(ym, day, today)] : [dayEntryCard(b, day, today, go, m), daySalesCard(day)])]
     : tab === 2 ? salesTab()
     : [balanceHistoryCard(b), weeksChart(M.recentWeeks(b, today, 12)), monthHistory(b, ym, today, day, link)]));
   onMoneySwipe(body, (dir) => { const t = Math.max(0, Math.min(TABS.length - 1, tab + (dir ? 1 : -1))); if (t !== tab) location.hash = link(t); });
@@ -3163,6 +3166,50 @@ function salesTab() {
       hours.length ? salesBars(hours.map((t) => [String(t.hour), t.part]), (v) => `${Math.round(v)}%`, 'הכנסה לפי שעה', saidHours(hours)) : h('p', { class: 'muted' }, 'אין מכירות בימים האלה.')),
     bigSaleCard(),
   ];
+}
+
+// --- a day's transactions, under its register (owner, 2026-12-30; cloud/stock/daysales.js) --------
+const daySales = { got: {}, loading: new Set(), timer: null };
+const PAID_HOW = { card: ['אשראי', 'info'], cash: ['מזומן', 'success'], other: ['מזומן או אחר', 'neutral'] };
+/**
+ * Read from Nayax when the day is opened, and today's every minute while it is on the screen. Only the
+ * card itself is drawn again, so an amount being typed above it stays.
+ */
+function daySalesCard(day) {
+  if (!ordConfigured()) return null;
+  const box = h('section', { class: 'mn-card mn-stack' }), isToday = day === M.todayIso();
+  const read = async (fresh) => {
+    if (daySales.loading.has(day)) return;
+    daySales.loading.add(day);
+    draw();
+    try { daySales.got[day] = { ...await cashCall('daySales', { date: day, fresh }), read: Date.now() }; }
+    // What was known stays, with its hour.
+    catch (e) { daySales.got[day] = { ...daySales.got[day], error: e.message, read: Date.now() }; }
+    daySales.loading.delete(day);
+    // Drawn again by the whole screen meanwhile: that card, not this one, is there.
+    (box.isConnected ? draw : daySales.draw)?.();
+  };
+  function draw() {
+    const r = daySales.got[day], busy = daySales.loading.has(day), again = () => read(true);
+    const head = (...x) => h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow ds-title' }, micon('list'), isToday ? 'עסקאות היום' : `עסקאות ${+day.slice(8)}.${+day.slice(5, 7)}`), ...x);
+    if (!r || (!r.list && busy)) return box.replaceChildren(head(), h('p', { class: 'muted' }, 'קורא את העסקאות מ-Nayax…'));
+    if (r.off || r.refused) return box.replaceChildren(head(), h('p', { class: 'muted' }, r.off ? 'כדי לראות את העסקאות, חבר את הקופה (Nayax).' : 'Nayax דחו את הכניסה השמורה. צריך להתחבר מחדש.'),
+      h('button', { class: 'button primary', type: 'button', onclick: () => nayaxDialog(again) }, 'חיבור לקופה'));
+    if (!r.list) return box.replaceChildren(head(), h('p', { class: 'error' }, 'לא הצלחתי לקרוא את העסקאות מ-Nayax.'), h('button', { class: 'text', type: 'button', onclick: again }, 'נסה שוב'));
+    box.replaceChildren(
+      head(h('b', {}, money(r.total))),
+      h('div', { class: 'mn-row' }, h('span', { class: `mn-small grow ${r.error ? 'error' : 'muted'}` }, r.count === 1 ? 'מכירה אחת' : `${r.count} מכירות`, ` · נכון ל-${hhmm(r.at)}`, r.error ? ' · הרענון לא הצליח' : ''),
+        h('button', { class: 'text', type: 'button', disabled: busy || null, onclick: again }, busy ? 'מרענן…' : 'רענן')),
+      r.list.length ? h('div', { class: 'ds-list' }, r.list.map((x) => h('div', { class: `ds-row${x.returned ? ' gone' : ''}` }, h('span', { class: 'ds-time' }, x.time),
+        h('div', { class: 'grow' }, x.back ? pill('החזרה', 'danger') : null, x.returned ? pill('הוחזרה', 'neutral') : null, x.how ? pill(...PAID_HOW[x.how]) : null),
+        h('b', { class: x.back ? 'error' : null }, ltr(money(x.amount)))))) : h('p', { class: 'muted' }, isToday ? 'עוד אין עסקאות היום.' : 'אין עסקאות ביום הזה.'));
+  }
+  daySales.draw = () => { if (box.isConnected) draw(); };
+  clearInterval(daySales.timer);
+  if (isToday) daySales.timer = setInterval(() => { if (!box.isConnected) clearInterval(daySales.timer); else if (!document.hidden && daySales.got[day]?.list) read(false); }, 60e3);
+  draw();
+  if (!(Date.now() - daySales.got[day]?.read < 60e3)) queueMicrotask(() => read(false));
+  return box;
 }
 
 /** The notification of a sale of an unusual amount (owner, 2026-12-29; cloud/stock/bigsales.js): from what amount, and changing it. */
@@ -3492,9 +3539,9 @@ async function devCash(op, body) {
       async staffList() { return structuredClone(ord.employees); },
     });
   }
-  if (op === 'sales' || op.startsWith('opening')) return (await import('./demo-nayax.js')).devNayax({ owner: true, name: 'בעלים', key: null }, op, body, ord.employees);
+  if (op === 'sales' || op === 'daySales' || op.startsWith('opening')) return (await import('./demo-nayax.js')).devNayax({ owner: true, name: 'בעלים', key: null }, op, body, ord.employees);
   // The register's numbers so far, made up: nothing here reaches Nayax.
-  if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 316, cash: 59, at: Date.now() };
+  if (op === 'registerNow' || op === 'registerLogin') return { date: M.todayIso(), register: 770.5, cash: 40, at: Date.now() };
   if (op === 'payFresh') return { changed: false };
   if (op === 'saleAlert') return (devSaleAlert = { ...devSaleAlert, ...body });
   // The Z's, made up from the closes: one the same, then one of each difference.
@@ -5186,13 +5233,14 @@ function empMonthCard(ym, day, today, link) {
     scr?.lines?.some((l) => !l.key) ? h('span', { class: 'pay-warn', title: 'יש שם בשעון בלי עובד' }, ' ⚠') : null);
   return [first, h('div', { class: 'pay-bar' }, tabs, gear), who ? personMonth(who.key ? who : null, who.name, ym, today, false) : settings()];
 }
-/** The month's days in the register, on the money tab (owner, 2026-12-28; before, on the employees' month). */
-function registerDaysCard(ym, day) {
-  if (!ordConfigured()) return null;
+/** The month's days in the register, in a tab of the money tab's register (owner, 2026-12-30). A day tapped opens in the tab beside it. */
+function registerDaysCard(ym, day, today) {
   const m = cashMonth(ym), zs = m?.days?.length ? zCheck(ym)?.days : null;
   const cell = (v) => h('td', { class: 'num' }, wholeAmount(v));
   return h('section', { class: 'card mn-history' },
-    h('h2', { class: 'mn-card-title' }, micon('list'), `ימי הקופה · ${monthName(ym)}`),
+    h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('list'), 'ימי הקופה'),
+      h('select', { class: 'select mn-month', 'aria-label': 'חודש', onchange: (e) => { location.hash = `#/money?tab=register&m=${e.target.value}&d=${day}&s=days`; } },
+        [...new Set([...lastMonths(today), ym])].map((x) => h('option', { value: x, selected: x === ym || null }, monthName(x))))),
     !m ? h('p', { class: 'muted' }, 'טוען…') : m.error ? h('p', { class: 'error' }, m.error)
       : m.days.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
         h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סה"כ קופה', 'מזומן', 'חובות', 'חוסרים', zs ? 'מול ה-Z' : null, 'נסגרה על ידי'].filter(Boolean).map((x) => h('th', {}, x)))),
