@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=197';
-import { Data } from './data.js?v=197';
-import { timeChart } from './charts.js?v=197';
-import * as M from './money.js?v=197';
-import { account, matchAll, merge, parseStatement } from './card.js?v=197';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=197';
-import * as S from './orders.js?v=197';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=197';
-import * as Pay from './pay.js?v=197';
-import * as R from './rises.js?v=197';
-import { drawOrder } from './orderpic.js?v=197';
+import { CONFIG } from './config.js?v=198';
+import { Data } from './data.js?v=198';
+import { timeChart } from './charts.js?v=198';
+import * as M from './money.js?v=198';
+import { account, matchAll, merge, parseStatement } from './card.js?v=198';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=198';
+import * as S from './orders.js?v=198';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=198';
+import * as Pay from './pay.js?v=198';
+import * as R from './rises.js?v=198';
+import { drawOrder } from './orderpic.js?v=198';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=197';
+} from './logic.js?v=198';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -4401,7 +4401,7 @@ const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arriv
 const REQ_TONE = { new: 'info', ordered: 'warning', arrived: 'danger', told: 'primary', collected: 'success', cancelled: 'neutral', open: 'info', taken: 'success', done: 'success', no: 'neutral' };
 const REQ_ERRORS = { 'no what': 'כתוב מה הבקשה.', 'no name': 'כתוב את שם הלקוח.', 'bad phone': 'מספר הטלפון לא תקין.', 'bad amount': 'הסכום לא תקין.',
   'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).', 'unknown note': 'ההערה השתנתה בינתיים. רענן את הדף.',
-  'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.' };
+  'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'unknown photo': 'התמונה כבר לא בבקשה. רענן את הדף.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.' };
 
 // Photos on a request or a suggestion (owner, 2026-12-17; the employees' page has its own copy):
 // taken or picked, made small here (at most 1600px, JPEG), sent alone ("photo", cloud/stock/photos.js);
@@ -4428,11 +4428,11 @@ async function shrinkPhoto(file) {
   throw new Error('התמונה גדולה מדי');
 }
 /** A photo opened large, with the others of the same thing next to it. */
-function showPhotos(list, at = 0, texts = []) {
+function showPhotos(list, at = 0, texts = [], edit = null) {
   let i = at;
   const img = h('img', { alt: 'תמונה' });
   const cap = h('div', { class: 'cap' });
-  const go = (d) => { i = (i + d + list.length) % list.length; img.src = list[i]; cap.textContent = texts[i] ?? ''; cap.hidden = !texts[i]; };
+  const go = (d) => { i = (i + d + list.length) % list.length; img.src = list[i]; cap.textContent = texts[i] ?? ''; cap.hidden = !texts[i] && !edit; if (edit) cap.append(h('button', { class: 'write', type: 'button', onclick: () => { close(); edit(i); } }, texts[i] ? 'עריכת הטקסט' : 'הוספת טקסט')); };
   const close = () => { box.remove(); removeEventListener('keydown', key, true); };
   const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } else if (e.key === 'ArrowLeft') go(1); else if (e.key === 'ArrowRight') go(-1); };
   const box = h('div', { class: 'ph-viewer', role: 'dialog', 'aria-label': 'תמונה', onclick: (e) => { if (e.target === box || e.target === img) close(); } },
@@ -4448,16 +4448,17 @@ function showPhotos(list, at = 0, texts = []) {
 /** The photos of a thing, small; a click opens them large. */
 const photoStrip = (list, texts = []) => (list?.some((_, i) => !texts[i]) ? h('div', { class: 'ph-strip' }, list.map((u, i) => (texts[i] ? null :
   h('button', { class: 'ph', type: 'button', 'aria-label': `תמונה ${i + 1}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, i, texts); } }, h('img', { src: u, alt: '', loading: 'lazy' }))))) : null);
-/** A request's photos (owner, 2026-12-31): those with a text beside it, one under the other, then the rest as small squares. */
-const photoSaid = (list, texts = []) => [
-  texts.some(Boolean) ? h('div', { class: 'said-show' }, list.map((u, i) => (!texts[i] ? null :
-    h('button', { type: 'button', onclick: () => showPhotos(list, i, texts) }, h('img', { src: u, alt: `תמונה ${i + 1}`, loading: 'lazy' }), h('span', {}, texts[i]))))) : null,
-  photoStrip(list, texts)];
+/** A request's photos (owner, 2026-12-31): each with its text under it, where [edit](its place) writes it; a tap on the photo opens it large. */
+const photoSaid = (list, texts = [], edit = null) => (!list?.length ? null : h('div', { class: 'said-show' }, list.map((u, i) => h('div', {},
+  h('button', { class: 'pic', type: 'button', 'aria-label': `תמונה ${i + 1}`, onclick: () => showPhotos(list, i, texts, edit) }, h('img', { src: u, alt: '', loading: 'lazy' })),
+  edit ? h('button', { class: texts[i] ? 'say' : 'say none', type: 'button', 'aria-label': texts[i] ? `עריכת הטקסט: ${texts[i]}` : `הוספת טקסט לתמונה ${i + 1}`, onclick: () => edit(i) },
+    h('span', {}, texts[i] || 'הוספת טקסט'), PENCIL()) : texts[i] ? h('p', { class: 'say' }, texts[i]) : null))));
+const PENCIL = () => { const n = h('span', { class: 'pen', 'aria-hidden': 'true' }); n.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4l10.5 -10.5a2.8 2.8 0 0 0 -4 -4l-10.5 10.5v4"/><path d="M13.5 6.5l4 4"/></svg>'; return n; };
 /** Markup of an icon in a span. */
 const svgSpan = (cls, svg) => { const n = h('span', { class: cls }); n.innerHTML = svg; return n; };
 /** The first photo of a thing, small, next to it in a list (owner, 2026-12-17), with how many if more; a click opens them large. */
-const picThumb = (list) => (list?.length ? h('span', { class: 'ph-thumb', role: 'img', 'aria-label': list.length > 1 ? `${list.length} תמונות` : 'תמונה',
-  onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, 0); } }, h('img', { src: list[0], alt: '', loading: 'lazy' }), list.length > 1 ? h('i', {}, String(list.length)) : null) : null);
+const picThumb = (list, texts) => (list?.length ? h('span', { class: 'ph-thumb', role: 'img', 'aria-label': list.length > 1 ? `${list.length} תמונות` : 'תמונה',
+  onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, 0, texts); } }, h('img', { src: list[0], alt: '', loading: 'lazy' }), list.length > 1 ? h('i', {}, String(list.length)) : null) : null);
 /** The photos of a form: what it has, and buttons for the camera and for files. {els, photos(), busy()}; [changed] is called when they change. With [texts], a text beside each photo (owner, 2026-12-31): texts(), in the photos' order. */
 function photoField(start = [], changed = () => {}, texts = null) {
   const photos = [...start];
@@ -4607,7 +4608,7 @@ function improvesTab(link) {
       h('span', { class: 'imp-who' }, h('b', { class: 'grow' }, byWho(r.created)), h('span', {}, daysAgoText(r.created.at))),
       h('span', { class: 'imp-text' }, r.what),
       r.note ? h('span', { class: 'imp-note' }, r.note) : null,
-      picThumb(r.photos),
+      picThumb(r.photos, r.photoTexts),
       r.last?.kind === 'note' ? h('span', { class: 'imp-answer' }, h('b', {}, r.last.mine ? 'התשובה שלך' : r.last.name), r.last.text) : null));
   return [
     card(open.length ? h('div', { class: 'imp-list' }, open.map(item))
@@ -4665,7 +4666,7 @@ function requestsTab(link) {
   const waiting = list.filter((r) => r.status === 'arrived').length;
   const row = (r) => h('div', { class: 'rq-row' },
     h('a', { class: 'rq-main', href: reqLink(link, r.id, r.type) },
-      picThumb(r.photos),
+      picThumb(r.photos, r.photoTexts),
       h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.name),
         h('div', { class: 'mn-small muted' }, [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null,
           `${byWho(r.created)}, ${daysAgoText(r.created.at)}`].filter(Boolean).join(' · '))),
@@ -4722,7 +4723,7 @@ function requestCard(link, id) {
       : h('p', { class: 'muted' }, r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`),
     order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.item ? [' · ', pill(r.item.kindText, r.item.kind === 'unheld' ? 'info' : 'danger')] : null, r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
     r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
-    photoSaid(r.photos, r.photoTexts),
+    photoSaid(r.photos, r.photoTexts, r.deleted ? null : (i) => reqPhotoDialog(r, i)),
     h('div', { class: 'rq-steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
       h('span', { class: 'rq-step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
     h('div', { class: 'debt-actions' }, actions.filter(Boolean),
@@ -4775,6 +4776,18 @@ function reqSaveDialog(link, type, ex) {
 }
 /** What to say after a note: whether the one who suggested the product got it on their phone. */
 const toldText = (x) => (!x.told ? 'נרשם' : x.told.phones ? `נרשם, ונשלחה התראה אל ${x.told.name}` : `נרשם. אצל ${x.told.name} ההתראות לא מופעלות בטלפון`);
+/** What is written of one photo, from the photo itself (owner, 2026-12-31). */
+function reqPhotoDialog(r, i) {
+  const textIn = h('textarea', { class: 'search', rows: 3, maxlength: 200, placeholder: 'למשל: הדגם, המידה, הצבע' });
+  textIn.value = r.photoTexts?.[i] ?? '';
+  const save = async (e) => {
+    const dlg = e.currentTarget.closest('dialog');
+    if (await reqAct('requestPhotoText', { id: r.id, url: r.photos[i], text: textIn.value.trim() })) { dlg.close(); toast('נשמר'); render(); }
+  };
+  ordDialog('הטקסט של התמונה', h('div', { class: 'mn-form' }, h('img', { class: 'said-one', src: r.photos[i], alt: '' }), field('מה רואים בתמונה', textIn)),
+    [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, 'שמור')]);
+  setTimeout(() => textIn.focus(), 50);
+}
 /** A new note, or [old] one's words put right (owner, 2026-12-28). */
 function reqNoteDialog(r, old = null) {
   const noteIn = h('textarea', { class: 'search', rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : 'למשל: ננסה את זה בשבוע הבא' });

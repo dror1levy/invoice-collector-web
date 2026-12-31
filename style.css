@@ -1163,10 +1163,15 @@ img.dpick-pic { background: #fff; }
 .said-row .ph { cursor: zoom-in; }
 .said-row textarea.search { flex: 1; min-width: 0; resize: none; height: auto; }
 .said-row .rm { align-self: center; flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-2); font-size: 24px; padding: 0; cursor: pointer; }
-.said-show { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
-.said-show button { display: flex; gap: 12px; align-items: center; padding: 0; border: 0; background: none; text-align: start; font: inherit; color: var(--ink); cursor: zoom-in; }
-.said-show img { width: 104px; height: 104px; border-radius: 12px; object-fit: cover; border: 1px solid var(--grid); flex: none; }
-.said-show span { line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; max-width: 65ch; }
+.said-show { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 200px)); gap: 12px; margin-bottom: 8px; }
+.said-show .pic { display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 1px solid var(--grid); border-radius: 14px; overflow: hidden; background: none; cursor: zoom-in; }
+.said-show .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.said-show .say { display: flex; align-items: flex-start; gap: 6px; width: 100%; min-height: 44px; margin: 0; padding: 8px 2px; border: 0; background: none; cursor: pointer; text-align: start; font: inherit; font-size: 15px; line-height: 1.4; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.said-show .say > span:first-child { flex: 1; min-width: 0; }
+.said-show .say.none { color: var(--ink-2); }
+.said-show .pen svg { display: block; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.said-show p.say { cursor: default; }
+.said-one { width: 100%; max-height: 40vh; object-fit: contain; border-radius: 12px; }
 .ph-viewer .cap { position: absolute; inset-inline: 0; bottom: 0; padding: 40px 20px 24px; color: #fff; font-size: 18px; line-height: 1.4; text-align: center; white-space: pre-wrap; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); pointer-events: none; }
 .ph-field { display: flex; flex-direction: column; gap: 8px; }
 .ph-add { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -1180,6 +1185,7 @@ img.dpick-pic { background: #fff; }
 .ph-viewer { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; }
 .ph-viewer img { max-width: 96vw; max-height: 94vh; object-fit: contain; }
 .ph-viewer button { position: absolute; color: #fff; background: rgba(255,255,255,.15); border: 0; border-radius: 50%; width: 44px; height: 44px; font-size: 22px; cursor: pointer; }
+.ph-viewer .cap button.write { position: static; display: block; width: auto; margin: 10px auto 0; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 15px; pointer-events: auto; }
 .ph-viewer .close { top: 12px; inset-inline-end: 12px; }
 .ph-viewer .prev, .ph-viewer .next { top: 50%; transform: translateY(-50%); }
 .ph-viewer .prev { inset-inline-start: 12px; }
