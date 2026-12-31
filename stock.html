@@ -306,7 +306,7 @@
     .wrap { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
     .toast { bottom: calc(136px + env(safe-area-inset-bottom)); }
     /* Below (owner, 2026-12-17): the register, stock, requests in the middle (a tab like the others),
-       debts and shifts; home floats over the middle, a third of it inside the row. */
+       debts and shifts; home floats over the middle, partly inside the row. */
     nav.tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--line);
       box-shadow: 0 -2px 12px rgba(16,24,40,.06);
       display: flex; justify-content: center; align-items: flex-end; padding: 22px 6px calc(8px + env(safe-area-inset-bottom)); }
@@ -648,18 +648,24 @@
     .card h3.group, .facts .ft { color: var(--warning); }
     .toast { background: var(--k); color: var(--c); border-radius: 99px; padding: 8px 18px 8px 8px; display: flex; align-items: center; gap: 10px; text-align: start; }
     .toast::before { content: '✓'; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--p); color: var(--k); font-weight: 800; display: grid; place-items: center; }
-    /* The bar below in the logo's pink (owner, 2026-12-18); home floats over it as the snail itself: an
-       ink body under its round yellow shell, the house on the shell, a soft shadow to lift it. */
-    nav.tabs { inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto; background: var(--p); border: 0; border-radius: 34px;
-      box-shadow: 0 8px 22px rgba(28,24,36,.28); padding: 20px 6px 8px; }
+    /* The bar below in the logo's pink (owner, 2026-12-18), its shape as in the management app (owner,
+       2026-12-31): the whole width, with a notch in its middle, and raised in the notch a thick round
+       yellow button home: the snail with its house on its back. The notch is a drawing; the sides stretch. */
+    nav.tabs { inset-inline: 0; bottom: 0; height: calc(94px + env(safe-area-inset-bottom)); border: 0; border-radius: 24px 24px 0 0; box-shadow: none; filter: drop-shadow(0 -3px 8px rgba(28,24,36,.22));
+      padding: 0 4px calc(8px + env(safe-area-inset-bottom));
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 134 40'%3E%3Cpath fill='%23EE4693' d='M0 0h1c13 0 18 4 21 10 6.5 14 21 23 45 23s38.5-9 45-23c3-6 8-10 21-10h1v40H0z'/%3E%3C/svg%3E") center top / 134px 40px no-repeat,
+        linear-gradient(var(--p), var(--p)) left top / calc(50% - 66px) 100% no-repeat,
+        linear-gradient(var(--p), var(--p)) right top / calc(50% - 66px) 100% no-repeat,
+        linear-gradient(var(--p), var(--p)) center bottom / 136px calc(100% - 39px) no-repeat; }
     nav.tabs button, nav.tabs button.on { color: var(--k); }
+    nav.tabs button { align-self: stretch; justify-content: flex-end; gap: 1px; font-size: 13px; padding: 0; }
     nav.tabs button.on span.ic { background: var(--y); color: var(--k); }
     nav.tabs .new-dot { background: var(--y); border: 2px solid var(--k); }
-    /* The shell's middle (x 52 of the drawing's 124), not the drawing's, right over requests. */
-    nav.tabs button.home { top: -47px; transform: translateX(calc(-50% + 8px)); }
-    nav.tabs button.home span.ic { width: 100px; height: 74px; border: 0; border-radius: 0; background: none; box-shadow: none;
-      filter: drop-shadow(0 7px 8px rgba(28,24,36,.35)) drop-shadow(0 0 12px rgba(28,24,36,.15)); }
-    nav.tabs button.home svg { width: 100px; height: 74px; }
+    nav.tabs button.home { top: -44px; }
+    nav.tabs button.home span.ic, nav.tabs button.home.on span.ic { width: 66px; height: 66px; border: 0; border-radius: 50%; background: linear-gradient(#FFE469, #FCCB2A);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,.7), 0 5px 0 #C98A0C, 0 10px 16px rgba(28,24,36,.45); transition: transform .08s, box-shadow .08s; }
+    nav.tabs button.home:active span.ic { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255,255,255,.7), 0 1px 0 #C98A0C, 0 3px 6px rgba(28,24,36,.45); }
+    nav.tabs button.home svg { width: 52px; height: 52px; margin-top: -2px; }
     .wrap { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
     .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
     /* Home's shortcuts: round, like the shell, in the logo's colors. */
@@ -4891,12 +4897,11 @@
       + '<rect x="116" y="247" width="205" height="13" rx="6.5" fill="#1C1824"/><rect x="128" y="291" width="181" height="13" rx="6.5" fill="#1C1824"/>'
       + '<rect x="384" y="342" width="62" height="14" rx="2" fill="#FFF6E0"/><rect x="441" y="342" width="13" height="14" rx="2" fill="#EE4693"/>'
       + '<path class="smoke" d="M466 328q-10-12 0-24t0-24" fill="none" stroke="#1C1824" stroke-width="7" stroke-linecap="round"/></svg>';
-    // Home's button (owner, 2026-12-18): the snail, its ink body under a round yellow shell with the house on it.
-    const HOME_SNAIL = '<svg viewBox="0 0 124 92" fill="none"><path d="M94 66L103 36" stroke="#1C1824" stroke-width="4.5" stroke-linecap="round"/>'
-      + '<circle cx="103.5" cy="35" r="5.5" fill="#1C1824"/><rect x="5" y="62" width="104" height="25" rx="12.5" fill="#1C1824"/>'
-      + '<rect x="104" y="72" width="13" height="4.5" rx="1" fill="#FFF6E0"/><rect x="115" y="72" width="4" height="4.5" rx="1" fill="#EE4693"/>'
-      + '<circle cx="52" cy="40" r="33" fill="#FCD838"/><g transform="translate(34 21) scale(1.5)" stroke="#1C1824" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
-      + '<path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></g></svg>';
+    // Home's button (owner, 2026-12-31): the snail with its house on its back, its eyes in the tips of the feelers.
+    const HOME_SNAIL = '<svg viewBox="0 0 48 48" fill="none"><path fill="#1C1824" d="M2.5 41.5C2 40 4 39.8 6 38.5C8.5 36.8 10 35.5 14 35.5H29.3C32.6 35.5 33.3 33 33.7 29.5C34.2 25 36.2 21.8 40.2 21.8C44 21.8 46.6 24.4 46.6 27.8C46.6 29.8 45.9 31.2 45.7 33.2C45.2 39 41.5 42.5 35.5 42.5H4Q2.8 42.5 2.5 41.5z"/>'
+      + '<path d="M38.3 23.5Q38.3 18 36.6 14.5M42.3 23.5Q43.2 18 44.8 15" stroke="#1C1824" stroke-width="2.2" stroke-linecap="round"/><g fill="#1C1824"><circle cx="36" cy="12.8" r="2.9"/><circle cx="45" cy="13.3" r="2.7"/><path d="M9.5 8.5h4v8h-4z"/></g>'
+      + '<g fill="#fff"><circle cx="36.3" cy="12.7" r="1.45"/><circle cx="45.3" cy="13.2" r="1.35"/><path d="M8.5 20.5L19 10l10.5 10.5V34.5a2 2 0 0 1-2 2h-17a2 2 0 0 1-2-2z"/></g><path d="M40.3 27.6q1.7 1.9 3.4 0" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/>'
+      + '<path fill="#FBD3E5" d="M8.5 20h21v3.5h-21z"/><path fill="#EE4693" d="M17.6 6.6q1.4-1.2 2.8 0L33 17.6q1.3 1.3.2 2.7t-2.7.3L19 11 7.5 20.6q-1.6 1.1-2.7-.3t.2-2.7z"/><path fill="#1C1824" d="M16 36.5v-7a3 3 0 0 1 6 0v7z"/></svg>';
     // Its basket alone, for the count: a cream handle, to show on ink.
     const BASKET = '<svg viewBox="0 0 60 50"><path d="M17 20a13 13 0 0 1 26 0" fill="none" stroke="#FFF6E0" stroke-width="3.5"/>'
       + '<path d="M8 20h44l-4 24a3 3 0 0 1-3 2.5H15a3 3 0 0 1-3-2.5z" fill="#EE4693"/><rect x="11" y="27" width="38" height="3.5" rx="1.75" fill="#1C1824"/>'
