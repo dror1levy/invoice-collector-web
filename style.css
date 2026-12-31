@@ -1292,6 +1292,10 @@ button.primary.rcv-again { background: #2E7D32; color: #fff; } button.text.rcv-a
 .op-who.none { color: #6B7186; border-radius: 0; border-bottom: 1px dashed #9AA0AE; min-height: 20px; }
 .op-who.c0 { background: #C9DBFF; color: #1D3F8F; } .op-who.c1 { background: #FFDD82; color: #5A4200; } .op-who.c2 { background: #D9C8FF; color: #4A2A94; } .op-who.c3 { background: #AEE5DC; color: #0F524B; }
 .op-who.c4 { background: #FFC9A0; color: #6B2C00; } .op-who.c5 { background: #CFD6E1; color: #2B3646; } .op-who.c6 { background: #D3E68F; color: #3B4A00; } .op-who.c7 { background: #F0BFE8; color: #5F1A56; }
+.op-today { --op: #44598C; display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 10px 12px; background: #E8EDF8; color: #1E2A44; }
+.op-today > i { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--op); } .op-today svg { display: block; width: 22px; height: 22px; margin: 6px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.op-today b { display: block; font-size: 16px; } .op-today span { font-size: 14px; font-weight: 600; color: var(--op); }
+.op-today.ok { --op: #1E7B34; background: #DFF4E4; } .op-today.late { --op: #A84B00; background: #FFE6CC; } .op-today.not { --op: #B3261E; background: #FDE0DC; } .op-today.wait svg { stroke-width: 3; }
 .op-sum { color: var(--ink-2); font-size: 14px; margin: 0; }
 .op-ppl { display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 0; }
 .op-ppl h3 { font-size: 15px; font-weight: 700; margin: 0; }

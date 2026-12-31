@@ -7,7 +7,7 @@
 //
 // A delivery note whose invoice didn't come yet (data.js waitingNotes) stands for it (owner, 2026-12-28);
 // once the invoice is there, connected to the note, it answers the same order.
-import { normalize, root, shown, shortName } from './orders.js?v=194';
+import { normalize, root, shown, shortName } from './orders.js?v=195';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
