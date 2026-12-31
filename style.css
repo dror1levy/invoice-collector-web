@@ -1125,8 +1125,8 @@ img.dpick-pic { background: #fff; }
 .imp-done.yes .imp-mark { background: var(--success-bg); color: var(--success); }
 @media (hover: hover) and (pointer: fine) { .imp:hover .imp-text, .imp-done:hover .imp-text { color: var(--primary); } }
 .rq-head { display: flex; align-items: baseline; gap: 8px; }
-.rq-row { display: flex; align-items: stretch; border: 1px solid var(--grid); border-radius: 16px; background: var(--lowest); overflow: hidden; }
-.rq-main { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: inherit; text-decoration: none; min-width: 0; }
+.rq-row { display: flex; flex-wrap: wrap; align-items: center; border: 1px solid var(--grid); border-radius: 16px; background: var(--lowest); overflow: hidden; }
+.rq-main { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: inherit; text-decoration: none; min-width: 0; }
 .rq-main:hover { background: var(--surface-2); }
 /* The notes on a request or a suggestion (owner, 2026-12-28). */
 .rq-notes { display: grid; gap: 8px; }
@@ -1136,6 +1136,14 @@ img.dpick-pic { background: #fff; }
 .rq-note-top b { color: var(--ink); }
 .rq-note-top .text { margin: -10px; padding: 10px; min-height: 0; }
 .rq-note-text { font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 65ch; }
+/* A customer's number with a call and a WhatsApp button (owner, 2026-12-31): beside the request, under it on a phone. */
+.reach { display: flex; align-items: center; gap: 8px; }
+.reach .num { direction: ltr; white-space: nowrap; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.reach .button { align-self: center; min-height: 44px; padding: 8px 14px; color: var(--ink); text-decoration: none; }
+.reach .debt-icon { margin: 0; }
+.rq-row > .reach { padding: 0 14px 10px; }
+@media (min-width: 700px) { .rq-row > .reach { padding: 8px 14px; } }
+@media (max-width: 699px) { .rq-row > .rq-main, .rq-row > .reach { flex: 1 1 100%; } .rq-row > .reach .num { margin-inline-end: auto; } }
 .rq-steps { display: flex; flex-wrap: wrap; gap: 4px; }
 .rq-step { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
 .rq-step.past { color: var(--success); }
@@ -1149,6 +1157,17 @@ img.dpick-pic { background: #fff; }
 .ph-strip .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ph-strip .ph.wait { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink-2); cursor: default; }
 .ph-strip .ph .x { position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 24px; cursor: pointer; }
+/* A request's photos, each with its text (owner, 2026-12-31). */
+.ph-strip.said { flex-direction: column; flex-wrap: nowrap; }
+.said-row { display: flex; gap: 10px; }
+.said-row .ph { cursor: zoom-in; }
+.said-row textarea.search { flex: 1; min-width: 0; resize: none; height: auto; }
+.said-row .rm { align-self: center; flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-2); font-size: 24px; padding: 0; cursor: pointer; }
+.said-show { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.said-show button { display: flex; gap: 12px; align-items: center; padding: 0; border: 0; background: none; text-align: start; font: inherit; color: var(--ink); cursor: zoom-in; }
+.said-show img { width: 104px; height: 104px; border-radius: 12px; object-fit: cover; border: 1px solid var(--grid); flex: none; }
+.said-show span { line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; max-width: 65ch; }
+.ph-viewer .cap { position: absolute; inset-inline: 0; bottom: 0; padding: 40px 20px 24px; color: #fff; font-size: 18px; line-height: 1.4; text-align: center; white-space: pre-wrap; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); pointer-events: none; }
 .ph-field { display: flex; flex-direction: column; gap: 8px; }
 .ph-add { display: flex; gap: 8px; flex-wrap: wrap; }
 .ph-add[hidden] { display: none; }

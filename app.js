@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=196';
-import { Data } from './data.js?v=196';
-import { timeChart } from './charts.js?v=196';
-import * as M from './money.js?v=196';
-import { account, matchAll, merge, parseStatement } from './card.js?v=196';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=196';
-import * as S from './orders.js?v=196';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=196';
-import * as Pay from './pay.js?v=196';
-import * as R from './rises.js?v=196';
-import { drawOrder } from './orderpic.js?v=196';
+import { CONFIG } from './config.js?v=197';
+import { Data } from './data.js?v=197';
+import { timeChart } from './charts.js?v=197';
+import * as M from './money.js?v=197';
+import { account, matchAll, merge, parseStatement } from './card.js?v=197';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=197';
+import * as S from './orders.js?v=197';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=197';
+import * as Pay from './pay.js?v=197';
+import * as R from './rises.js?v=197';
+import { drawOrder } from './orderpic.js?v=197';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=196';
+} from './logic.js?v=197';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -4428,14 +4428,15 @@ async function shrinkPhoto(file) {
   throw new Error('התמונה גדולה מדי');
 }
 /** A photo opened large, with the others of the same thing next to it. */
-function showPhotos(list, at = 0) {
+function showPhotos(list, at = 0, texts = []) {
   let i = at;
   const img = h('img', { alt: 'תמונה' });
-  const go = (d) => { i = (i + d + list.length) % list.length; img.src = list[i]; };
+  const cap = h('div', { class: 'cap' });
+  const go = (d) => { i = (i + d + list.length) % list.length; img.src = list[i]; cap.textContent = texts[i] ?? ''; cap.hidden = !texts[i]; };
   const close = () => { box.remove(); removeEventListener('keydown', key, true); };
   const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } else if (e.key === 'ArrowLeft') go(1); else if (e.key === 'ArrowRight') go(-1); };
   const box = h('div', { class: 'ph-viewer', role: 'dialog', 'aria-label': 'תמונה', onclick: (e) => { if (e.target === box || e.target === img) close(); } },
-    img,
+    img, cap,
     h('button', { class: 'close', type: 'button', 'aria-label': 'סגור', onclick: close }, '✕'),
     list.length > 1 ? h('button', { class: 'prev', type: 'button', 'aria-label': 'הקודמת', onclick: () => go(-1) }, '›') : null,
     list.length > 1 ? h('button', { class: 'next', type: 'button', 'aria-label': 'הבאה', onclick: () => go(1) }, '‹') : null);
@@ -4445,25 +4446,42 @@ function showPhotos(list, at = 0) {
   (document.querySelector('dialog[open]') ?? document.body).append(box);
 }
 /** The photos of a thing, small; a click opens them large. */
-const photoStrip = (list) => (list?.length ? h('div', { class: 'ph-strip' }, list.map((u, i) =>
-  h('button', { class: 'ph', type: 'button', 'aria-label': `תמונה ${i + 1}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, i); } }, h('img', { src: u, alt: '', loading: 'lazy' })))) : null);
+const photoStrip = (list, texts = []) => (list?.some((_, i) => !texts[i]) ? h('div', { class: 'ph-strip' }, list.map((u, i) => (texts[i] ? null :
+  h('button', { class: 'ph', type: 'button', 'aria-label': `תמונה ${i + 1}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, i, texts); } }, h('img', { src: u, alt: '', loading: 'lazy' }))))) : null);
+/** A request's photos (owner, 2026-12-31): those with a text beside it, one under the other, then the rest as small squares. */
+const photoSaid = (list, texts = []) => [
+  texts.some(Boolean) ? h('div', { class: 'said-show' }, list.map((u, i) => (!texts[i] ? null :
+    h('button', { type: 'button', onclick: () => showPhotos(list, i, texts) }, h('img', { src: u, alt: `תמונה ${i + 1}`, loading: 'lazy' }), h('span', {}, texts[i]))))) : null,
+  photoStrip(list, texts)];
 /** Markup of an icon in a span. */
 const svgSpan = (cls, svg) => { const n = h('span', { class: cls }); n.innerHTML = svg; return n; };
 /** The first photo of a thing, small, next to it in a list (owner, 2026-12-17), with how many if more; a click opens them large. */
 const picThumb = (list) => (list?.length ? h('span', { class: 'ph-thumb', role: 'img', 'aria-label': list.length > 1 ? `${list.length} תמונות` : 'תמונה',
   onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPhotos(list, 0); } }, h('img', { src: list[0], alt: '', loading: 'lazy' }), list.length > 1 ? h('i', {}, String(list.length)) : null) : null);
-/** The photos of a form: what it has, and buttons for the camera and for files. {els, photos(), busy()}; [changed] is called when they change. */
-function photoField(start = [], changed = () => {}) {
+/** The photos of a form: what it has, and buttons for the camera and for files. {els, photos(), busy()}; [changed] is called when they change. With [texts], a text beside each photo (owner, 2026-12-31): texts(), in the photos' order. */
+function photoField(start = [], changed = () => {}, texts = null) {
   const photos = [...start];
+  const words = Object.fromEntries((texts ?? []).map((t, i) => [start[i], t])), said = () => photos.map((u) => words[u] ?? '');
   let sending = 0;
-  const strip = h('div', { class: 'ph-strip' });
+  const strip = h('div', { class: texts ? 'ph-strip said' : 'ph-strip' });
   const add = h('div', { class: 'ph-add' });
+  const saidRow = (u, i) => {
+    const t = h('textarea', { class: 'search', rows: 2, maxlength: 200, 'aria-label': `טקסט לתמונה ${i + 1}`, placeholder: 'מה רואים בתמונה? (לא חובה)', oninput: () => { words[u] = t.value; } });
+    t.value = words[u] ?? '';
+    return h('div', { class: 'said-row' },
+      h('button', { class: 'ph', type: 'button', 'aria-label': `תמונה ${i + 1}`, onclick: () => showPhotos(photos, i, said()) }, h('img', { src: u, alt: '' })), t,
+      h('button', { class: 'rm', type: 'button', 'aria-label': `הסר תמונה ${i + 1}`, onclick: () => { photos.splice(i, 1); draw(); changed(); } }, '×'));
+  };
   const draw = () => {
-    strip.replaceChildren(...photos.map((u, i) => h('div', { class: 'ph' },
+    // A photo that lands while a text is written: the writing goes on where it was.
+    const at = strip.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null, sel = at ? document.activeElement.selectionStart : 0;
+    strip.replaceChildren(...photos.map((u, i) => texts ? saidRow(u, i) : h('div', { class: 'ph' },
       h('img', { src: u, alt: '', onclick: () => showPhotos(photos, i) }),
       h('button', { class: 'x', type: 'button', 'aria-label': 'הסר תמונה', onclick: () => { photos.splice(i, 1); draw(); changed(); } }, '×'))),
       ...Array.from({ length: sending }, () => h('div', { class: 'ph wait' }, 'שולח…')));
     add.hidden = photos.length + sending >= MAX_PHOTOS;
+    const back = at ? [...strip.querySelectorAll('textarea')].find((t) => t.getAttribute('aria-label') === at) : null;
+    if (back) { back.focus(); back.setSelectionRange(sel, sel); }
   };
   async function take(files) {
     const list = [...files].filter((f) => f.type.startsWith('image/') || !f.type).slice(0, Math.max(0, MAX_PHOTOS - photos.length - sending));
@@ -4482,7 +4500,7 @@ function photoField(start = [], changed = () => {}) {
   };
   add.append(picker(true), picker(false));
   draw();
-  return { els: h('div', { class: 'ph-field' }, h('span', { class: 'mn-small muted' }, 'תמונות (לא חובה)'), strip, add), photos: () => [...photos], busy: () => sending > 0 };
+  return { els: h('div', { class: 'ph-field' }, h('span', { class: 'mn-small muted' }, 'תמונות (לא חובה)'), strip, add), photos: () => [...photos], texts: said, busy: () => sending > 0 };
 }
 
 // A recording on a message to the employees (owner, 2026-12-28): made here, sent alone ("voice",
@@ -4651,7 +4669,8 @@ function requestsTab(link) {
       h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.name),
         h('div', { class: 'mn-small muted' }, [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null,
           `${byWho(r.created)}, ${daysAgoText(r.created.at)}`].filter(Boolean).join(' · '))),
-      pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')));
+      pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
+    r.phone && !r.done ? reqReach(r) : null);
   return card(
     waiting ? sectionCard({ tone: 'info' }, h('p', {}, waiting === 1 ? 'בקשה אחת הגיעה וצריך לעדכן את הלקוח' : `${waiting} בקשות הגיעו וצריך לעדכן את הלקוחות`)) : null,
     h('button', { class: 'button outlined ord-wide', type: 'button', onclick: () => reqSaveDialog(link, 'order', null) }, oicon('add'), 'בקשה חדשה מלקוח'),
@@ -4662,14 +4681,18 @@ function requestsTab(link) {
       done.length > 5 && !reqs.all ? h('button', { class: 'text', type: 'button', onclick: () => { reqs.all = true; render(); } }, `הצג את כל ${done.length}`) : null] : null);
 }
 
-/** The WhatsApp message to the customer that what they asked for arrived; written down as "the customer was told". */
+/** WhatsApp to the customer, its words by where the request stands (the server's "message"); that it arrived is written down as "the customer was told". */
 function tellCustomer(r) {
   const digits = r.phone.replace(/\D/g, '');
   const intl = r.phone.startsWith('+') ? digits : digits.startsWith('0') ? '972' + digits.slice(1) : digits;
-  const msg = `שלום ${r.name}, ההזמנה שביקשת (${r.what}) הגיעה לחנות ומחכה לך.${r.deposit ? ` שילמת עליה מקדמה של ${money(r.deposit)}.` : ''} נשמח לראותך!`;
-  window.open(`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`, '_blank');
+  window.open(`https://wa.me/${intl}?text=${encodeURIComponent(r.message ?? '')}`, '_blank');
+  if (r.status !== 'arrived') return;
   reqAct('requestStatus', { id: r.id, status: 'told', note: 'נשלחה הודעה בוואטסאפ' }).then((x) => { if (x) { toast('נרשם שהלקוח עודכן'); render(); } });
 }
+/** The customer's number, a call and WhatsApp (owner, 2026-12-31). */
+const reqReach = (r) => h('div', { class: 'reach' }, h('span', { class: 'num' }, r.phone.replace(/^(05\d)(\d{7})$/, '$1-$2')),
+  h('a', { class: 'button outlined', href: `tel:${r.phone}` }, debtIcon('call'), 'חיוג'),
+  h('button', { class: 'button outlined', type: 'button', onclick: () => tellCustomer(r) }, debtIcon('whatsapp'), 'וואטסאפ'));
 
 /** One request or suggestion: its steps, the actions, and its history. */
 function requestCard(link, id) {
@@ -4695,11 +4718,11 @@ function requestCard(link, id) {
   return h('section', { class: 'card cc-card' },
     back,
     h('div', { class: 'card-title cc-title' }, h('h2', { class: 'grow' }, order ? r.name : r.what), btn('עריכה', () => reqSaveDialog(link, r.type, r), 'text')),
-    order ? h('p', { class: 'muted' }, r.phone ? h('a', { href: `tel:${r.phone}` }, ltr(r.phone)) : 'אין טלפון')
+    order ? (r.phone ? reqReach(r) : h('p', { class: 'muted' }, 'אין טלפון'))
       : h('p', { class: 'muted' }, r.created.mine ? 'ההצעה שלך' : `הציע ${r.created.name}`),
     order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.item ? [' · ', pill(r.item.kindText, r.item.kind === 'unheld' ? 'info' : 'danger')] : null, r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
     r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
-    photoStrip(r.photos),
+    photoSaid(r.photos, r.photoTexts),
     h('div', { class: 'rq-steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
       h('span', { class: 'rq-step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
     h('div', { class: 'debt-actions' }, actions.filter(Boolean),
@@ -4722,7 +4745,7 @@ function reqSaveDialog(link, type, ex) {
   if (improve) whatIn.value = ex?.what ?? '';
   const depositIn = amountInput(ex?.deposit, 'לא חובה');
   const noteIn = h('input', { class: 'search', value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : 'לא חובה' });
-  const pics = photoField(ex?.photos);
+  const pics = photoField(ex?.photos, undefined, ex?.photoTexts ?? []);
   const save = async (e) => {
     if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
     const what = whatIn.value.trim();
@@ -4732,7 +4755,7 @@ function reqSaveDialog(link, type, ex) {
     if (order && (Number.isNaN(deposit) || deposit < 0)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
     if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
     const dlg = e.currentTarget.closest('dialog');
-    const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), photos: pics.photos(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
+    const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), photos: pics.photos(), photoTexts: pics.texts(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
     if (!x) return;
     dlg.close();
     toast(ex ? 'נשמר' : x.merged ? 'ההצעה כבר קיימת' : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
