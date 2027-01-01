@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=213';
-import { Data } from './data.js?v=213';
-import { timeChart } from './charts.js?v=213';
-import * as M from './money.js?v=213';
-import { account, matchAll, merge, parseStatement } from './card.js?v=213';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=213';
-import * as S from './orders.js?v=213';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=213';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=213';
-import * as Pay from './pay.js?v=213';
-import * as R from './rises.js?v=213';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=213';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=213';
-import { drawOrder } from './orderpic.js?v=213';
+import { CONFIG } from './config.js?v=214';
+import { Data } from './data.js?v=214';
+import { timeChart } from './charts.js?v=214';
+import * as M from './money.js?v=214';
+import { account, matchAll, merge, parseStatement } from './card.js?v=214';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=214';
+import * as S from './orders.js?v=214';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=214';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=214';
+import * as Pay from './pay.js?v=214';
+import * as R from './rises.js?v=214';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=214';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=214';
+import { drawOrder } from './orderpic.js?v=214';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs,
-} from './logic.js?v=213';
+} from './logic.js?v=214';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -7511,7 +7511,7 @@ function orderCard(order, s, fresh) {
     h('button', { class: 'chip' + (compact ? ' on' : ''), type: 'button', 'aria-pressed': compact ? 'true' : 'false', title: 'תצוגה מקוצרת',
       onclick: (e) => { e.stopPropagation(); localSet(ORD_COMPACT, compact ? '0' : '1'); render(); } }, oicon('list', 16), 'מקוצר'),
     // The supplier's WhatsApp number, set without sending; the contact's name beside it.
-    sup ? h('button', { class: 'ord-contact' + (S.whatsappNumber(sup.phone) ? ' on' : ''), type: 'button', title: 'הגדרות הספק: וואטסאפ ומק״ט', 'aria-label': 'הגדרות הספק: וואטסאפ ומק״ט',
+    sup ? h('button', { class: 'ord-contact' + (S.whatsappNumber(sup.phone) ? ' on' : ''), type: 'button', title: 'הגדרות הספק: וואטסאפ, שם ומק״ט', 'aria-label': 'הגדרות הספק: וואטסאפ, שם ומק״ט',
       onclick: (e) => { e.stopPropagation(); phoneDialog(sup, false); } }, oicon('person', 20), contact ? h('span', { class: 'ord-contact-name' }, contact) : null) : null);
   const lines = compact
     ? h('div', { class: 'ord-compact' }, order.lines.map((l) => h('button', { class: 'ord-crow', type: 'button', onclick: () => lineDialog(l) },
@@ -7736,8 +7736,14 @@ function phoneDialog(sup, sends, order = null) {
   // Its orders with its catalog numbers (owner, 2026-12-23), as on the phone's supplier card; kept at once.
   const codes = sends ? null : h('label', { class: 'emp-check' }, h('input', { type: 'checkbox', checked: sup.sendsCodes || null,
     onchange: (e) => ordChange('edit', { sid: sup.id, withCodes: e.target.checked }) }), 'לצרף מק״ט להזמנה (בטקסט ובתמונה)');
+  // Which name of a product it is sent (owner, 2027-01-01): the owner's short one, unless switched; kept at once.
+  const nameChoice = (on, title, hint) => h('label', { class: 'emp-check' }, h('input', { type: 'radio', name: 'ord-names', checked: !!sup.invoiceNames === on || null,
+    onchange: () => ordChange('edit', { sid: sup.id, invoiceNames: on }) }), h('span', {}, title, h('small', { class: 'muted ord-names-hint' }, hint)));
+  const names = sends ? null : h('fieldset', { class: 'ord-names' }, h('legend', {}, 'השם שנשלח לספק בהזמנה'),
+    nameChoice(false, 'השם הקצר', 'כמו שהוא מופיע אצלך ואצל העובדים.'),
+    nameChoice(true, 'השם המקורי מהחשבונית', 'כמו שהספק כותב אותו. מוצר שאין לו שם בחשבוניות של הספק נשלח בשם הקצר.'));
   ordDialog(sends ? `וואטסאפ של ${sup.title}` : `הגדרות הספק · ${sup.title}`, h('div', { class: 'mn-form' },
-    h('p', {}, "עם מספר, ההזמנה תיפתח ישר בצ'אט של הספק. בלי מספר, תבחר את איש הקשר בעצמך."), pick, input, supporting, codes),
+    h('p', {}, "עם מספר, ההזמנה תיפתח ישר בצ'אט של הספק. בלי מספר, תבחר את איש הקשר בעצמך."), pick, input, supporting, names, codes),
   [dlgButton(sends ? 'שלח בלי מספר' : 'סגור', sends ? () => ordSend(order) : null), save]);
 }
 

@@ -225,6 +225,8 @@ export function stateOf(raw) {
     suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '',
       // Its orders carry its catalog numbers.
       sendsCodes: sendsCodes(x),
+      // Its orders name the products as its invoices do, not by the owner's short names (owner, 2027-01-01).
+      invoiceNames: x.invoiceNames === true,
       // There is a goods receipt with it, and its invoices are compared to its orders.
       compares: compares(x) })),
     products: all.filter((p) => !p.sameAs), linked: all.filter((p) => p.sameAs),
@@ -286,7 +288,20 @@ function codeAt(s, p, sid) {
   return s.sources(p).find((x) => x.sid === sid)?.product?.sku ?? null;
 }
 
-/** The open reports by supplier (by its title), "out" first; those without a supplier last. */
+/**
+ * A product's name as the invoices of [sid] write it, for the order sent there (owner, 2027-01-01); null where
+ * there is none: not bought from it yet, or made by hand. Products its invoices name alike are told apart by their attributes.
+ */
+export function invoiceNameAt(s, p, sid) {
+  const own = !p ? null : sid === p.sid ? p : s.sources(p).find((x) => x.sid === sid)?.product;
+  const name = own && !own.manual ? own.name.trim() : '';
+  if (!name) return null;
+  const alike = [...s.products, ...s.linked].some((x) => x.sid === sid && x.id !== own.id && normalize(x.name) === normalize(name));
+  const vals = own.attrVals.length ? own.attrVals : p.attrVals;
+  return alike ? [name, ...vals.filter((v) => !normalize(name).split(' ').includes(normalize(v)))].join(' · ') : name;
+}
+
+/** The open reports by supplier (by its title), "out" first; those without a supplier last. [sent]: a line's name in the order, when it is not its title. */
 export function openOrders(s) {
   const groups = new Map();
   for (const r of s.reports.filter((x) => !x.closed)) {
@@ -296,7 +311,7 @@ export function openOrders(s) {
   }
   return [...groups].map(([sid, lines]) => ({
     supplier: s.supplier(sid),
-    lines: lines.map((l) => lineOf(l.report, l.product, codeAt(s, l.product, sid)))
+    lines: lines.map((l) => ({ ...lineOf(l.report, l.product, codeAt(s, l.product, sid)), sent: s.supplier(sid)?.invoiceNames ? invoiceNameAt(s, l.product, sid) : null }))
       .sort((a, b) => ((a.report.level !== 'out') - (b.report.level !== 'out')) || cmp(a.title, b.title)),
   })).sort((a, b) => ((a.supplier == null) - (b.supplier == null)) || cmp(a.supplier?.title ?? '', b.supplier?.title ?? ''));
 }
@@ -325,11 +340,13 @@ const RLM = '‏';
 const LRM = '\u200E';
 /** A line's catalog number at the supplier, as sent to it: left to right whatever is around it; null for none. */
 export const codeText = (l) => { const c = String(l.code ?? '').trim(); return c ? `מק״ט ${LRM}${c}${LRM}` : null; };
+/** A line's name as sent to the supplier. */
+export const sentName = (l) => (l.sent || l.title).trim();
 /** The message to the supplier: the names with the quantities, [withCodes] the catalog numbers too (by the supplier's setting), each line kept right to left. */
 export function orderMessage(lines, withCodes = false) {
   let t = RLM + 'שלום, אשמח להזמין:\n';
   for (const l of lines) {
-    t += RLM + '• ' + l.title.trim() + RLM;
+    t += RLM + '• ' + sentName(l) + RLM;
     const code = withCodes ? codeText(l) : null;
     if (code) t += ' · ' + code + RLM;
     if (l.quantity != null) t += ` – ${quantity(l.quantity)} יח'` + RLM;

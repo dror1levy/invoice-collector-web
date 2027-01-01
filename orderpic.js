@@ -1,7 +1,7 @@
 // An order as a table picture (owner, 2026-12-21): the products and how many of each, in the
 // management app's blue and yellow, to copy or send on WhatsApp instead of the words. The phone
 // draws the same picture (OrderImage.kt).
-import { codeText, quantity } from './orders.js?v=213';
+import { codeText, quantity, sentName } from './orders.js?v=214';
 
 const W = 1080, PAD = 48;
 const FONT = 'Rubik, "Segoe UI", Arial, sans-serif';
@@ -27,14 +27,14 @@ function wrap(ctx, text, width, max = 3) {
 
 const today = (d = new Date()) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 
-/** [lines]: {title, quantity, code}; [withCodes]: each one's catalog number under its name (owner, 2026-12-23). The table on a canvas: a blue band (the supplier, the date), then a row per product. */
+/** [lines]: {title, sent, quantity, code}; [withCodes]: each one's catalog number under its name (owner, 2026-12-23). The table on a canvas: a blue band (the supplier, the date), then a row per product. */
 export function drawOrder(supplier, lines, withCodes = false, when = new Date()) {
   const canvas = document.createElement('canvas');
   const measure = canvas.getContext('2d');
   const right = W - PAD;
   const colQty = [PAD, PAD + 200], colName = [colQty[1] + 24, right - 28];
   measure.font = `bold 38px ${FONT}`;
-  const names = lines.map((l) => wrap(measure, l.title.trim(), colName[1] - colName[0]));
+  const names = lines.map((l) => wrap(measure, sentName(l), colName[1] - colName[0]));
   const codes = lines.map((l) => (withCodes ? codeText(l) : null)), codeH = (i) => (codes[i] ? 44 : 0);
   const rowH = names.map((n, i) => Math.max(104, n.length * 48 + 52 + codeH(i)));
   const topH = 200, headH = 80, footH = 56;
