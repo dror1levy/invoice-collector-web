@@ -4,8 +4,8 @@
 //
 // An item is one product: {bought: as the invoices know it, shared: as the shared list does (a product
 // of S.stateOf), name, supplier, groupId}; one of the two may be null. One added by hand is on no invoice.
-import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=216';
-import { matcherScore, matcherWords } from './logic.js?v=216';
+import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=217';
+import { matcherScore, matcherWords } from './logic.js?v=217';
 
 /** The model [p] is a size or color of; null for a product with none: flavors stay a row each. */
 const modelOf = (p) => (p?.attrVals?.length && p.series ? `${p.series}|${p.cat}` : null);
@@ -85,11 +85,13 @@ export function siblings(s, p) {
 
 /**
  * [list] as lines of buttons: the kind with the most values on the buttons, a line for each of the
- * others' values ("שחור": S, M, L). With no attributes one line, by the flavor in parentheses.
+ * others' values ("שחור": S, M, L). Long values, flavors, are the lines, their strengths the buttons
+ * (owner, 2027-01-01). With no attributes one line, by the flavor in parentheses.
  */
 export function sizeLines(types, list) {
   const count = (t) => new Set(list.map((p) => p.attrs[t.name]).filter(Boolean)).size;
-  const kinds = types.filter(count), across = kinds.length ? kinds.reduce((a, b) => (count(b) > count(a) ? b : a)) : null;
+  const kinds = types.filter(count), long = (t) => list.some((p) => (p.attrs[t.name] ?? '').length > 8);
+  const across = kinds.length ? kinds.reduce((a, b) => ((long(a) !== long(b) ? long(a) : count(b) > count(a)) ? b : a)) : null;
   const lines = new Map();
   for (const p of list) {
     const title = kinds.filter((t) => t !== across).map((t) => p.attrs[t.name]).filter(Boolean).join(' · ');

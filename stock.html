@@ -909,6 +909,7 @@
     .agrid th { font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 2px; text-align: center; }
     .agrid th.unusual, .achips .unusual { border-style: dashed; }
     .agrid th.unusual { color: var(--outline); }
+    .agrid.long th:first-child { width: 36%; text-align: start; }
     .agrid td { padding: 0; }
     .agrid td button, .achips button { width: 100%; min-height: 36px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; padding: 4px 6px; }
     .agrid td button.on, .achips button.on { border: 2.5px solid var(--k); background: var(--yt); }
@@ -2632,8 +2633,11 @@
         })), legend);
       }
       // The kind with more values across (sizes), the other down (colors); a third kind, if any, in the cell.
-      const [across, down] = kinds[0].here.length >= kinds[1].here.length ? [kinds[0], kinds[1]] : [kinds[1], kinds[0]];
-      return h('div', {}, h('table', { class: 'agrid' },
+      // Long values, flavors, are always down, the strengths beside them (owner, 2027-01-01).
+      const long = (t) => t.here.some((v) => v.length > 8);
+      const turn = long(kinds[0]) !== long(kinds[1]) ? long(kinds[0]) : kinds[0].here.length < kinds[1].here.length;
+      const [across, down] = turn ? [kinds[1], kinds[0]] : [kinds[0], kinds[1]];
+      return h('div', {}, h('table', { class: long(down) ? 'agrid long' : 'agrid' },
         h('tr', {}, h('th', {}), across.here.map((v) => h('th', { class: unusual(across, v) }, v))),
         down.here.map((d) => h('tr', {}, h('th', { class: unusual(down, d) }, d), across.here.map((a) => {
           const p = items.find((x) => x.attrs?.[across.name] === a && x.attrs?.[down.name] === d);
