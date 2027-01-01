@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=217';
-import { Data } from './data.js?v=217';
-import { timeChart } from './charts.js?v=217';
-import * as M from './money.js?v=217';
-import { account, matchAll, merge, parseStatement } from './card.js?v=217';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=217';
-import * as S from './orders.js?v=217';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=217';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=217';
-import * as Pay from './pay.js?v=217';
-import * as R from './rises.js?v=217';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=217';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=217';
-import { drawOrder } from './orderpic.js?v=217';
+import { CONFIG } from './config.js?v=218';
+import { Data } from './data.js?v=218';
+import { timeChart } from './charts.js?v=218';
+import * as M from './money.js?v=218';
+import { account, matchAll, merge, parseStatement } from './card.js?v=218';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=218';
+import * as S from './orders.js?v=218';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=218';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=218';
+import * as Pay from './pay.js?v=218';
+import * as R from './rises.js?v=218';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=218';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=218';
+import { drawOrder } from './orderpic.js?v=218';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs, packPriceOf, packRule, packsOf,
-} from './logic.js?v=217';
+} from './logic.js?v=218';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -2505,6 +2505,21 @@ function itemView(pid) {
 /** The address of [p]'s one page (a product of the shared list): among its supplier's, or its own. */
 const pageOf = (p) => itemHref(itemsOf([p])[0]);
 
+/** The sizes, colors or flavors of [p]'s line to click: a table as on the employees' page (owner, 2027-01-01), or buttons for one kind. */
+function sizePicker(s, p, sizes) {
+  const lines = sizeLines(s.attrTypes, sizes), table = sizeTable(s.attrTypes, lines);
+  const button = (x, label, says = '') => { const r = openReport(s, x);
+    return h('button', { type: 'button', class: ['chip', x.id === p.id ? 'on' : '', r ? r.level : ''].filter(Boolean).join(' '), 'aria-pressed': x.id === p.id ? 'true' : 'false', 'aria-label': says || null,
+      // Another size takes this one's place, so "back" leads to the list.
+      onclick: () => { if (x.id !== p.id) location.replace(pageOf(x)); } }, label ?? (r ? (r.level === 'out' ? 'נגמר' : 'מעט') : '✓'),
+      label && r ? h('small', {}, r.level === 'out' ? 'נגמר' : 'לקראת סיום') : null); };
+  if (table) return h('div', { class: 'prod-sizes' }, h('table', { class: 'prod-size-table' },
+    h('tr', {}, h('th', {}), table.columns.map((c) => h('th', { scope: 'col' }, ltr(c)))),
+    table.rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.title), r.cells.map((x) => h('td', {}, x ? button(x, null, stockShown(x)) : h('span', { class: 'muted', 'aria-label': 'אין' }, '—')))))));
+  return h('div', { class: 'prod-sizes' }, lines.map((l) => h('div', { class: 'prod-size-line' }, l.title ? h('span', { class: 'muted small' }, l.title) : null,
+    h('div', { class: 'chips' }, l.chips.map(({ p: x, label }) => button(x, label))))));
+}
+
 /**
  * The top of a product's page, as on the phone (ProductTop; owner, 2027-01-01): edit, its picture, the
  * other sizes and colors, its price and the whole line's, and adding it to the order.
@@ -2521,11 +2536,7 @@ function productTop(sp, on = null) {
     // A click opens it larger (owner, 2027-01-01).
     sp.image ? h('button', { class: 'spec-zoom', type: 'button', 'aria-label': 'הגדלת התמונה', onclick: () => showProductPicture(sp.image, stockShown(sp)) },
       h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' })) : null,
-    sizes.length ? h('div', { class: 'prod-sizes' }, sizeLines(s.attrTypes, sizes).map((l) => h('div', { class: 'prod-size-line' }, l.title ? h('span', { class: 'muted small' }, l.title) : null,
-      h('div', { class: 'chips' }, l.chips.map(({ p: x, label }) => { const r = openReport(s, x);
-        return h('button', { type: 'button', class: ['chip', x.id === p.id ? 'on' : '', r ? r.level : ''].filter(Boolean).join(' '), 'aria-pressed': x.id === p.id ? 'true' : 'false',
-          // Another size takes this one's place, so "back" leads to the list.
-          onclick: () => { if (x.id !== p.id) location.replace(pageOf(x)); } }, label, r ? h('small', {}, r.level === 'out' ? 'נגמר' : 'לקראת סיום') : null); }))))) : null,
+    sizes.length ? sizePicker(s, p, sizes) : null,
     consumerPrice(sp, soldByUnit(packOfStock(sp))),
     line.length > 1 ? h('div', { class: 'consumer-price' }, h('span', { class: 'cp-label' }, `מחיר לכל הקו · ${line.length} מוצרים`),
       h('span', {}, prices.length > 1 ? 'מחירים שונים' : prices[0] ? money(prices[0]) : 'אין עדיין'),

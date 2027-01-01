@@ -768,6 +768,13 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .prod-sizes .chip.out { background: var(--danger-bg); } .prod-sizes .chip.low { background: var(--warning-bg); }
 .prod-sizes .chip.on { outline: 2px solid var(--primary); outline-offset: -1px; font-weight: 700; }
 .prod-sizes .chip small { font-size: 11px; }
+.prod-sizes:has(.prod-size-table) { max-height: none; overflow: auto hidden; }
+.prod-size-table { width: 100%; max-width: 560px; border-collapse: separate; border-spacing: 6px; }
+.prod-size-table th { font-size: 13px; font-weight: 500; color: var(--ink-2); text-align: center; }
+.prod-size-table th[scope=row] { text-align: start; }
+.prod-size-table td { text-align: center; }
+.prod-size-table :is(th, td) { border: 0; padding: 2px; }
+.prod-size-table .chip { width: 100%; min-width: 52px; justify-content: center; padding: 0 6px; }
 .ord-scan { color: var(--primary); }
 .ord-in-order { background: var(--primary-container); color: var(--primary-ink); border-radius: 12px; padding: 12px; text-align: center; font-weight: 600; font-size: 14px; }
 .ord-add { height: 52px; font-size: 16px; font-weight: 700; box-shadow: 0 2px 4px rgba(0, 0, 0, .18); }

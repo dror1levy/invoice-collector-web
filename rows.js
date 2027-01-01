@@ -4,8 +4,8 @@
 //
 // An item is one product: {bought: as the invoices know it, shared: as the shared list does (a product
 // of S.stateOf), name, supplier, groupId}; one of the two may be null. One added by hand is on no invoice.
-import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=217';
-import { matcherScore, matcherWords } from './logic.js?v=217';
+import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=218';
+import { matcherScore, matcherWords } from './logic.js?v=218';
 
 /** The model [p] is a size or color of; null for a product with none: flavors stay a row each. */
 const modelOf = (p) => (p?.attrVals?.length && p.series ? `${p.series}|${p.cat}` : null);
@@ -99,6 +99,20 @@ export function sizeLines(types, list) {
     lines.get(title).push({ p, label: (across && p.attrs[across.name]) || p.name.match(/\(([^()]*)\)\s*$/)?.[1]?.trim() || shown(p) });
   }
   return [...lines].map(([title, chips]) => ({ title, chips }));
+}
+
+/**
+ * The [lines] of sizeLines as a table, as on the employees' page (owner, 2027-01-01): {columns: ["12mg", "15mg"],
+ * rows: [{title: "דובדבן", cells: [a product or null for each column]}]}. Null when one line is enough, or a
+ * product has no place in it.
+ */
+export function sizeTable(types, lines) {
+  if (lines.length < 2 || lines.some((l) => !l.title)) return null;
+  const labels = new Set(lines.flatMap((l) => l.chips.map((c) => c.label)));
+  const kind = types.find((t) => lines.every((l) => l.chips.every((c) => c.p.attrs[t.name] === c.label)));
+  if (!kind) return null;
+  const columns = kind.values.filter((v) => labels.has(v));
+  return { columns, rows: lines.map((l) => ({ title: l.title, cells: columns.map((v) => l.chips.find((c) => c.label === v)?.p ?? null) })) };
 }
 
 // --- a new product of an invoice, and those added by hand it may be (HandMade.kt; owner, 2027-01-01) ---

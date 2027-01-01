@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf } from './orders.js?v=217';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=217';
+import { stateOf } from './orders.js?v=218';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=218';
 
 const attrTypes = [{ name: 'מידה', values: ['S', 'M', 'L', '3XL'] }, { name: 'צבע', values: ['שחור', 'זית'] }];
 const size = (id, s, x = {}) => ({ id, sid: '36', name: `GN ANGEL ${s}`, nick: 'מעיל ANGEL', series: 'מעיל ANGEL', cat: 'ציוד', attrs: { 'מידה': s, 'צבע': 'שחור' }, ...x });
@@ -49,6 +49,12 @@ test('flavors are the lines and their strengths the buttons, also when there are
   const pouch = (f, n) => ({ id: f + n, name: f, attrs: { 'טעם': f, 'ניקוטין': n } });
   const list = [pouch('בלו ראז לימונדה', '12mg'), pouch('בלו ראז לימונדה', '15mg'), pouch('דובדבן', '12mg'), pouch('מנגו', '12mg')];
   assert.deepEqual(sizeLines(types, list).map((x) => [x.title, x.chips.map((c) => c.label)]), [['בלו ראז לימונדה', ['12mg', '15mg']], ['דובדבן', ['12mg']], ['מנגו', ['12mg']]]);
+  const t = sizeTable(types, sizeLines(types, list));
+  assert.deepEqual(t.columns, ['12mg', '15mg']);
+  assert.deepEqual(t.rows.map((r) => [r.title, r.cells.map((p) => p?.id ?? null)]), [['בלו ראז לימונדה', ['בלו ראז לימונדה12mg', 'בלו ראז לימונדה15mg']], ['דובדבן', ['דובדבן12mg', null]], ['מנגו', ['מנגו12mg', null]]]);
+  // One flavor only, or one of no strength: buttons.
+  assert.equal(sizeTable(types, sizeLines(types, list.slice(0, 2))), null);
+  assert.equal(sizeTable(types, sizeLines(types, [...list, { id: 'x', name: 'אחר', attrs: {} }])), null);
 });
 
 test('a price an employee wrote waits beside the product, also one linked into another', () => {
