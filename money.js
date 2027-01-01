@@ -190,3 +190,20 @@ export function vat(b, from, purchases, today) {
   const inputForecast = input;
   return { from, to, sales, salesForecast, purchasesSoFar: input, purchases: inputForecast, complete, payable: salesForecast - inputForecast };
 }
+
+/** The store's usual closing by the day of the week (cloud/stock/shifts.js CLOSES), in minutes. */
+const CLOSES = [1200, 1200, 1200, 1200, 1260, 930, 1200];
+/**
+ * What was read of [day] from the register's system at [readAt] won't change any more (owner, 2027-01-01;
+ * core/FinalDay.kt): the day was over, or the employees closed it ([closedAt], ms) from an hour before the
+ * usual closing on, and it was read ten minutes after that. A close in the middle of the day isn't the day's.
+ */
+export function isFinal(day, closedAt, readAt) {
+  if (!readAt) return false;
+  const start = new Date(`${day}T00:00:00`), next = new Date(start);
+  next.setDate(next.getDate() + 1);
+  if (readAt >= +next) return true;
+  const usual = new Date(start);
+  usual.setMinutes(CLOSES[start.getDay()] - 60);
+  return !!closedAt && closedAt >= +usual && readAt >= closedAt + 10 * 60e3;
+}
