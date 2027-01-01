@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf } from './orders.js?v=207';
-import { byHand, isSized, lineOf, markOf, rowsOf, siblings, sizeLines } from './rows.js?v=207';
+import { stateOf } from './orders.js?v=208';
+import { byHand, isSized, lineOf, markOf, rowsOf, siblings, sizeLines } from './rows.js?v=208';
 
 const attrTypes = [{ name: 'מידה', values: ['S', 'M', 'L', '3XL'] }, { name: 'צבע', values: ['שחור', 'זית'] }];
 const size = (id, s, x = {}) => ({ id, sid: '36', name: `GN ANGEL ${s}`, nick: 'מעיל ANGEL', series: 'מעיל ANGEL', cat: 'ציוד', attrs: { 'מידה': s, 'צבע': 'שחור' }, ...x });
@@ -42,4 +42,10 @@ test('the sizes of a product in order, a line for each color', () => {
   assert.deepEqual(list.map((p) => p.id), ['s', 'o', 'l']);
   assert.deepEqual(sizeLines(s.attrTypes, list).map((x) => [x.title, x.chips.map((c) => c.label)]), [['שחור', ['S', 'L']], ['זית', ['S']]]);
   assert.equal(lineOf(s, s.product('l')).length, 3);
+});
+
+test('a price an employee wrote waits beside the product, also one linked into another', () => {
+  const s = state([size('m', 'M', { price: 300, ask: { price: 349, by: 'נועה', at: 5, line: 'מעיל ANGEL' } }), size('l', 'L', { ask: null }), { id: 'x', sid: '36', name: 'כפפות', sameAs: 'm', ask: { price: 10, by: 'אורי', at: 6 } }]);
+  assert.deepEqual(s.products.map((p) => p.ask), [{ price: 349, by: 'נועה', at: 5, line: 'מעיל ANGEL' }, null]);
+  assert.equal(s.linked[0].ask.line, '');
 });

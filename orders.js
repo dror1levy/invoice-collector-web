@@ -215,6 +215,8 @@ export function stateOf(raw) {
     facts: x.facts?.items?.length ? { title: x.facts.title ?? '', items: x.facts.items.map((f) => [f.k ?? '', f.v ?? '']) } : null,
     swatches: strings(x.swatches).map((s) => parseInt(s.replace(/^#/, ''), 16)).filter(Number.isFinite),
     sameAs: x.sameAs ?? '', alsoFrom: strings(x.alsoFrom), price: numOrNull(x.price) > 0 ? +x.price : null,
+    // A price an employee wrote, waiting for the owner; line: the series it was asked for, all at once (cloud/stock/catalog.js linePrice).
+    ask: numOrNull(x.ask?.price) > 0 ? { price: +x.ask.price, by: x.ask.by ?? '', at: numOrNull(x.ask.at) ?? 0, line: x.ask.line ?? '' } : null,
     // Barcodes the employees suggested for it, waiting for the owner (cloud/stock/barcodes.js).
     codeAsks: (x.codeAsks ?? []).map((a) => ({ code: String(a.code ?? ''), by: a.by ?? '', at: numOrNull(a.at), keep: !!a.keep })).filter((a) => a.code),
   }));

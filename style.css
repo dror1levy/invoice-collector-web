@@ -748,6 +748,7 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .prod-row .thumb { width: 48px; height: 48px; }
 .prod-row .row-end { flex: none; }
 .prod-price { background: var(--primary-container); color: var(--primary-ink); border-radius: 10px; padding: 4px 10px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.ask-actions { justify-content: flex-end; }
 .prod-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .prod-sizes { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
 .prod-size-line { display: flex; flex-direction: column; gap: 4px; }

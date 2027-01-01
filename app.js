@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=207';
-import { Data } from './data.js?v=207';
-import { timeChart } from './charts.js?v=207';
-import * as M from './money.js?v=207';
-import { account, matchAll, merge, parseStatement } from './card.js?v=207';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=207';
-import * as S from './orders.js?v=207';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=207';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=207';
-import * as Pay from './pay.js?v=207';
-import * as R from './rises.js?v=207';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=207';
-import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=207';
-import { drawOrder } from './orderpic.js?v=207';
+import { CONFIG } from './config.js?v=208';
+import { Data } from './data.js?v=208';
+import { timeChart } from './charts.js?v=208';
+import * as M from './money.js?v=208';
+import { account, matchAll, merge, parseStatement } from './card.js?v=208';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=208';
+import * as S from './orders.js?v=208';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=208';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=208';
+import * as Pay from './pay.js?v=208';
+import * as R from './rises.js?v=208';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=208';
+import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=208';
+import { drawOrder } from './orderpic.js?v=208';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=207';
+} from './logic.js?v=208';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -392,6 +392,7 @@ function alertsBell(periods) {
   const review = periods.filter((p) => p.review > 0 && p !== due);
   const toCheck = periods.reduce((n, p) => n + p.review, 0);
   // New products waiting for approval (as on the phone's bell; owner, 2026-12-18).
+  const askCount = priceAsks().length;
   const newCount = waitingSuppliers().reduce((n, s) => n + s.pending.length, 0), ownCount = sentProducts().length;
   const newRow = (href, text) => h('a', { class: 'row', href, onclick: () => dlg.close() }, h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, text)));
   const row = (folder, title, sub) => h('a', { class: 'row', href: `#/period/${folder}`, onclick: () => dlg.close() },
@@ -401,11 +402,12 @@ function alertsBell(periods) {
     review.map((p) => row(p.folder_name, `${p.review} לבדיקה בתקופה ${p.period?.label ?? p.folder_name}`)),
     newCount ? newRow('#/new-products?from=invoices', newCount === 1 ? 'מוצר חדש אחד מחשבונית ממתין לאישור' : `${newCount} מוצרים חדשים מחשבוניות ממתינים לאישור`) : null,
     ownCount ? newRow('#/new-products?from=employees', ownCount === 1 ? 'מוצר אחד שעובד הוסיף ממתין לאישור' : `${ownCount} מוצרים שעובדים הוסיפו ממתינים לאישור`) : null,
-    !due && !review.length && !newCount && !ownCount ? h('p', { class: 'muted' }, 'אין התראות.') : null,
+    askCount ? newRow('#/price-asks', askCount === 1 ? 'מחיר אחד שעובד כתב ממתין לאישור' : `${askCount} מחירים שעובדים כתבו ממתינים לאישור`) : null,
+    !due && !review.length && !newCount && !ownCount && !askCount ? h('p', { class: 'muted' }, 'אין התראות.') : null,
     h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
   return h('span', { class: 'bell-wrap' },
     h('button', { class: 'bell', 'aria-label': 'התראות', title: 'התראות', onclick: () => dlg.showModal() }, '🔔',
-      toCheck ? h('span', { class: 'badge' }, String(toCheck)) : due || newCount || ownCount ? h('span', { class: 'badge dot' }) : null),
+      toCheck ? h('span', { class: 'badge' }, String(toCheck)) : due || newCount || ownCount || askCount ? h('span', { class: 'badge dot' }) : null),
     dlg);
 }
 
@@ -1144,7 +1146,7 @@ function loadStock() {
     if (stock.list && JSON.stringify({ ...stock.list.raw, reports: [] }) === text) return;
     stock.list = indexStock(raw);
     localSet(STOCK_CACHE, text);
-    if (/^#\/(products|supplier|product|pricing|attrs|new-products)/.test(location.hash) && !(/^#\/new-products/.test(location.hash) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName))) render();
+    if (/^#\/(products|supplier|product|pricing|attrs|new-products|price-asks)/.test(location.hash) && !(/^#\/new-products/.test(location.hash) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName))) render();
   };
   // Local testing (?dev): the made-up list of the orders.
   if (ord.dev) { ord.dev.call('init').then(fresh); return; }
@@ -1444,9 +1446,79 @@ function withVoice(input, hits) {
   return h('div', { class: 'search-row' }, input, btn);
 }
 
-/** The products in one place (owner, 2027-01-01): by supplier, as they were, or by category (moved here from the orders). */
+/**
+ * The products in one place (owner, 2027-01-01), in tabs: the suppliers, what waits for the owner's
+ * approval, each apart, and the categories (moved here from the orders). [tab]: 0, or 3 for the categories.
+ */
 const productsBy = { tab: 0 };
-const PRODUCT_TABS = () => [[oicon('store'), 'לפי ספק'], [oicon('list'), 'לפי קטגוריה']];
+function productTabs(selected) {
+  const waiting = waitingSuppliers().reduce((n, s) => n + s.pending.length, 0) + sentProducts().length, asks = priceAsks().length;
+  const badge = (n) => (n ? h('span', { class: 'tab-badge' }, String(n)) : null);
+  return tabRow([[oicon('store'), 'ספקים'], [oicon('box'), 'מוצרים חדשים לאישור', badge(waiting)], [oicon('cash'), 'מחירים לאישור', badge(asks)], [oicon('list'), 'קטגוריות']], selected, (i) => {
+    const to = i === 1 ? '#/new-products' : i === 2 ? '#/price-asks' : '#/products';
+    if (i === 0 || i === 3) productsBy.tab = i;
+    if (location.hash.split('?')[0] === to) { render(); window.scrollTo(0, 0); } else location.hash = to;
+  });
+}
+
+// --- the prices the employees wrote, waiting for the owner (owner, 2026-12-20; here 2027-01-01) ---
+const priceAsking = { busy: null };
+/** The newest first: {ask, products}, one asked for a whole line once, with all its products. */
+function priceAsks() {
+  const s = shopState(), groups = new Map();
+  for (const p of s ? [...s.products, ...s.linked] : []) {
+    if (!p.ask) continue;
+    const k = p.ask.line ? `l:${p.ask.line}|${p.ask.at}|${p.ask.by}|${p.ask.price}` : `p:${p.id}`;
+    if (!groups.has(k)) groups.set(k, { key: k, ask: p.ask, products: [] });
+    groups.get(k).products.push(p);
+  }
+  return [...groups.values()].sort((a, b) => b.ask.at - a.ask.at);
+}
+/** Settles an ask: [price] is the price from now, null turns it down. */
+async function settlePrice({ key, ask, products }, price) {
+  if (priceAsking.busy) return;
+  priceAsking.busy = key; render();
+  const pids = products.map((p) => p.id);
+  try {
+    if (price == null) await ordCall('priceAsksOff', { pids });
+    else if (pids.length > 1) await ordCall('priceAsk', { pids, price, line: ask.line });
+    else await ordCall('edit', { pid: pids[0], price });
+    for (const id of pids) { const raw = stock.list?.byId.get(id); if (raw) { raw.ask = null; if (price != null) raw.price = price; } }
+  } catch (e) { alert(`לא נשמר: ${e.message || e}`); }
+  priceAsking.busy = null;
+  render();
+  ordLoad(true);
+}
+function priceAskCard(x) {
+  const { ask, products } = x, p = products[0], whole = products.length > 1, n = S.oneEach(products).length, off = !!priceAsking.busy || null;
+  const was = [...new Set(products.map((y) => y.price))];
+  const edit = () => {
+    const input = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', value: String(ask.price) });
+    const error = h('p', { class: 'error small' });
+    const save = () => { const v = priceTyped(input.value); if (!v) { error.textContent = 'מחיר לא תקין'; return; } dlg.close(); settlePrice(x, v); };
+    const dlg = ordDialog(ask.line || S.shown(p), h('div', { class: 'stack tight' }, h('label', { class: 'field-label' }, 'מחיר לצרכן (כולל מע״מ)'), input, error),
+      [dlgButton('ביטול'), h('button', { class: 'text', type: 'button', onclick: save }, 'שמור')]);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    input.focus(); input.select();
+  };
+  return card(null, h('div', { class: 'row prod-row' },
+    p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
+    h('div', { class: 'row-main grow' }, h('a', { class: 'row-title', href: pageOf(shopState().product(p.id) ?? p) }, ask.line || S.shown(p)),
+      h('div', { class: 'muted' }, [`${ask.by || 'עובד'}, ${whenText(ask.at)}`, whole ? `לכל הקו, ${n} מוצרים` : null].filter(Boolean).join(' · ')),
+      h('div', { class: 'muted' }, was.length > 1 ? 'היום: מחירים שונים' : was[0] ? `היום: ${money(was[0])}` : 'עוד בלי מחיר')),
+    h('div', { class: 'row-end' }, h('div', { class: 'prod-price' }, money(ask.price)))),
+  h('div', { class: 'actions ask-actions' },
+    h('button', { class: 'text danger', type: 'button', disabled: off, onclick: () => settlePrice(x, null) }, 'דחה'),
+    h('button', { class: 'text', type: 'button', disabled: off, onclick: edit }, 'ערוך'),
+    h('button', { class: 'primary', type: 'button', disabled: off, onclick: () => settlePrice(x, ask.price) }, priceAsking.busy === x.key ? 'שומר…' : whole ? 'אשר לכל הקו' : 'אשר')));
+}
+function priceAsksView() {
+  loadStock();
+  const list = priceAsks();
+  return page('products', 'מוצרים', null, productTabs(2),
+    list.length ? [h('p', { class: 'note' }, 'מחירים לצרכן שהעובדים כתבו. מחיר שתאשר הוא המחיר שהעובדים רואים.'), list.map(priceAskCard)]
+      : card(null, h('p', { class: 'muted' }, shopState() ? 'אין מחירים שממתינים לאישור.' : stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : ordConfigured() ? 'רשימת המוצרים נטענת…' : 'כדי לראות את המחירים, התחבר עם Google.')));
+}
 
 /** Every product a text finds, of the invoices and of the shared list alike, those bought most first. */
 function foundProducts(q) {
@@ -1504,9 +1576,9 @@ const supplierKindTabs = () => h('nav', { class: 'text-tabs', role: 'tablist' },
 function productsView(query = '') {
   loadStock();
   const suppliers = shownCatalog();
-  const tabs = tabRow(PRODUCT_TABS(), productsBy.tab, (i) => { productsBy.tab = i; render(); window.scrollTo(0, 0); });
+  const tabs = productTabs(productsBy.tab);
   const keep = (q) => history.replaceState(null, '', `#/products${q ? `?q=${encodeURIComponent(q)}` : ''}`);
-  if (productsBy.tab === 1) return page('products', 'מוצרים', null, tabs, productSearch(query, keep, byCategory), vatSwitch());
+  if (productsBy.tab === 3) return page('products', 'מוצרים', null, tabs, productSearch(query, keep, byCategory), vatSwitch());
   // The search at the top, then the four numbers, then the suppliers (two to a row), as on the phone.
   return page('products', 'מוצרים', null, tabs,
     productSearch(query, keep, () => [
@@ -1514,7 +1586,6 @@ function productsView(query = '') {
         ['ספקים', String(suppliers.length)], ['מוצרים', String(suppliers.reduce((s, x) => s + x.products.length, 0))],
         ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
         ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
-      newProductsCard(null),
       pricingCard(),
       attrKindsCard(),
       supplierKindTabs(),
@@ -1531,7 +1602,7 @@ function orderPickView(query = '') {
   loadStock();
   const bySupplier = productsBy.tab === 0 && !!state.data;
   return page('orders', 'הוספת מוצר להזמנה', null,
-    state.data ? tabRow(PRODUCT_TABS(), productsBy.tab, (i) => { productsBy.tab = i; render(); window.scrollTo(0, 0); }) : null,
+    state.data ? tabRow([[oicon('store'), 'ספקים'], [oicon('list'), 'קטגוריות']], bySupplier ? 0 : 1, (i) => { productsBy.tab = i ? 3 : 0; render(); window.scrollTo(0, 0); }) : null,
     h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/orders' }, '→ הזמנות')),
     productSearch(query, (q) => history.replaceState(null, '', `#/orders/add${q ? `?q=${encodeURIComponent(q)}` : ''}`),
       () => (bySupplier ? [supplierKindTabs(), supplierTiles(shownCatalog())] : byCategory())));
@@ -2033,17 +2104,12 @@ function newProductsFrom(from, invoices, employees) {
   return h('nav', { class: 'segmented np-from', role: 'tablist' }, tab('invoices', 'מחשבוניות', invoices), tab('employees', 'מהעובדים', employees));
 }
 
-/** The card at the top of the suppliers page (and a supplier's) when new products wait. */
+/** The card at the top of a supplier's page when new products of it wait. */
 function newProductsCard(groupId) {
-  const waiting = waitingSuppliers().filter((s) => groupId == null || s.groupId === groupId);
-  const n = waiting.reduce((t, s) => t + s.pending.length, 0);
-  const link = (href, title, sub) => h('a', { class: 'card new-products-link', href }, h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, title), h('div', { class: 'muted' }, sub)), h('span', { class: 'chev' }, '‹'));
-  const own = groupId == null ? sentProducts().length : 0;
-  return [
-    n ? link(groupId == null ? '#/new-products?from=invoices' : `#/new-products?g=${groupId}`, n === 1 ? 'מוצר חדש אחד מחשבונית ממתין לאישור' : `${n} מוצרים חדשים מחשבוניות ממתינים לאישור`,
-      'מוצרים שהופיעו לראשונה בחשבונית. עד שתאשר אותם הם לא בהזמנות ולא ברשימת המוצרים.') : null,
-    own ? link('#/new-products?from=employees', own === 1 ? 'מוצר אחד שעובד הוסיף ממתין לאישור' : `${own} מוצרים שעובדים הוסיפו ממתינים לאישור`, 'העובדים כתבו אותם ידנית. הם ייכנסו לרשימה רק אחרי שתאשר.') : null,
-  ];
+  const n = waitingSuppliers().find((s) => s.groupId === groupId)?.pending.length ?? 0;
+  return n ? h('a', { class: 'card new-products-link', href: `#/new-products?g=${groupId}` }, h('div', { class: 'row-main' },
+    h('div', { class: 'row-title' }, n === 1 ? 'מוצר חדש אחד מחשבונית ממתין לאישור' : `${n} מוצרים חדשים מחשבוניות ממתינים לאישור`),
+    h('div', { class: 'muted' }, 'מוצרים שהופיעו לראשונה בחשבונית. עד שתאשר אותם הם לא בהזמנות ולא ברשימת המוצרים.')), h('span', { class: 'chev' }, '‹')) : null;
 }
 
 function newProductsView(groupId) {
@@ -2056,7 +2122,7 @@ function newProductsView(groupId) {
   const from = newProducts.from ?? (!fromInvoices && own.length ? 'employees' : 'invoices');
   const sources = newProductsFrom(from, fromInvoices, own.length);
   if (from === 'employees') {
-    return page('products', 'מוצרים חדשים לאישור', null, sources,
+    return page('products', 'מוצרים', null, productTabs(1), sources,
       stock.error && !own.length ? card(null, h('p', { class: 'muted' }, stock.error)) : null,
       own.length ? h('p', { class: 'note' }, 'מוצרים שהעובדים כתבו ידנית. אפשר לתקן כל פרט לפני האישור. ההחלטה נשמרת מיד, והעובד מקבל הודעה.')
         : card(null, h('p', { class: 'muted' }, 'אין מוצרים מהעובדים שממתינים לאישור.')),
@@ -2066,9 +2132,9 @@ function newProductsView(groupId) {
     class: 'text-tab' + (s === current ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': s === current ? 'true' : 'false',
     onclick: () => { newProducts.group = s.groupId; render(); },
   }, s.title, ' ', h('span', { class: 'count-badge' }, String(s.pending.length))))) : null;
-  if (!current) return page('products', 'מוצרים חדשים לאישור', null, sources, card(null, h('p', { class: 'muted' }, 'אין מוצרים חדשים מחשבוניות שממתינים לאישור.')));
+  if (!current) return page('products', 'מוצרים', null, productTabs(1), sources, card(null, h('p', { class: 'muted' }, 'אין מוצרים חדשים מחשבוניות שממתינים לאישור.')));
   const signedIn = !!state.token;
-  return page('products', 'מוצרים חדשים לאישור', waiting.length === 1 ? current.title : null, [sources, chips],
+  return page('products', 'מוצרים', null, productTabs(1), sources, chips ?? h('div', { class: 'list-title' }, current.title),
     signedIn ? null : card(null, h('p', { class: 'muted' }, signInExpired() ? EXPIRED : 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).')),
     h('p', { class: 'note' }, 'ההחלטות כאן מבוצעות כשהאפליקציה בטלפון תיפתח. אחרי זה המוצר עובר לרשימת המוצרים של הספק ולהזמנות.'),
     newProductsTogether(current, signedIn),
@@ -7006,7 +7072,7 @@ const ordKey = () => localGet('stock-key');
 const ordConfigured = () => !!(ord.dev || ordKey() || savedToken());
 const onOrders = () => /^#\/orders/.test(location.hash);
 /** The products' own pages: what is missing and on its way is shown there too. */
-const onProducts = (hash = location.hash) => /^#\/(products|supplier|product|item)\b/.test(hash);
+const onProducts = (hash = location.hash) => /^#\/(products|supplier|product|item|price-asks)\b/.test(hash);
 
 /** The server's refusals, in words. */
 const ORD_ERRORS = {
@@ -8786,6 +8852,7 @@ function render() {
       if (query) history.replaceState(null, '', '#/new-products');
       view = newProductsView(g);
     }
+    else if (parts[0] === 'price-asks') view = priceAsksView();
     else if (parts[0] === 'money') view = moneyView(new URLSearchParams(query ?? ''));
     else if (parts[0] === 'balances') view = balancesView();
     else if (parts[0] === 'orders') view = parts[1] === 'add' ? orderPickView(new URLSearchParams(query ?? '').get('q') ?? '') : ordersView();
