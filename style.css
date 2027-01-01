@@ -693,7 +693,8 @@ a.cc-row:hover, a.cc-inv:hover { background: var(--surface-2); }
 .ord-more { width: 28px; height: 28px; color: var(--ink-2); opacity: .7; }
 .ord-line .more-menu, .ord-line-main .more-menu { top: 30px; }
 .ord-switch { align-self: flex-start; padding: 0 6px; min-height: 28px; font-size: 12px; }
-.ord-stepper { display: flex; align-items: center; flex: none; cursor: default; }
+.ord-sent { flex-basis: 100%; text-align: center; font-size: 12px; color: var(--ink-2); }
+.ord-stepper { display: flex; flex-wrap: wrap; max-width: 120px; align-items: center; flex: none; cursor: default; }
 .ord-step { width: 32px; height: 32px; border-radius: 99px; border: 0; background: var(--secondary-container); color: var(--ink); font-size: 18px; font-weight: 700; display: grid; place-items: center; padding: 0; }
 .ord-step:hover { filter: brightness(.96); }
 .ord-qty { width: 40px; text-align: center; font-size: 16px; font-weight: 700; }

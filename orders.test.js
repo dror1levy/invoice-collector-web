@@ -43,3 +43,12 @@ test('only a supplier\'s own products can be linked as the same item, not ones w
   assert.deepEqual(s.linkable(a, '2').map((x) => x.id), ['b']);
   assert.deepEqual(s.sources(a).map((x) => [x.sid, x.product?.id ?? null]), [['1', 'a'], ['2', null]]);
 });
+
+test('a box is sent as units to the supplier that counts them', () => {
+  const s = raw(null, [{ id: '1:box', sid: '1', name: 'סיגר', lastQty: 2 }, { id: '2:u', sid: '2', name: 'Oreg', sameAs: '1:box' }], [
+    { id: 'a', pid: '1:box', sid: '1', to: '2', level: 'out' }, { id: 'b', pid: '1:box', sid: '1', level: 'out' }]);
+  const lines = openOrders(s, new Map([['2:u', 25]])).flatMap((o) => o.lines);
+  const of = (id) => { const l = lines.find((x) => x.report.id === id); return [l.quantity, l.sentQuantity]; };
+  assert.deepEqual([of('a'), of('b')], [[2, 50], [2, 2]]);
+  assert.match(orderMessage(lines.filter((l) => l.report.id === 'a')), / – 50 יח'/);
+});

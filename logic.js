@@ -238,12 +238,40 @@ function splitPacks(purchases, n, named) {
     : { ...b, quantity: b.quantity == null ? null : b.quantity * n, unitPrice: b.unitPrice == null ? null : b.unitPrice / n, pack: n }));
 }
 
-/** What a product's latest pack and unit cost (before VAT) with the owner's choice [pack] (1: not a pack), before it is saved (Product.soldAs). */
-export function costsAs(product, pack) {
-  const raw = product.purchases.map((b) => ((b.pack ?? 1) === 1 ? b
-    : { ...b, quantity: b.quantity == null ? null : b.quantity / b.pack, unitPrice: b.unitPrice == null ? null : b.unitPrice * b.pack, pack: 1 }));
-  const unit = (pack > 1 ? splitPacks(raw, pack, product.packNamed) : raw).filter((b) => b.unitPrice != null).at(-1)?.unitPrice ?? null;
-  return { unit, pack: unit == null ? null : unit * pack };
+/**
+ * The owner's choice of a product's pack, {units, byUnit, whole}, from a number too. units 1: no pack,
+ * or, of one whose name gives a count, the pack sold whole. byUnit: this supplier's invoices count and
+ * price its units, though it sells the pack (owner, 2027-01-01: צפניה ברזילי writes a box of 25 as 25
+ * units). whole: sold in the store as the pack. As ProductCatalog.Pack on the phone.
+ */
+export const packRule = (r) => (r == null ? null : typeof r === 'number' ? { units: r, byUnit: false, whole: false } : { units: r.units, byUnit: !!r.byUnit, whole: !!r.whole });
+const times = (v, n) => (v == null ? null : v * n);
+
+/** [purchases] as invoiced, by the owner's choice: per unit, or per pack when it is sold whole (ProductCatalog.ruled). */
+function ruled(purchases, { units: n, byUnit, whole }, named) {
+  if (n <= 1) return purchases;
+  if (byUnit && whole) return purchases.map((b) => ({ ...b, quantity: times(b.quantity, 1 / n), unitPrice: times(b.unitPrice, n), box: n, boxed: true }));
+  if (byUnit) return purchases.map((b) => ({ ...b, box: n }));
+  return whole ? purchases : splitPacks(purchases, n, named);
+}
+
+const exact = (v) => (v == null ? null : Math.round(v * 1000) / 1000);
+/** A purchase's quantity in packs, whatever the invoice counted: what is ordered. */
+export const packsOf = (b) => (b.quantity == null ? null : b.boxed ? exact(b.quantity) : b.quantity / Math.max(b.pack ?? 1, b.box ?? 1));
+/** And in units. */
+export const unitsOf = (b) => (b.boxed ? exact(times(b.quantity, b.box)) : b.quantity);
+/** What its pack cost, of one shown by the unit; null for none. */
+export const packPriceOf = (b) => { const n = Math.max(b.pack ?? 1, b.box ?? 1); return b.unitPrice == null || b.boxed || n < 2 ? null : b.unitPrice * n; };
+/** As the invoice has it, before any pack was made of it. */
+const asInvoiced = (b) => (b.boxed ? { ...b, quantity: unitsOf(b), unitPrice: times(b.unitPrice, 1 / b.box), box: 1, boxed: false }
+  : (b.pack ?? 1) > 1 ? { ...b, quantity: times(b.quantity, 1 / b.pack), unitPrice: times(b.unitPrice, b.pack), pack: 1 } : { ...b, box: 1 });
+
+/** What a product's latest pack and unit cost (before VAT) with the owner's choice, before it is saved (Product.soldAs); units: in its pack. */
+export function costsAs(product, choice) {
+  const rule = packRule(choice);
+  const last = ruled(product.purchases.map(asInvoiced), rule, product.packNamed).filter((b) => b.unitPrice != null).at(-1)?.unitPrice ?? null;
+  const units = rule.units > 1 ? rule.units : product.packNamed ?? 1, whole = rule.whole || rule.units === 1;
+  return { unit: last == null ? null : whole ? last / units : last, pack: last == null ? null : whole ? last : last * units, units };
 }
 
 /**
@@ -268,18 +296,21 @@ export function buildCatalog(rows, invoices, packs = new Map()) {
   for (const [k, { list, former }] of mergeRenumbered(lines)) {
     list.sort((a, b) => (a.invoiceDate ?? '').localeCompare(b.invoiceDate ?? '') || a.documentId - b.documentId);
     const last = list[list.length - 1];
-    // The owner's choice (owner, 2026-12-18): 1 = the pack whole, N = a pack of N by the unit; else guessed.
+    // The owner's choice ([packRule]); else guessed.
     const chosen = packs.get(last.groupId);
-    const set = [k.split('\u0000')[1], ...former].map((x) => chosen?.get(x)).find((x) => x != null) ?? null;
+    const rule = packRule([k.split('\u0000')[1], ...former].map((x) => chosen?.get(x)).find((x) => x != null));
+    const set = rule == null ? null : rule.whole ? 1 : rule.units;
     const named = [...list].reverse().map((r) => packSize(r.description)).find((x) => x != null) ?? null;
     const invoiced = list.map((r) => ({
       date: r.invoiceDate, quantity: r.quantity, unitPrice: r.unitPrice, documentId: r.documentId, invoiceNumber: r.invoiceNumber, orderNumber: r.orderNumber ?? null,
       amount: r.lineTotal ?? (r.quantity != null && r.unitPrice != null ? round2(r.quantity * r.unitPrice) : null),
     }));
-    const purchases = set == null ? perUnit(invoiced, guessPacks(list)) : set === 1 ? invoiced : splitPacks(invoiced, set, named);
+    const purchases = rule == null ? perUnit(invoiced, guessPacks(list)) : ruled(invoiced, rule, named);
     const priced = purchases.filter((p) => p.unitPrice != null);
     const before = priced.length >= 2 ? priced[priced.length - 2].unitPrice : null;
     const lastPrice = priced.length ? priced[priced.length - 1].unitPrice : null;
+    const packNow = set ?? [...purchases].reverse().find((b) => (b.pack ?? 1) > 1)?.pack ?? 1;
+    const packUnits = rule == null ? packNow : rule.units > 1 ? rule.units : named ?? 1;
     byGroup.get(last.groupId).products.push({
       key: k.split('\u0000')[1],
       formerKeys: former,
@@ -288,8 +319,10 @@ export function buildCatalog(rows, invoices, packs = new Map()) {
       purchases,
       packNamed: named,
       packSet: set,
+      packRule: rule,
       packAsked: named != null || set != null,
-      packNow: set ?? [...purchases].reverse().find((b) => (b.pack ?? 1) > 1)?.pack ?? 1,
+      packNow, // units its packs hold as now counted: 1 = whole
+      packUnits, // units in its pack, also of one sold whole
       lastPrice,
       lastDate: purchases[purchases.length - 1].date,
       totalQuantity: purchases.reduce((s, p) => s + (p.quantity ?? 0), 0),

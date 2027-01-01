@@ -1,5 +1,5 @@
 // Reads the app's database (the phone's Drive backup, opened with sql.js) into plain objects.
-import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=215';
+import { EXCLUDED, PRODUCTS, beforeVat, buildCatalog, checklist, groupFor, linesIncludeVat, normalizeName, normalizeTaxId, parseEntry, parsePeriod, productKey, splitApproved, vatRateFor } from './logic.js?v=216';
 
 const SEPARATOR = '\n';
 /** A delivery note the goods came with: not an order email, a quote, or a file not read as a note (as the phone's InvoiceService). */
@@ -274,13 +274,14 @@ export class Data {
     return notes.length ? { notes, products: buildCatalog(lines, [], this.productPacks())[0].products } : null;
   }
 
-  /** How each product is sold, as the owner chose (phone's v21; owner, 2026-12-18): group -> key -> pack. */
+  /** How each product is sold, as the owner chose (phone's v21; owner, 2026-12-18): group -> key -> {units, byUnit, whole}. */
   productPacks() {
     const out = new Map();
     if (!rows(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name='product_packs'").length) return out;
-    for (const r of rows(this.db, 'SELECT group_id, product_key, pack FROM product_packs')) {
+    // by_unit and whole: from the phone's v25.
+    for (const r of rows(this.db, 'SELECT * FROM product_packs')) {
       if (!out.has(r.group_id)) out.set(r.group_id, new Map());
-      out.get(r.group_id).set(r.product_key, r.pack);
+      out.get(r.group_id).set(r.product_key, { units: r.pack, byUnit: r.by_unit === 1, whole: r.whole === 1 });
     }
     return out;
   }

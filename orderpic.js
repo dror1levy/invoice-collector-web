@@ -1,7 +1,7 @@
 // An order as a table picture (owner, 2026-12-21): the products and how many of each, in the
 // management app's blue and yellow, to copy or send on WhatsApp instead of the words. The phone
 // draws the same picture (OrderImage.kt).
-import { codeText, quantity, sentName } from './orders.js?v=215';
+import { codeText, quantity, sentName } from './orders.js?v=216';
 
 const W = 1080, PAD = 48;
 const FONT = 'Rubik, "Segoe UI", Arial, sans-serif';
@@ -68,10 +68,10 @@ export function drawOrder(supplier, lines, withCodes = false, when = new Date())
     const top = m - (names[i].length * 48 + codeH(i)) / 2;
     names[i].forEach((line, j) => text(line, colName[1], top + 37 + j * 48, 'bold 38px', INK));
     if (codes[i]) text(codes[i], colName[1], top + names[i].length * 48 + 34, '30px', MUTED);
-    if (l.quantity != null) {
+    if (l.sentQuantity != null) {
       round(mid(colQty) - 70, m - 32, 140, 64, 32, YELLOW);
       c.direction = 'ltr';
-      text(quantity(l.quantity), mid(colQty), m + 13, 'bold 36px', INK, 'center');
+      text(quantity(l.sentQuantity), mid(colQty), m + 13, 'bold 36px', INK, 'center');
       c.direction = 'rtl';
     }
     y += rh;

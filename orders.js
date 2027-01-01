@@ -277,12 +277,29 @@ export function stateOf(raw) {
 }
 
 // --- orders -------------------------------------------------------------------------------------
-const lineOf = (report, product, code = product?.sku ?? null) => ({
+const lineOf = (report, product, code = product?.sku ?? null, box = 1) => ({
   report, product, code,
   title: product ? shown(product) : report.text,
   /** What to order: the owner's quantity, else the last purchase's. */
   quantity: report.qty ?? product?.lastQty ?? null,
+  /** Units in its pack at a supplier that counts them ([boxAt]): one pack is asked of it as so many units. */
+  box,
+  /** [quantity] as the supplier counts it. */
+  get sentQuantity() { return this.quantity == null ? null : this.quantity * box; },
 });
+
+/**
+ * Units in [p]'s pack at [sid], when that supplier's invoices count units (owner, 2027-01-01: a box of 25
+ * is ordered from צפניה ברזילי as 25 units, and from הוד והדר as one); else 1. [boxes]: by the products'
+ * ids. A version added by hand goes by the invoiced product it is of.
+ */
+function boxAt(s, p, sid, boxes) {
+  if (!boxes?.size || !p || sid == null) return 1;
+  const there = sid === p.sid ? p : s.sources(p).find((x) => x.sid === sid)?.product;
+  if (!there) return 1;
+  const of = there.manual ? s.products.find((x) => !x.manual && x.sid === there.sid && x.name.trim() === root(there)) : null;
+  return boxes.get(there.id) ?? boxes.get(of?.id) ?? 1;
+}
 
 /** A product's code at [sid]: its own product's there when linked to one of that supplier. */
 function codeAt(s, p, sid) {
@@ -303,8 +320,8 @@ export function invoiceNameAt(s, p, sid) {
   return alike ? [name, ...vals.filter((v) => !normalize(name).split(' ').includes(normalize(v)))].join(' · ') : name;
 }
 
-/** The open reports by supplier (by its title), "out" first; those without a supplier last. [sent]: a line's name in the order, when it is not its title. */
-export function openOrders(s) {
+/** The open reports by supplier (by its title), "out" first; those without a supplier last. [sent]: a line's name in the order, when it is not its title; [boxes]: the packs invoiced by the unit ([boxAt]). */
+export function openOrders(s, boxes = null) {
   const groups = new Map();
   for (const r of s.reports.filter((x) => !x.closed)) {
     const sid = s.reportSupplier(r);
@@ -313,7 +330,7 @@ export function openOrders(s) {
   }
   return [...groups].map(([sid, lines]) => ({
     supplier: s.supplier(sid),
-    lines: lines.map((l) => ({ ...lineOf(l.report, l.product, codeAt(s, l.product, sid)), sent: s.supplier(sid)?.invoiceNames ? invoiceNameAt(s, l.product, sid) : null }))
+    lines: lines.map((l) => Object.assign(lineOf(l.report, l.product, codeAt(s, l.product, sid), boxAt(s, l.product, sid, boxes)), { sent: s.supplier(sid)?.invoiceNames ? invoiceNameAt(s, l.product, sid) : null }))
       .sort((a, b) => ((a.report.level !== 'out') - (b.report.level !== 'out')) || cmp(a.title, b.title)),
   })).sort((a, b) => ((a.supplier == null) - (b.supplier == null)) || cmp(a.supplier?.title ?? '', b.supplier?.title ?? ''));
 }
@@ -351,7 +368,7 @@ export function orderMessage(lines, withCodes = false) {
     t += RLM + '• ' + sentName(l) + RLM;
     const code = withCodes ? codeText(l) : null;
     if (code) t += ' · ' + code + RLM;
-    if (l.quantity != null) t += ` – ${quantity(l.quantity)} יח'` + RLM;
+    if (l.sentQuantity != null) t += ` – ${quantity(l.sentQuantity)} יח'` + RLM;
     t += '\n';
   }
   return t + RLM + 'תודה!';

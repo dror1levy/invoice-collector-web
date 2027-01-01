@@ -11,7 +11,8 @@
 // An invoice that answers no order opens a delivery by itself (owner, 2027-01-01: ordered by phone or on
 // WhatsApp): it is counted by the invoice, and what was ordered stays empty until the owner fills it in. A supplier
 // that is switched off has no goods receipt, but for those the owner opens by hand.
-import { normalize, root, shown, shortName } from './orders.js?v=215';
+import { packsOf, unitsOf } from './logic.js?v=216';
+import { normalize, root, shown, shortName } from './orders.js?v=216';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
@@ -51,14 +52,13 @@ function arrivalsOf(sup, s, aliases) {
       if (b.orderNumber || (b.quantity != null && b.quantity <= 0)) continue;
       if (!out.has(b.documentId)) out.set(b.documentId, new Map());
       const items = out.get(b.documentId);
-      const pack = b.pack ?? 1;
       const was = items.get(unit);
-      const quantity = b.quantity == null ? null : b.quantity / pack;
+      const quantity = packsOf(b), count = unitsOf(b);
       items.set(unit, {
         unit, title: known ? shown(known) : shortName(p.name),
         quantity: was ? (was.quantity == null || quantity == null ? null : was.quantity + quantity) : quantity,
-        units: was ? (was.units == null || b.quantity == null ? null : was.units + b.quantity) : b.quantity,
-        packNow: Math.max(p.packNow ?? 1, was?.packNow ?? 1),
+        units: was ? (was.units == null || count == null ? null : was.units + count) : count,
+        packNow: Math.max(p.packNow ?? 1, b.box ?? 1, was?.packNow ?? 1),
       });
     }
   }
