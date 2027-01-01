@@ -60,7 +60,7 @@ export function dropValues(base, known) {
   return base.replace(/\s*\(([^()]*)\)\s*$/, (m, v) => (restates(v) ? '' : m)).replace(/\s+[-–]\s+([^-–]+)$/, (m, v) => (restates(v) ? '' : m)).trim();
 }
 /** A value as written in names: XXL = 2XL, XXXL = 3XL; 0.6ohm = 0.6Ω, 1Ω = 1.0Ω; final Hebrew letters as others. */
-function canon(t) {
+export function canon(t) {
   let x = String(t).trim().toLowerCase().replace(/[ךםןףץ]/g, (c) => FINALS[c]);
   const r = x.match(/^(\d+(?:\.\d+)?)\s*(?:ohm|ω|Ω)$/i);
   if (r) return `${parseFloat(r[1])}Ω`;

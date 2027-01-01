@@ -337,7 +337,7 @@ export function splitApproved(catalog, approved, aliases = new Map()) {
 
 // The supplier's products a new one may be (ProductMatcher on the phone): the same catalog
 // number, or most of the shorter name's words in the other's.
-const matcherWords = (name) => [...new Set(String(name).toLowerCase().split(/[^\p{L}\p{N}]+/u)
+export const matcherWords = (name) => [...new Set(String(name).toLowerCase().split(/[^\p{L}\p{N}]+/u)
   .filter((w) => w.length >= 2 || (w.length > 0 && /^\d+$/.test(w))))];
 const hasLetter = (w) => /\p{L}/u.test(w);
 const sameWord = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && hasLetter(a) && (a.startsWith(b) || b.startsWith(a)));

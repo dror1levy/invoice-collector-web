@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=211';
-import { Data } from './data.js?v=211';
-import { timeChart } from './charts.js?v=211';
-import * as M from './money.js?v=211';
-import { account, matchAll, merge, parseStatement } from './card.js?v=211';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=211';
-import * as S from './orders.js?v=211';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=211';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=211';
-import * as Pay from './pay.js?v=211';
-import * as R from './rises.js?v=211';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=211';
-import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=211';
-import { drawOrder } from './orderpic.js?v=211';
+import { CONFIG } from './config.js?v=212';
+import { Data } from './data.js?v=212';
+import { timeChart } from './charts.js?v=212';
+import * as M from './money.js?v=212';
+import { account, matchAll, merge, parseStatement } from './card.js?v=212';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=212';
+import * as S from './orders.js?v=212';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=212';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=212';
+import * as Pay from './pay.js?v=212';
+import * as R from './rises.js?v=212';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=212';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=212';
+import { drawOrder } from './orderpic.js?v=212';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=211';
+} from './logic.js?v=212';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -2194,12 +2194,19 @@ function pendingProductCard(s, p, signedIn) {
     .catch((e) => alert(`לא הצלחתי לשמור את ההחלטה: ${e.message}`));
   const box = h('section', { class: 'card new-product' });
   const add = (...xs) => box.append(...xs.flat(Infinity).filter((x) => x != null && x !== false));
+  // The supplier's products added by hand (owner, 2027-01-01): offered and found as those of the invoices.
+  // One already chosen for another new product is not offered again.
+  const list = shopState();
+  const placed = new Set([...state.commands.values()].map((c) => c.inPlaceOf).filter(Boolean));
+  const own = list ? handMade(list, s.groupId).filter((o) => !placed.has(o.id)) : [];
   // Decided already: what was decided, until the phone does it; it can be taken back.
   if (sent) {
     const target = sent.target ? s.products.find((x) => x.key === sent.target) : null;
+    const hand = sent.inPlaceOf ? list?.product(sent.inPlaceOf) : null;
     add(h('div', { class: 'row-title' }, sent.action === 'product_approve' && sent.nick ? sent.nick : p.name),
       sent.action === 'product_approve' && sent.nick ? h('div', { class: 'muted small' }, `בחשבונית: ${p.name}`) : null,
       target ? h('div', { class: 'muted small' }, `צורף אל: ${nameOf(s.groupId, target)}`) : null,
+      hand ? h('div', { class: 'muted small' }, `צורף אל: ${S.shown(hand)}`) : null,
       h('div', { class: 'toolbar' }, commandPill(id), signedIn ? h('button', { class: 'text', type: 'button', onclick: () => cancelCommand(id) }, 'בטל') : null));
     return box;
   }
@@ -2222,16 +2229,30 @@ function pendingProductCard(s, p, signedIn) {
     h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => send('product_merge', { target: target.key }) }, 'צרף למוצר הזה')));
     return box;
   }
-  const similar = similarProducts(p, s.products, (o) => nameOf(s.groupId, o));
-  if (similar.length) add(h('div', { class: 'field-label' }, 'אולי זה אחד מהמוצרים הקיימים:'), similar.map(candidate));
-  if (s.products.length) {
+  const ownLine = (o) => ['נוסף ידנית, עוד לא בחשבונית', o.price != null ? `${money(o.price)} לצרכן` : null].filter(Boolean).join(' · ');
+  const ownThumb = (o) => (o.image ? h('img', { class: 'np-thumb', src: o.image, alt: '', loading: 'lazy' }) : h('span', { class: 'np-thumb' }));
+  const ownCandidate = (o) => h('button', { class: 'np-candidate', type: 'button', onclick: () => { newProducts.picked.set(id, o.id); render(); } },
+    ownThumb(o), h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, S.shown(o)), h('span', { class: 'muted small' }, ownLine(o))));
+  const hand = picked ? own.find((o) => o.id === picked) : null;
+  if (hand) {
+    add(h('div', { class: 'np-picked' }, ownThumb(hand),
+      h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, S.shown(hand)), h('span', { class: 'muted small' }, ownLine(hand))),
+      h('button', { class: 'text', type: 'button', 'aria-label': 'בטל את הבחירה', onclick: () => { newProducts.picked.delete(id); render(); } }, '✕')),
+    // Approved, and the phone puts it in the place of the one added by hand.
+    h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => send('product_approve', { nick: '', inPlaceOf: hand.id, ...(newProducts.packs.has(id) ? { pack: newProducts.packs.get(id) } : {}) }) }, 'צרף למוצר הזה')));
+    return box;
+  }
+  const similar = similarProducts(p, s.products, (o) => nameOf(s.groupId, o)), mayBe = list ? similarByHand(list, p.name, own) : [];
+  if (similar.length || mayBe.length) add(h('div', { class: 'field-label' }, 'אולי זה אחד מהמוצרים הקיימים:'), mayBe.map(ownCandidate), similar.map(candidate));
+  if (s.products.length || own.length) {
     const results = h('div', {});
     const q0 = newProducts.search.get(id);
     const find = (q) => {
       newProducts.search.set(id, q);
       q = q.trim();
       const found = q ? s.products.filter((o) => matches(o, q, nameOf(s.groupId, o))).sort((a, b) => (b.lastDate ?? '').localeCompare(a.lastDate ?? '')).slice(0, 6) : [];
-      results.replaceChildren(...(q && !found.length ? [h('div', { class: 'muted small' }, 'לא נמצא מוצר כזה אצל הספק.')] : found.map(candidate)));
+      const foundOwn = q ? own.filter((o) => foundByHand(list, o, q)).slice(0, 6) : [];
+      results.replaceChildren(...(q && !found.length && !foundOwn.length ? [h('div', { class: 'muted small' }, 'לא נמצא מוצר כזה אצל הספק.')] : [...foundOwn.map(ownCandidate), ...found.map(candidate)]));
     };
     if (q0 == null) add(h('button', { class: 'text', type: 'button', onclick: () => { newProducts.search.set(id, ''); render(); } }, '🔍 חפש מוצר אחר של הספק'));
     else {
@@ -3327,7 +3348,7 @@ async function loadPending() {
     const commands = await driveList("appProperties has { key='role' and value='command' } and trashed=false", 'id,appProperties');
     state.commands = new Map();
     await Promise.all(commands.map(async (c) => {
-      try { const o = await (await drive(`${DRIVE}/${c.id}?alt=media`)).json(); state.commands.set(o.file, { id: c.id, action: o.action, nick: o.nick, target: o.target }); } catch { /* skip */ }
+      try { const o = await (await drive(`${DRIVE}/${c.id}?alt=media`)).json(); state.commands.set(o.file, { id: c.id, action: o.action, nick: o.nick, target: o.target, inPlaceOf: o.inPlaceOf }); } catch { /* skip */ }
     }));
     render();
   } catch (e) {

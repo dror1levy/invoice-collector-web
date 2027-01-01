@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf } from './orders.js?v=211';
-import { byHand, isSized, lineOf, markOf, rowsOf, siblings, sizeLines } from './rows.js?v=211';
+import { stateOf } from './orders.js?v=212';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=212';
 
 const attrTypes = [{ name: 'מידה', values: ['S', 'M', 'L', '3XL'] }, { name: 'צבע', values: ['שחור', 'זית'] }];
 const size = (id, s, x = {}) => ({ id, sid: '36', name: `GN ANGEL ${s}`, nick: 'מעיל ANGEL', series: 'מעיל ANGEL', cat: 'ציוד', attrs: { 'מידה': s, 'צבע': 'שחור' }, ...x });
@@ -48,4 +48,14 @@ test('a price an employee wrote waits beside the product, also one linked into a
   const s = state([size('m', 'M', { price: 300, ask: { price: 349, by: 'נועה', at: 5, line: 'מעיל ANGEL' } }), size('l', 'L', { ask: null }), { id: 'x', sid: '36', name: 'כפפות', sameAs: 'm', ask: { price: 10, by: 'אורי', at: 6 } }]);
   assert.deepEqual(s.products.map((p) => p.ask), [{ price: 349, by: 'נועה', at: 5, line: 'מעיל ANGEL' }, null]);
   assert.equal(s.linked[0].ask.line, '');
+});
+
+test('a size added by hand is offered for the invoice\'s product that says it, and found by its line\'s names', () => {
+  const s = state([size('36:m', 'M', { aliases: ['מעיל חורף'] }), size('m:l', 'L', { name: 'מעיל ANGEL (L)' }), size('m:3', '3XL', { name: 'מעיל ANGEL (3XL)' }), { id: 'm:f', sid: '36', name: 'פנס ראש נטען' }, size('m:o', 'L', { sid: '24' })]);
+  const c = handMade(s, 36);
+  assert.deepEqual(c.map((p) => p.id), ['m:l', 'm:3', 'm:f']);
+  assert.deepEqual(similarByHand(s, 'GN ANGEL XXXL - 87088 שחור', c).map((p) => p.id), ['m:3']);
+  assert.deepEqual(similarByHand(s, 'GN ANGEL XXXL - 87088 זית', c), []);
+  assert.deepEqual(similarByHand(s, 'פנס ראש נטען USB', c).map((p) => p.id), ['m:f']);
+  assert.deepEqual(c.filter((p) => foundByHand(s, p, 'חורף 3xl')).map((p) => p.id), ['m:3']);
 });

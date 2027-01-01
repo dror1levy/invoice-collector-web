@@ -4,7 +4,8 @@
 //
 // An item is one product: {bought: as the invoices know it, shared: as the shared list does (a product
 // of S.stateOf), name, supplier, groupId}; one of the two may be null. One added by hand is on no invoice.
-import { normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=211';
+import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=212';
+import { matcherScore, matcherWords } from './logic.js?v=212';
 
 /** The model [p] is a size or color of; null for a product with none: flavors stay a row each. */
 const modelOf = (p) => (p?.attrVals?.length && p.series ? `${p.series}|${p.cat}` : null);
@@ -97,3 +98,32 @@ export function sizeLines(types, list) {
   }
   return [...lines].map(([title, chips]) => ({ title, chips }));
 }
+
+// --- a new product of an invoice, and those added by hand it may be (HandMade.kt; owner, 2027-01-01) ---
+const wordsIn = (t) => String(t).split(/[\s()[\],/·|\-–]+/).filter(Boolean).map(canon).filter(Boolean);
+const says = (w, v) => w === v || (w.length > 2 && w.endsWith('ה') && w.slice(0, -1) === v);
+
+/** The products of the supplier [sid] added by hand. */
+export const handMade = (s, sid) => byHand(s, String(sid), new Set(), true);
+
+/**
+ * Those of [candidates] the invoice's [name] may be, the likeliest first. A size or a color only when
+ * the name says it, by the words of its whole line: the invoice writes "HALF ZIPPER 38", the size
+ * added is "חולצת מיקרופליס (38)", and its other sizes know both.
+ */
+export function similarByHand(s, name, candidates, limit = 3) {
+  const said = wordsIn(name), values = s.attrTypes.flatMap((t) => t.values).map(canon);
+  const own = [...new Set(said.filter((w) => !/\d/.test(w) && !values.some((v) => says(w, v))))];
+  const score = (p) => {
+    if (!p.attrVals.length) return Math.max(...[p.name, shown(p)].map((n) => matcherScore(matcherWords(name), matcherWords(n))));
+    if (!own.length || !p.attrVals.every((v) => said.some((w) => says(w, canon(v))))) return 0;
+    const theirs = new Set(lineOf(s, p).flatMap((x) => wordsIn(`${x.name} ${x.nick} ${x.series}`)));
+    const n = own.filter((w) => theirs.has(w)).length;
+    // The very size comes before a name that only sounds alike.
+    return n ? n / own.length + 1 : 0;
+  };
+  return candidates.map((p) => [p, score(p)]).filter(([p, x]) => x >= (p.attrVals.length ? 1.5 : 0.5)).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([p]) => p);
+}
+
+/** Whether the search [q] finds [p], added by hand: also by the other names its line is known by ("מיקרופליז"). */
+export const foundByHand = (s, p, q) => matches({ ...p, aliases: [...p.aliases, ...p.attrVals, ...lineOf(s, p).flatMap((x) => x.aliases)] }, q);
