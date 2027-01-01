@@ -1318,6 +1318,9 @@ button.primary.rcv-again { background: #2E7D32; color: #fff; } button.text.rcv-a
 .rcv-table tfoot td { height: 44px; background: var(--neutral-bg); font-weight: 600; } .rcv-table tfoot td:first-child { padding-inline-start: 12px; }
 .rcv-step { display: flex; align-items: center; justify-content: center; } .rcv-step button { width: 36px; height: 44px; flex: none; border: 0; background: none; color: var(--primary); font: inherit; font-size: 24px; font-weight: 700; line-height: 1; padding: 0; cursor: pointer; }
 .rcv-step input { width: 44px; height: 40px; box-sizing: border-box; flex: none; padding: 0; text-align: center; font: inherit; font-size: 17px; font-weight: 700; border: 2px solid var(--primary); border-radius: 10px; background: var(--surface); color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .rcv-step input::-webkit-inner-spin-button { appearance: none; }
+.rcv-table .was input { width: 46px; height: 40px; box-sizing: border-box; padding: 0; text-align: center; font: inherit; font-size: 17px; font-weight: 700; border: 1.5px dashed var(--ink-2); border-radius: 10px; background: var(--surface); color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .rcv-table .was input::-webkit-inner-spin-button { appearance: none; }
+.rcv-add { display: flex; flex-direction: column; gap: 10px; } .rcv-add label { display: flex; flex-direction: column; gap: 4px; } .rcv-add input { height: 44px; box-sizing: border-box; padding: 0 12px; font: inherit; border: 1px solid var(--grid); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.rcv-pages { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; } .rcv-pages h3 { flex-basis: 100%; margin: 0; font-size: 15px; } .rcv-pages figure { margin: 0; } .rcv-pages a { display: grid; place-items: center; width: 110px; height: 140px; border: 1px solid var(--grid); border-radius: 10px; overflow: hidden; } .rcv-pages img { width: 100%; height: 100%; object-fit: cover; } .rcv-pages figcaption { font-size: 12px; margin-top: 4px; }
 .rcv-main-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 @media (min-width: 600px) { .rcv-table .q { width: 104px; } .rcv-table .in { width: 156px; } .rcv-table .rcv-step input { width: 56px; } }
 .rcv-foot { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px -12px 0; }
@@ -1369,3 +1372,8 @@ select.op-who.none { background: none; border-bottom: 1px dashed #9AA0AE; } .op-
 .sl-bars b { font-size: 12px; font-weight: 600; min-height: 18px; white-space: nowrap; }
 .sl-bars i { width: 100%; max-width: 30px; background: var(--primary); border-radius: 4px 4px 0 0; }
 .sl-bars span { width: 100%; text-align: center; border-top: 1px solid var(--grid); padding-top: 4px; font-size: 12.5px; color: var(--ink-2); }
+
+/* A supplier's orders (owner, 2027-01-01). */
+.past-repeat { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .past-repeat:disabled { cursor: default; color: inherit; opacity: 1; }
+.past-short { color: var(--danger, #8C1D18); font-weight: 600; white-space: nowrap; }
+.past-back { display: inline-block; padding: 6px 0; font-size: 15px; } .past-say { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; } .past-say .pill { font-size: 16px; }

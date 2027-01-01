@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compares, stateOf } from './orders.js';
-import { billsToSend, gotOf, leftOf, markOf, modelsOf, receiving, shortOf, verdictOf } from './receiving.js';
+import { billsToSend, gotOf, leftOf, markOf, modelsOf, ownDelivery, receiving, shortOf, verdictOf } from './receiving.js';
 
 const at = (day, hour = '10:00') => Date.parse(`${day}T${hour}:00+02:00`);
 const NOW = at('2026-12-26');
@@ -146,14 +146,16 @@ test('an invoice whose lines were not read says so, and blames nothing', () => {
   assert.deepEqual([d.unread.number, told(d), d.state], ['N1', ['m: 10/-/- waiting'], 'waiting']);
 });
 
-test('a supplier whose invoices never list products, or whose comparison is off: ordered against what came', () => {
+test('a supplier whose invoices never list products: ordered against what came; one that is switched off: nothing, unless opened by hand', () => {
   const blind = supplier([['2026-12-22', {}]]);
   const reports = [ordered('m', '1:mango', 10, '2026-12-20')];
   assert.deepEqual([run(reports, blind).deliveries[0].compares, run(reports, blind).deliveries[0].state], [false, 'waiting']);
   assert.deepEqual(told(withReceipts(reports, [came('2026-12-20', { m: 7 })], {}, blind).deliveries[0]), ['m: 10/-/7 missing3']);
   const off = [ordered('x', undefined, 5, '2026-12-20', { sid: '3', sentTo: '3', text: 'נייר' }), ordered('n', undefined, 5, '2026-12-01', { sid: '3', sentTo: '3', text: 'שקיות' })];
   const r = run(off, supplier([['2026-12-22', { paper: 5 }]], { groupId: 3, title: 'גואה' }));
-  assert.deepEqual(r.deliveries.map((d) => [d.id, d.compares, d.invoices.length]), [['3_2026-12-20', false, 0]]);
+  assert.deepEqual([r.deliveries, r.off.map((d) => [d.id, d.titles])], [[], [['3_2026-12-20', ['נייר']], ['3_2026-12-01', ['שקיות']]]]);
+  const hand = receiving(state(off), [], new Map(), NOW, [{ id: '3_2026-12-20', day: '2026-12-20', opened: 1 }, { id: '3:m5_2026-12-26', day: '2026-12-26', opened: 1 }]);
+  assert.deepEqual(hand.deliveries.map((d) => [d.id, d.state, d.rows.length, d.fills]), [['3:m5_2026-12-26', 'waiting', 0, true], ['3_2026-12-20', 'waiting', 1, false]]);
 });
 
 test('credits and order emails are not goods that came', () => {
@@ -343,4 +345,53 @@ test('a note read by the phone counts before this copy has it, and is known as o
   const bill = { number: 'T7', date: '2026-12-20', docs: [-7], note: true, rows: [{ key: 'g', title: 'ענבים', qty: 6 }] };
   const d = withReceipts([ordered('g', '1:grape', 8, '2026-12-18')], [{ id: '1_2026-12-18', bill }], {}, NONE).deliveries[0];
   assert.deepEqual([told(d), d.invoices[0].note], [['g: 8/6/- billLess2'], true]);
+});
+
+// --- an invoice that answers no order opens a delivery (owner, 2027-01-01) ---
+const LATE = at('2027-01-03');
+const late = (reports, receipts, moves, ...suppliers) => receiving(state(reports), suppliers, new Map(), LATE, receipts, moves);
+const OWN = '1:b100_2027-01-01';
+
+test('an invoice with no order opens a delivery: what was ordered is not known, and nothing is wrong', () => {
+  const inv = supplier([['2027-01-01', { apple: 5, grape: 3 }]]), r = late([], [], {}, inv), [d] = r.deliveries;
+  assert.deepEqual([d.id, d.byBill, d.state, told(d), d.rows.map((x) => x.unknown)], [OWN, true, 'waiting', ['u:1:apple: -/5/- asOrdered', 'u:1:grape: -/3/- asOrdered'], [true, true]]);
+  assert.deepEqual(billsToSend(r, []), [{ id: OWN, number: 'N0', date: '2027-01-01', docs: [100], rows: [{ key: 'u:1:apple', title: 'הורייזון תפוח', qty: 5 }, { key: 'u:1:grape', title: 'הורייזון ענבים', qty: 3 }] }]);
+  const counted = late([], [{ id: OWN, day: '2027-01-01', came: { by: 'נועה', at: LATE, items: [{ key: 'u:1:apple', title: 'x', qty: 4 }, { key: 'u:1:grape', title: 'x', qty: 3 }] } }], {}, inv).deliveries[0];
+  assert.deepEqual([counted.state, told(counted)], ['problem', ['u:1:apple: -/5/4 charged1', 'u:1:grape: -/3/3 ok']]);
+});
+
+test('no delivery by an old invoice, a supplier switched off, or one whose order it answers', () => {
+  assert.deepEqual(late([], [], {}, supplier([['2026-12-31', { apple: 5 }]])).deliveries, []);
+  assert.deepEqual(late([], [], {}, supplier([['2027-01-01', { paper: 5 }]], { groupId: 3, title: 'גואה' })).deliveries, []);
+  const r = late([ordered('a', '1:apple', 5, '2026-12-30')], [{ id: OWN, day: '2027-01-01', bill: { rows: [{ key: 'u:1:apple', title: 'x', qty: 5 }], docs: [100] } }], {}, supplier([['2027-01-01', { apple: 5 }]]));
+  assert.deepEqual(r.deliveries.map((d) => d.id), ['1_2026-12-30']);
+  // It was told as a delivery of its own before: no more.
+  assert.deepEqual(billsToSend(r, [{ id: OWN, bill: { rows: [], docs: [100] } }]).at(-1), { id: OWN, rows: null });
+});
+
+test('what was ordered, filled in afterwards, is compared as any order; the next invoice opens its own', () => {
+  const filled = (id, pid, sentQty) => ordered(id, pid, sentQty, '2027-01-01', { delivery: OWN });
+  const r = late([filled('a', '1:apple', 8), filled('b', '1:berry', 2)], [{ id: OWN, day: '2027-01-01', bill: { rows: [], docs: [100] } }], {},
+    supplier([['2027-01-01', { apple: 5, grape: 3 }], ['2027-01-02', { apple: 3, mango: 1 }]]));
+  assert.deepEqual([told(of(r, '2027-01-01', '1:b100')), of(r, '2027-01-01', '1:b100').state], [['a: 8/5/- billLess3', 'b: 2/0/- notOnInvoice', 'u:1:grape: -/3/- asOrdered'], 'problem']);
+  assert.deepEqual(told(of(r, '2027-01-02', '1:b101')), ['u:1:apple: -/3/- asOrdered', 'u:1:mango: -/1/- asOrdered']);
+});
+
+test('a delivery note opens it, and its invoice goes on with the same one', () => {
+  const inv = supplier([['2027-01-02', { apple: 5 }]]);
+  inv.invoices[0].notes = [{ id: 7, date: '2027-01-01', goods: true }];
+  const rec = { id: '1:n7_2027-01-01', day: '2027-01-01', bill: { rows: [{ key: 'u:1:apple', title: 'x', qty: 5 }], docs: [-7], note: true } };
+  assert.deepEqual(late([], [rec], {}, inv).deliveries.map((d) => [d.id, d.invoices[0].documentId]), [['1:n7_2027-01-01', 100]]);
+});
+
+test('the owner says it is not of the order it was matched to: a delivery of its own', () => {
+  const inv = supplier([['2027-01-02', { apple: 5 }]]), id = ownDelivery('1', { documentId: 100, date: '2027-01-02' });
+  const r = late([ordered('a', '1:apple', 5, '2026-12-30')], [], { 100: id }, inv);
+  assert.deepEqual(r.deliveries.map((d) => [d.id, told(d)]), [[id, ['u:1:apple: -/5/- asOrdered']], ['1_2026-12-30', ['a: 5/-/- waiting']]]);
+});
+
+test('an order on its way and an invoice with nothing of it: two deliveries, unless the order was written by hand', () => {
+  const inv = supplier([['2027-01-02', { grape: 5 }]]);
+  assert.deepEqual(late([ordered('a', '1:apple', 5, '2026-12-30')], [], {}, inv).deliveries.map((d) => [d.id, d.state]), [['1:b100_2027-01-02', 'waiting'], ['1_2026-12-30', 'waiting']]);
+  assert.deepEqual(late([ordered('t', null, 5, '2026-12-30', { text: 'סגול קטן' })], [], {}, inv).deliveries.map((d) => d.id), ['1_2026-12-30']);
 });

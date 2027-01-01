@@ -1056,6 +1056,8 @@
     .gd-table td b { display: grid; place-items: center; min-height: 38px; border-radius: 10px; font-weight: 600; } .gd-table .none { color: var(--ink-2); font-weight: 400; }
     .gd-table .short b, .gd-table .short input { background: #F9DEDC; color: #8C1D18; } .gd-table .over b, .gd-table .over input { background: #D6E6F5; color: #1D4A73; }
     html.dark .gd-table .short b, html.dark .gd-table .short input { background: #6B1A16; color: #F9DEDC; } html.dark .gd-table .over b, html.dark .gd-table .over input { background: #1B3A57; color: #B9D6F2; }
+    .gd-table .was input { width: 44px; height: 40px; box-sizing: border-box; text-align: center; font: inherit; font-size: 17px; font-weight: 700; padding: 0; border: 1.5px dashed var(--ink-2); border-radius: 10px; background: var(--surface); color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .gd-table .was input::-webkit-inner-spin-button { appearance: none; }
+    .gd-pages { display: flex; flex-wrap: wrap; gap: 10px; } .gd-page { display: flex; flex-direction: column; align-items: center; } .gd-page > button:first-child { width: 96px; height: 124px; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface-2); } .gd-page > button.big { width: min(100%, 420px); height: auto; } .gd-page img { width: 100%; height: 100%; object-fit: cover; display: block; } .gd-page > button.big img { object-fit: contain; }
     .gd-step { display: flex; align-items: center; justify-content: center; } .gd-step button { width: 34px; height: 44px; flex: none; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; font-size: 24px; line-height: 1; padding: 0; }
     .gd-step input { width: 44px; height: 40px; box-sizing: border-box; flex: none; text-align: center; font: inherit; font-size: 17px; font-weight: 800; padding: 0; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .gd-step input::-webkit-inner-spin-button { appearance: none; }
     .gd-table tfoot td { height: 44px; background: var(--surface-2); font-size: 15px; } .gd-table tfoot td:first-child { text-align: start; padding-inline-start: 10px; }
@@ -1349,9 +1351,9 @@
         return structuredClone(await ops[op](me, body));
       }
       // What came of them; a photo is "read" as a little less.
-      if (['deliveries', 'arrived', 'billPhoto', 'bills'].includes(op)) {
+      if (['deliveries', 'arrived', 'billPhoto', 'bills', 'wasOrdered', 'deliveryOpen', 'pageAdd', 'pageOff', 'pageFile'].includes(op)) {
         const saved = JSON.parse(localStorage.getItem('dev-goods') ?? '{}');
-        const disk = { async save() { return `f${Math.random()}`; }, async load() { return new Uint8Array(); }, async remove() {} };
+        const disk = { async save(b) { const p = `f${Math.random()}`; (window.devFiles ??= new Map()).set(p, b); return p; }, async load(p) { return window.devFiles?.get(p) ?? new Uint8Array(); }, async remove() {} };
         const ops = G.deliveryOps(G.memoryDeliveries(saved, async () => sentNow, async () => goodsCat, () => localStorage.setItem('dev-goods', JSON.stringify(saved))), disk,
           async (files, d) => { await new Promise((ok) => setTimeout(ok, 1500)); if (localStorage.getItem('dev-goods-fail')) throw new Error('quota'); return { isInvoice: true, number: '77', date: null, items: d.lines.slice(0, 2).map((l, i) => ({ name: l.title, qty: l.qty - i, line: i, product: -1 })) }; },
           (x) => x.compare, async (t, b) => console.log('owner told:', t, b));
@@ -1388,7 +1390,7 @@
 
     // --- looking as an employee (owner, 2027-01-01) ---------------------------------------------------
     /** cloud/stock/view.js VIEW_OPS. */
-    const VIEW_READS = new Set(['init', 'day', 'debts', 'debt', 'shifts', 'requests', 'request', 'count', 'tasks', 'deliveries', 'myMessages', 'myHistory', 'openings', 'together']);
+    const VIEW_READS = new Set(['init', 'day', 'debts', 'debt', 'shifts', 'requests', 'request', 'count', 'tasks', 'deliveries', 'myMessages', 'myHistory', 'openings', 'pageFile', 'together']);
     /** What the page does by itself, with nobody asking: left out without a word. */
     const VIEW_QUIET = new Set(['payFresh', 'pushOn', 'alias']);
     const VIEW_STOP = 'בצפייה אי אפשר לבצע פעולות.';
@@ -2298,7 +2300,7 @@
       finally { s.busy = false; }
     }
 
-    const isOrdered = (r) => r.closed && r.orderedAt;
+    const isOrdered = (r) => r.closed && r.orderedAt && !r.delivery;
     function reportRow(r) {
       const p = product(r.pid);
       const ordered = isOrdered(r);
@@ -5757,8 +5759,12 @@
     // --- goods on their way (owner, 2026-12-26; cloud/stock/deliveries.js) -----------------------------
     // Each order sent to a supplier, until someone marks what came of it. It is counted by the supplier's
     // invoice when that is in already (it usually comes first), or once it is photographed here, else by
-    // the order. No prices here.
+    // the order. No prices here. An invoice of goods ordered by phone is here too, with nothing known of the order;
+    // and one the owner opened by hand, where the products and both numbers are typed here (owner, 2027-01-01).
+    const sameGoods = (a, b) => [a, b].map((x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')).every((x, _, l) => x === l[0]);
     const goodsName = (d) => d.title || 'ספק לא ידוע';
+    /** What opened it: an order, its invoice, or the owner. */
+    const goodsFrom = (d) => (d.byBill ? `לפי ${d.bill?.note ? 'תעודת משלוח' : 'חשבונית'} מ-${ddmm(d.day)}` : d.byHand ? `נפתח ב-${ddmm(d.day)}` : `הוזמן ב-${ddmm(d.day)}`);
     const goodsOf = (id) => [...(s.goods?.open ?? []), ...(s.goods?.done ?? [])].find((d) => d.id === id);
     /** The product's name as this page shows it, else as the order had it. */
     const goodsTitle = (x) => { const p = x.pid ? s.data?.products.find((y) => y.id === x.pid || y.same?.includes(x.pid)) : null; return p ? shown(p) : x.title; };
@@ -5785,7 +5791,7 @@
     /** What the delivery is counted by: a delivery note until its invoice comes (owner, 2026-12-28). */
     const paperOf = (d) => (d.bill?.note ? { the: 'תעודת המשלוח', col: 'תעודת משלוח', only: 'רק בתעודה', not: 'לא בתעודה' } : { the: 'החשבונית', col: 'חשבונית', only: 'רק בחשבונית', not: 'לא בחשבונית' });
     /** The invoice may come after the count was saved (owner, 2026-12-26): it can still be photographed. */
-    const goodsLate = (d) => d.done && (!d.bill || d.bill.note) && (!d.photo || (d.photo.failed && d.photo.more));
+    const goodsLate = (d) => d.done && !d.pages && (!d.bill || d.bill.note) && (!d.photo || (d.photo.failed && d.photo.more));
     /** Opens a delivery to count: as it was marked before (what only the invoice added since is not known), else all of it as expected. */
     function goodsCount(d) {
       const was = new Map((d.came?.items ?? []).map((i) => [i.key, i.qty]));
@@ -5794,7 +5800,9 @@
         // [d] as it is now: a reading that ends meanwhile doesn't change the numbers under one's hands.
         id: d.id, step: 'count', d,
         counts: Object.fromEntries([...d.expected.map((x) => [x.key, was.has(x.key) ? was.get(x.key) : d.came ? null : x.qty]), ...d.absent.map((x) => [x.key, was.get(x.key) ?? 0])]),
-        others: (d.came?.items ?? []).filter((i) => !known.has(i.key)).map((i) => ({ title: i.title, pid: i.key.startsWith('u:') ? i.key.slice(2) : null, qty: i.qty })),
+        others: (d.came?.items ?? []).filter((i) => !known.has(i.key)).map((i) => ({ title: i.title, pid: i.key.startsWith('u:') ? i.key.slice(2) : null, qty: i.qty, ordered: null })),
+        // Opened by hand: what was ordered is typed here too, by what the owner sent.
+        was: d.byHand ? Object.fromEntries([...d.expected.map((x) => [x.key, x.ordered ?? null]), ...d.absent.map((x) => [x.key, x.qty])]) : null,
       };
       render(); scrollTo(0, 0);
     }
@@ -5802,18 +5810,18 @@
       const d = goodsOf(s.gd.id);
       return h('div', { class: 'gd-head' },
         h('button', { 'aria-label': 'חזרה', onclick: () => { s.gd = null; render(); }, html: tabler('M9 6l6 6l-6 6') }),
-        h('div', {}, h('h1', {}, d ? goodsName(d) : ''), d ? h('small', {}, `הוזמן ב-${ddmm(d.day)}`) : null));
+        h('div', {}, h('h1', {}, d ? goodsName(d) : ''), d ? h('small', {}, goodsFrom(d)) : null));
     }
     function goodsCard(d) {
       const n = d.expected.length;
       return h('div', { class: 'card gd-card' },
-        h('div', { class: 'gd-top' }, h('h2', {}, goodsName(d)), h('span', {}, `הוזמן ב-${ddmm(d.day)}`)),
-        h('div', {}, d.bill ? (n === 1 ? 'מוצר אחד אמור להגיע' : `${n} מוצרים אמורים להגיע`) : n === 1 ? 'הוזמן מוצר אחד' : `הוזמנו ${n} מוצרים`),
+        h('div', { class: 'gd-top' }, h('h2', {}, goodsName(d)), h('span', {}, goodsFrom(d))),
+        h('div', {}, d.byHand && !n ? 'רושמים כאן מה הגיע וכמה' : d.bill ? (n === 1 ? 'מוצר אחד אמור להגיע' : `${n} מוצרים אמורים להגיע`) : n === 1 ? 'הוזמן מוצר אחד' : `הוזמנו ${n} מוצרים`),
         // A supplier whose invoices list no products is always counted by the order: nothing to say of the invoice.
-        !d.compares ? null : d.bill ? h('span', { class: 'gd-tag in' }, d.bill.note ? 'תעודת המשלוח במערכת, סופרים לפיה' : d.bill.photo ? 'החשבונית כבר צולמה' : 'החשבונית במערכת, לא צריך לצלם') : h('span', { class: 'gd-tag' }, d.photo ? 'החשבונית צולמה ולא נקראה, סופרים לפי ההזמנה' : 'אין חשבונית. אם יש בארגז, מצלמים'),
+        d.pages ? (d.pages.length ? h('span', { class: 'gd-tag in' }, 'הדף של הספק צולם') : null) : !d.compares ? null : d.bill ? h('span', { class: 'gd-tag in' }, d.bill.note ? 'תעודת המשלוח במערכת, סופרים לפיה' : d.bill.photo ? 'החשבונית כבר צולמה' : 'החשבונית במערכת, לא צריך לצלם') : h('span', { class: 'gd-tag' }, d.photo ? 'החשבונית צולמה ולא נקראה, סופרים לפי ההזמנה' : 'אין חשבונית. אם יש בארגז, מצלמים'),
         h('div', { class: 'gd-acts' },
           // "All of it came" is only inside, after the products were seen (owner, 2026-12-26).
-          d.bill || d.photo ? h('button', { class: 'dark', onclick: () => goodsCount(d) }, 'לבדוק מוצרים')
+          d.bill || d.photo || d.pages ? h('button', { class: 'dark', onclick: () => goodsCount(d) }, d.byHand && !n ? 'לרשום מוצרים' : 'לבדוק מוצרים')
             : h('button', { class: 'dark', onclick: () => { s.gd = { id: d.id, step: 'bill' }; render(); scrollTo(0, 0); } }, 'חשבונית וספירה')));
     }
     function renderGoods() {
@@ -5826,7 +5834,7 @@
         return s.gd.step === 'bill' ? goodsBill(d) : s.gd.step === 'reading' ? goodsReading(d) : s.gd.step === 'saved' ? goodsSaved(d) : goodsCounting();
       }
       return [
-        ...(g.open.length ? g.open.map(goodsCard) : [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, 'אין סחורה בדרך'), h('p', {}, 'כל הזמנה שנשלחת לספק תופיע כאן. כשהארגז מגיע, מצלמים את החשבונית ומסמנים מה הגיע.'))]),
+        ...(g.open.length ? g.open.map(goodsCard) : [h('div', { class: 'gd-mid' }, BILL_ART(), h('h2', {}, 'אין סחורה בדרך'), h('p', {}, 'כל הזמנה שנשלחת לספק וכל חשבונית שמתקבלת ממנו יופיעו כאן. כשהארגז מגיע, מצלמים את החשבונית ומסמנים מה הגיע.'))]),
         ...(g.done.length ? [h('h2', { class: 'gd-h' }, 'הגיע לאחרונה'), ...g.done.flatMap((d) => [h('button', { class: 'gd-done', onclick: () => goodsCount(d) },
           h('i', {}, '✓'), h('span', {}, h('b', {}, goodsName(d)),
             h('span', {}, `${!d.came.differences ? 'הכול הגיע' : d.came.differences === 1 ? 'הבדל אחד' : `${d.came.differences} הבדלים`}, ${d.came.mine ? 'סימנת' : `סימן ${d.came.by}`}, ${when(d.came.at)}`)),
@@ -5888,11 +5896,13 @@
       const isBilled = !!d.bill, paper = paperOf(d);
       // Ordered, on the invoice, came: [ordered] null: not ordered, [billed] null: not on an invoice; '?' where the number is not known.
       const cell = (v, cls) => h('td', { class: `q ${cls ?? ''}` }, h('b', { class: v == null ? 'none' : null }, v ?? '–'));
-      const row = (x, title, note, { ordered, billed }, qty, set) => {
-        const less = (a, b) => typeof a === 'number' && typeof b === 'number' && a < b, due = isBilled ? billed ?? 0 : ordered ?? 0;
+      const wasCell = (title, v, set) => h('td', { class: 'q was' }, h('input', { type: 'number', inputmode: 'decimal', min: '0', 'aria-label': `כמה הוזמן: ${title}`, value: v ?? '', onfocus: (e) => e.target.select(),
+        onchange: (e) => { set(e.target.value === '' ? null : Math.max(0, +e.target.value || 0)); render(); } }));
+      const row = (x, title, note, { ordered, billed, setWas, unknown }, qty, set) => {
+        const less = (a, b) => typeof a === 'number' && typeof b === 'number' && a < b, due = isBilled ? billed ?? 0 : ordered ?? (gd.was ? null : 0);
         return h('tr', {},
           h('th', { scope: 'row' }, h('div', {}, goodsPic(x), h('div', {}, goodsLink(x, title), note ? h('small', { style: 'display:block' }, note) : null))),
-          cell(ordered), isBilled ? cell(billed, less(billed, ordered) ? 'short' : less(ordered ?? 0, billed) ? 'over' : null) : null,
+          setWas ? wasCell(title, ordered, setWas) : cell(unknown ? '' : ordered), isBilled ? cell(billed, less(billed, ordered) ? 'short' : !unknown && less(ordered ?? 0, billed) ? 'over' : null) : null,
           h('td', { class: `in ${less(qty, ordered) || less(qty, due) ? 'short' : less(due, qty) ? 'over' : ''}` }, h('div', { class: 'gd-step' },
             h('button', { 'aria-label': `פחות ${title}`, onclick: () => { set(step(qty, -1)); render(); } }, '−'),
             // A long way to go is typed: 40 presses for a box of 48 are too many.
@@ -5900,25 +5910,27 @@
               onchange: (e) => { const v = e.target.value === '' ? null : Math.max(0, +e.target.value || 0); set(v); render(); } }),
             h('button', { 'aria-label': `עוד ${title}`, onclick: () => { set(step(qty, 1)); render(); } }, '+'))));
       };
-      const isOff = (x) => gd.counts[x.key] != null && x.qty != null && gd.counts[x.key] !== x.qty;
-      const off = d.expected.filter(isOff).length + d.absent.filter((x) => gd.counts[x.key]).length + gd.others.filter((o) => o.qty).length;
+      const dueOf = (x) => (gd.was ? gd.was[x.key] : x.qty);
+      const isOff = (x) => gd.counts[x.key] != null && dueOf(x) != null && gd.counts[x.key] !== dueOf(x);
+      const off = d.expected.filter(isOff).length + d.absent.filter((x) => gd.counts[x.key]).length + gd.others.filter((o) => o.qty && (!gd.was || (o.ordered != null && o.ordered !== o.qty))).length;
       const total = (list) => Math.round(list.reduce((t, q) => t + (+q || 0), 0) * 100) / 100;
       const table = () => h('table', { class: 'gd-table' },
-        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'מוצר'), h('th', { scope: 'col', class: 'q' }, 'הוזמן', h('small', {}, ddmm(d.day))),
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'מוצר'), h('th', { scope: 'col', class: 'q' }, 'הוזמן', gd.was ? h('small', {}, 'אם ידוע') : d.byBill ? null : h('small', {}, ddmm(d.day))),
           isBilled ? h('th', { scope: 'col', class: 'q' }, paper.col, d.bill.number ? h('small', {}, d.bill.number) : null) : null, h('th', { scope: 'col', class: 'in' }, 'הגיע', h('small', {}, 'מתקנים כאן')))),
         h('tbody', {},
-          d.expected.map((x) => row(x, goodsTitle(x), x.extra ? paper.only : null, { ordered: x.extra ? null : x.ordered ?? '?', billed: x.qty ?? '?' }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
+          d.expected.map((x) => row(x, goodsTitle(x), x.extra ? paper.only : null, gd.was ? { ordered: gd.was[x.key], setWas: (v) => { gd.was[x.key] = v; } } : { ordered: x.extra || x.unknown ? null : x.ordered ?? '?', unknown: x.unknown, billed: x.qty ?? '?' }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
           d.absent.map((x) => row(x, goodsTitle(x), paper.not, { ordered: x.qty ?? '?', billed: 0 }, gd.counts[x.key], (v) => { gd.counts[x.key] = v; })),
-          gd.others.map((o, i) => row(o, o.pid ? goodsTitle(o) : o.title, 'נוסף בספירה', { ordered: null, billed: null }, o.qty, (v) => { if (v === 0) gd.others.splice(i, 1); else o.qty = v; }))),
-        h('tfoot', {}, h('tr', {}, h('td', {}, 'סה"כ יחידות'), h('td', { class: 'q' }, total([...d.expected.map((x) => x.ordered), ...d.absent.map((x) => x.qty)])),
+          gd.others.map((o, i) => row(o, o.pid ? goodsTitle(o) : o.title, gd.was ? null : 'נוסף בספירה', { ordered: gd.was ? o.ordered : null, billed: null, setWas: gd.was ? (v) => { o.ordered = v; } : null }, o.qty, (v) => { if (v === 0) gd.others.splice(i, 1); else o.qty = v; }))),
+        h('tfoot', {}, h('tr', {}, h('td', {}, 'סה"כ יחידות'), h('td', { class: 'q' }, d.byBill && d.expected.every((x) => x.unknown) && !d.absent.length ? '' : total(gd.was ? [...Object.values(gd.was), ...gd.others.map((o) => o.ordered)] : [...d.expected.map((x) => x.ordered), ...d.absent.map((x) => x.qty)])),
           isBilled ? h('td', { class: 'q' }, total(d.expected.map((x) => x.qty))) : null, h('td', { class: 'in' }, total([...Object.values(gd.counts), ...gd.others.map((o) => o.qty)])))));
       const save = async (e) => {
         const btn = e.currentTarget;
         // Asked with the number of units: all of it is expected to begin with, so a save without counting says so too.
         const seen = [...Object.values(gd.counts), ...gd.others.map((o) => o.qty)].filter((q) => q !== 0);
         const units = Math.round(seen.reduce((t, q) => t + (q ?? 0), 0) * 100) / 100, blind = seen.filter((q) => q == null).length;
-        if (!confirm(`ספרת ${units === 1 ? 'יחידה אחת' : `${units} יחידות`} ב${seen.length === 1 ? 'מוצר אחד' : `-${seen.length} מוצרים`}?\n${off ? (off === 1 ? 'יש הבדל אחד.' : `יש ${off} הבדלים.`) : blind ? '' : `הכול לפי ${d.bill ? paper.the : 'ההזמנה'}, בלי שינוי.`}${blind ? (blind === 1 ? ' מוצר אחד בלי כמות.' : ` ${blind} מוצרים בלי כמות.`) : ''}`)) return;
+        if (!confirm(`ספרת ${units === 1 ? 'יחידה אחת' : `${units} יחידות`} ב${seen.length === 1 ? 'מוצר אחד' : `-${seen.length} מוצרים`}?\n${off ? (off === 1 ? 'יש הבדל אחד.' : `יש ${off} הבדלים.`) : blind ? '' : gd.was ? '' : `הכול לפי ${d.bill ? paper.the : 'ההזמנה'}, בלי שינוי.`}${blind ? (blind === 1 ? ' מוצר אחד בלי כמות.' : ` ${blind} מוצרים בלי כמות.`) : ''}`)) return;
         btn.disabled = true;
+        if (gd.was && !await saveWas(gd)) { btn.disabled = false; return; }
         const items = Object.entries(gd.counts).map(([key, qty]) => ({ key, qty }));
         if (await goodsCall('arrived', { id: d.id, items, others: gd.others.filter((o) => o.qty) })) { s.gd = { id: d.id, step: 'saved' }; render(); scrollTo(0, 0); } else btn.disabled = false;
       };
@@ -5926,22 +5938,80 @@
       return [
         gd.ready ? h('div', { class: 'banner' }, h('div', { class: 't' }, 'החשבונית נקראה. אפשר לספור לפיה.'),
           h('div', { class: 'acts' }, h('button', { onclick: () => goodsCount(goodsOf(d.id)) }, 'לספור לפי החשבונית'), h('button', { onclick: () => { gd.ready = false; render(); } }, 'להמשיך כך'))) : null,
-        h('p', { class: 'gd-say' }, `${d.done && d.bill ? `הספירה ששמרת, מול ${paper.the}` : d.bill ? `המספרים לפי ${paper.the}${d.bill.photo ? ' שצולמה' : ''}` : d.photo?.failed ? 'החשבונית לא נקראה, אז המספרים לפי ההזמנה' : 'המספרים לפי ההזמנה'}. מתקנים רק מה ששונה.`),
-        table(),
-        gd.adding ? goodsOther(gd) : h('button', { class: 'gd-link start', onclick: () => { gd.adding = true; render(); document.getElementById('gq')?.focus(); } }, '+ הוסף מוצר שלא ברשימה'),
+        gd.was ? h('p', { class: 'gd-say' }, 'מוסיפים כל מוצר וכותבים כמה הגיע. אם קיבלתם מה הוזמן, כותבים גם את זה.') : h('p', { class: 'gd-say' }, `${d.done && d.bill ? `הספירה ששמרת, מול ${paper.the}` : d.bill ? `המספרים לפי ${paper.the}${d.bill.photo ? ' שצולמה' : ''}` : d.photo?.failed ? 'החשבונית לא נקראה, אז המספרים לפי ההזמנה' : 'המספרים לפי ההזמנה'}. מתקנים רק מה ששונה.`),
+        gd.was && !d.expected.length && !d.absent.length && !gd.others.length ? null : table(),
+        gd.adding ? goodsOther(gd) : h('button', { class: 'gd-link start', onclick: () => { gd.adding = true; render(); document.getElementById('gq')?.focus(); } }, gd.was ? '+ הוסף מוצר' : '+ הוסף מוצר שלא ברשימה'),
         goodsLate(d) ? pick(true, 'הגיעה חשבונית? לצלם אותה', 'gd-link start') : null,
+        d.pages ? goodsPages(gd) : null,
         d.photo?.more && !d.done ? pick(true, 'יש עוד עמוד לחשבונית? צלם אותו', 'gd-link start') : null,
-        h('button', { class: 'gd-big dark', onclick: save }, off ? `שמור, ${off === 1 ? 'הבדל אחד' : `${off} הבדלים`}` : 'שמור מה הגיע'),
+        // What should come, before it does.
+        gd.was && !d.done && [...Object.values(gd.was), ...gd.others.map((o) => o.ordered)].some((q) => q != null) ? h('button', { class: 'gd-link', onclick: async () => {
+          if (!await saveWas(gd)) return;
+          toast('נשמר. כשהסחורה מגיעה, כותבים מה הגיע'); s.gd = null; await loadGoods(); render();
+        } }, 'הסחורה עוד לא הגיעה, לשמור רק מה הוזמן') : null,
+        h('button', { class: 'gd-big dark', disabled: (gd.was && !Object.keys(gd.counts).length && !gd.others.length) || null, onclick: save }, off ? `שמור, ${off === 1 ? 'הבדל אחד' : `${off} הבדלים`}` : 'שמור מה הגיע'),
         d.done ? h('button', { class: 'gd-link', onclick: async () => {
           if (!confirm('לבטל את הסימון? הסחורה תחזור לרשימה של סחורה בדרך.')) return;
           if (await goodsCall('arrived', { id: d.id, undo: true })) { s.gd = null; toast('הסימון בוטל'); render(); }
         } }, 'הסחורה עוד לא הגיעה, בטל את הסימון') : null,
       ].filter(Boolean);
     }
+    /** The page the supplier brought, printed or by hand (owner, 2027-01-01): photographed, seen, deleted. Only kept: nothing is read off it. */
+    function goodsPages(gd) {
+      const { d } = gd, mine = () => s.gd === gd;
+      const take = async (run) => {
+        if (gd.sending) return;
+        gd.sending = true; render();
+        try {
+          const got = await run();
+          // Only the pictures change: what is being counted stays as it is.
+          d.pages = got.pages;
+          if (s.goods?.open) for (const k of ['open', 'done']) s.goods[k] = s.goods[k].map((x) => (x.id === got.id ? got : x));
+        } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, לא נשמר. נסה שוב' : e.message); }
+        gd.sending = false;
+        if (mine()) render();
+      };
+      const send = (list) => take(async () => {
+        if (list.length + d.pages.length > MAX_PHOTOS) throw new Error('אפשר עד 6 תמונות לדף.');
+        return call('pageAdd', { id: d.id, files: await Promise.all(list.map(async (f) => ({ type: 'image/jpeg', data: await shrinkPhoto(f, 2400) }))) });
+      });
+      const picker = (camera, label) => {
+        const input = h('input', { type: 'file', accept: 'image/*', hidden: true, capture: camera ? 'environment' : null, multiple: camera ? null : true,
+          onchange: (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) send(list); } });
+        return h('button', { class: 'gd-link start', type: 'button', disabled: gd.sending || null, onclick: () => input.click() }, label, input);
+      };
+      const files = (s.pageFiles ??= new Map());
+      const thumb = (f) => {
+        if (!files.has(f.path)) files.set(f.path, call('pageFile', { id: d.id, path: f.path }).then((x) => `data:${x.type};base64,${x.data}`));
+        const img = h('img', { alt: `צילום הדף של הספק, ${f.by}` });
+        files.get(f.path).then((src) => { img.src = src; }, () => files.delete(f.path));
+        return h('div', { class: 'gd-page' }, h('button', { type: 'button', 'aria-label': 'להגדיל את הצילום', onclick: () => { gd.big = gd.big === f.path ? null : f.path; render(); }, class: gd.big === f.path ? 'big' : null }, img),
+          h('button', { class: 'gd-link', type: 'button', disabled: gd.sending || null, onclick: () => { if (confirm('למחוק את הצילום?')) take(() => call('pageOff', { id: d.id, path: f.path })); } }, 'מחק'));
+      };
+      return h('div', { class: 'card' }, h('h2', {}, 'הדף של הספק'), h('p', { class: 'muted', style: 'text-align:start;padding:0;margin:0' }, 'אפשר לכתוב עליו הערות ולצלם. הצילום רק נשמר כאן, לא נקרא ממנו כלום.'),
+        d.pages.length ? h('div', { class: 'gd-pages' }, d.pages.map(thumb)) : null,
+        gd.sending ? h('p', { class: 'muted', role: 'status' }, 'שומר…') : null,
+        d.pages.length < MAX_PHOTOS ? [picker(true, d.pages.length ? 'צלם עוד עמוד' : 'צלם את הדף'), picker(false, 'בחר תמונה')] : null);
+    }
+    /** What was ordered, typed in a delivery that was opened by hand, is saved; the rows go by their new keys. False when it failed. */
+    async function saveWas(gd) {
+      const had = new Map([...gd.d.expected.map((x) => [x.key, x.ordered ?? null]), ...gd.d.absent.map((x) => [x.key, x.qty])]);
+      const title = (key) => [...gd.d.expected, ...gd.d.absent].find((x) => x.key === key)?.title;
+      const others = gd.others.filter((o) => o.ordered != null);
+      const items = [...Object.entries(gd.was).filter(([key, qty]) => qty !== had.get(key)).map(([key, qty]) => ({ key, title: title(key), qty })), ...others.map((o) => ({ pid: o.pid, title: o.title, qty: o.ordered }))];
+      if (!items.length) return true;
+      try {
+        const { keys } = await call('wasOrdered', { id: gd.id, items });
+        for (const o of others) { const key = keys[o.pid ? `u:${o.pid}` : Object.keys(keys).find((k) => k.startsWith('n:') && sameGoods(k.slice(2), o.title))]; if (key) { gd.counts[key] = o.qty; gd.was[key] = o.ordered; o.saved = true; } }
+        for (const [was, now] of Object.entries(keys)) if (was in gd.counts) { gd.counts[now] = gd.counts[was]; gd.was[now] = gd.was[was]; delete gd.counts[was]; delete gd.was[was]; }
+        gd.others = gd.others.filter((o) => !o.saved);
+        return true;
+      } catch (e) { toast(e instanceof TypeError ? 'אין קליטה, לא נשמר. נסה שוב' : e.message); return false; }
+    }
     /** A product that came and nobody ordered: found in the list, or by the name typed. */
     function goodsOther(gd) {
       const list = h('div', { class: 'gd-found' });
-      const add = (o) => { if (!gd.others.some((x) => (o.pid ? x.pid === o.pid : x.title === o.title))) gd.others.push({ ...o, qty: 1 }); gd.adding = false; render(); };
+      const add = (o) => { if (!gd.others.some((x) => (o.pid ? x.pid === o.pid : x.title === o.title))) gd.others.push({ ...o, qty: 1, ordered: null }); gd.adding = false; render(); };
       const draw = (q) => list.replaceChildren(...(q.trim().length < 2 ? [] : [
         ...(s.data ? search(q).slice(0, 5) : []).map(({ p }) => h('button', { onclick: () => add({ pid: p.id, title: shown(p) }) }, shown(p))),
         h('button', { class: 'free', onclick: () => add({ pid: null, title: q.trim().slice(0, 120) }) }, `לא ברשימה: ${q.trim()}`)]));

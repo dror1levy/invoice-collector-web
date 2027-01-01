@@ -223,7 +223,7 @@ export function stateOf(raw) {
     suppliers: (raw.suppliers ?? []).map((x) => ({ id: String(x.id), title: x.title ?? '', phone: x.phone ?? '',
       // Its orders carry its catalog numbers.
       sendsCodes: sendsCodes(x),
-      // Its invoices are compared to its orders.
+      // There is a goods receipt with it, and its invoices are compared to its orders.
       compares: compares(x) })),
     products: all.filter((p) => !p.sameAs), linked: all.filter((p) => p.sameAs),
     categories: (raw.categories ?? []).map((c) => ({ name: c.name ?? '', subs: strings(c.subs) })),
@@ -236,6 +236,8 @@ export function stateOf(raw) {
       sentQty: numOrNull(r.sentQty), sentTo: r.sentTo || null, settled: r.settled || null, settledAt: numOrNull(r.settledAt), noStock: !!r.noStock,
       // Of a product not in the list, taken by the employee who scanned it.
       photo: r.photo ?? '',
+      // Filled in for a delivery that its invoice opened, or that was opened by hand (receiving.js).
+      delivery: r.delivery || null,
     })),
   };
   // Ordered already and still waiting in the goods receipt: not to be ordered again, {pid, message} (cloud/stock/deliveries.js).
@@ -301,7 +303,7 @@ export function openOrders(s) {
 export const staleOrders = (s, now) => openOrders(s).filter((o) => o.lines.some((l) => l.report.orderedAt == null && (l.report.at ?? now) < now - DAY_MS));
 
 /** Ordered lately, newest first; only from the supplier of [order] when given. */
-export const recentOrders = (s, order = null, now = Date.now()) => s.reports.filter((r) => r.closed && r.orderedAt != null)
+export const recentOrders = (s, order = null, now = Date.now()) => s.reports.filter((r) => r.closed && r.orderedAt != null && !r.delivery)
   // The list goes further back, for the goods receipt.
   .filter((r) => r.orderedAt >= now - RECENT_DAYS * DAY_MS)
   .filter((r) => !order || s.supplier(s.reportSupplier(r))?.id === order.supplier?.id)
@@ -494,9 +496,24 @@ export function devStock() {
   });
   const ops = {
     init: () => ({ ...data, receipts: Object.values(receipts), moves, onWay: waits() }),
+    history: (b) => ({ reports: data.reports.filter((r) => r.closed && r.orderedAt && (r.sentTo ?? (r.pid ? product(r.pid).sid : r.sid)) === b.sid), receipts: Object.values(receipts).filter((r) => [`${b.sid}_`, `${b.sid}:`].some((k) => r.id.startsWith(k))), moves }),
     // Goods receipt (cloud/stock/deliveries.js), the little of it this page asks for.
     arrived: (b) => { const day = b.id.slice(-10); receiptOf(b.id).came = { by: data.me.name, at: Date.now(), items: data.reports.filter((r) => r.closed && r.orderedAt && new Date(r.orderedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) === day).map((r) => ({ key: r.id, title: r.text ?? '', qty: r.sentQty ?? r.qty ?? null })) }; },
     deliveryClose: (b) => { receiptOf(b.id).closed = b.done ? Date.now() : null; },
+    deliveryOpen: (b) => { const t = Date.now(), id = b.id ?? `${b.sid}:m${t}_${new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' })}`; Object.assign(receiptOf(id), { opened: t, closed: null }); return { id }; },
+    pageFile: () => ({ type: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }),
+    wasOrdered: (b) => {
+      const keys = {}, sid = b.id.split(':')[0];
+      for (const i of b.items) {
+        const had = data.reports.find((r) => r.id === i.key);
+        if (had) { if (i.qty == null) data.reports.splice(data.reports.indexOf(had), 1); else had.sentQty = i.qty; continue; }
+        if (i.qty == null) continue;
+        const pid = i.pid ?? (i.key?.startsWith('u:') ? i.key.slice(2) : null), id = 'w' + ++seq;
+        data.reports.push({ id, pid, sid, text: i.title, level: 'low', by: data.me.name, at: Date.now(), closed: true, orderedAt: Date.parse(b.id.slice(-10)), sentQty: i.qty, sentTo: sid, delivery: b.id });
+        if (i.key) keys[i.key] = id;
+      }
+      return { keys };
+    },
     billMove: (b) => { if (b.id) moves[b.invoice] = b.id; else delete moves[b.invoice]; },
     bills: (b) => { for (const x of b.bills) receiptOf(x.id).bill = x.rows ? x : null; },
     employees: () => ({ employees, messages: messages.slice(0, 10), updates }),
