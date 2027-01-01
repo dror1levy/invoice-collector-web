@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=209';
-import { Data } from './data.js?v=209';
-import { timeChart } from './charts.js?v=209';
-import * as M from './money.js?v=209';
-import { account, matchAll, merge, parseStatement } from './card.js?v=209';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=209';
-import * as S from './orders.js?v=209';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=209';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=209';
-import * as Pay from './pay.js?v=209';
-import * as R from './rises.js?v=209';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=209';
-import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=209';
-import { drawOrder } from './orderpic.js?v=209';
+import { CONFIG } from './config.js?v=210';
+import { Data } from './data.js?v=210';
+import { timeChart } from './charts.js?v=210';
+import * as M from './money.js?v=210';
+import { account, matchAll, merge, parseStatement } from './card.js?v=210';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=210';
+import * as S from './orders.js?v=210';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=210';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=210';
+import * as Pay from './pay.js?v=210';
+import * as R from './rises.js?v=210';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=210';
+import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=210';
+import { drawOrder } from './orderpic.js?v=210';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=209';
+} from './logic.js?v=210';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -1501,9 +1501,10 @@ function priceAskCard(x) {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
     input.focus(); input.select();
   };
-  return card(null, h('div', { class: 'row prod-row' },
+  // A tap anywhere on the product opens its page, as in the lists (owner, 2027-01-01).
+  return card(null, h('a', { class: 'row prod-row', href: pageOf(shopState().product(p.id) ?? p) },
     p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
-    h('div', { class: 'row-main grow' }, h('a', { class: 'row-title', href: pageOf(shopState().product(p.id) ?? p) }, ask.line || S.shown(p)),
+    h('div', { class: 'row-main grow' }, h('span', { class: 'row-title' }, ask.line || S.shown(p)),
       h('div', { class: 'muted' }, [`${ask.by || 'עובד'}, ${whenText(ask.at)}`, whole ? `לכל הקו, ${n} מוצרים` : null].filter(Boolean).join(' · ')),
       h('div', { class: 'muted' }, was.length > 1 ? 'היום: מחירים שונים' : was[0] ? `היום: ${money(was[0])}` : 'עוד בלי מחיר')),
     h('div', { class: 'row-end' }, h('div', { class: 'prod-price' }, money(ask.price)))),
