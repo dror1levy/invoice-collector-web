@@ -4,7 +4,7 @@
 //
 // An item is one product: {bought: as the invoices know it, shared: as the shared list does (a product
 // of S.stateOf), name, supplier, groupId}; one of the two may be null. One added by hand is on no invoice.
-import { normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=206';
+import { normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=207';
 
 /** The model [p] is a size or color of; null for a product with none: flavors stay a row each. */
 const modelOf = (p) => (p?.attrVals?.length && p.series ? `${p.series}|${p.cat}` : null);

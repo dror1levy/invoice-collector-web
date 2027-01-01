@@ -1,10 +1,19 @@
 // node --test web/accountant.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { receiptLine, withReceipt, withoutReceipt } from './accountant.js';
+import { lastMonth, receiptLine, withReceipt, withoutReceipt } from './accountant.js';
 
 const words = 'היי ליאור, חודש דיווח 11-12/2026:\n• מצורף סיכום שכר\n• קישור לתיקייה:';
 const one = '• מצורפת אסמכתא להעברה הבנקאית על שירותיך עבור חודש 12/2026';
+
+test('the last month that is over, and the first one while it runs', () => {
+  const all = ['2026-11', '2026-12'];
+  assert.equal(lastMonth(all, '2027-01'), '2026-12');
+  assert.equal(lastMonth(all, '2027-03'), '2026-12');
+  assert.equal(lastMonth(all, '2026-12'), '2026-11');
+  assert.equal(lastMonth(all, '2026-11'), '2026-11');
+  assert.equal(lastMonth(all, '2026-10'), null);
+});
 
 test('no proof, no words about it', () => {
   assert.equal(receiptLine([]), null);

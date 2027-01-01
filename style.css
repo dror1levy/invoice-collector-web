@@ -281,6 +281,10 @@ details.fixed > summary input[type=checkbox] { margin-inline-end: 8px; }
 /* Today's numbers before the close: framed as a warning, not as the book's own (owner, 2026-12-29). */
 .mn-field.live { border: 2px dashed var(--warning); }
 .mn-live { color: var(--ink); flex-wrap: wrap; }
+/* Whether the register's numbers are being read now; always of one height, so nothing moves. */
+.rd-line { display: flex; align-items: center; gap: 6px; min-height: 20px; font-size: 13px; }
+.rd-line > span:first-child { width: 14px; text-align: center; flex: none; }
+.rd-line .spinner { width: 14px; height: 14px; border-width: 2px; }
 .mn-field:focus-within { border-color: var(--primary); }
 .mn-input { border: 0; background: transparent; font-size: 24px; font-weight: 400; width: 100%; outline: none; color: var(--ink); direction: ltr; text-align: right; padding: 0; font-variant-numeric: tabular-nums; }
 .mn-input::placeholder { color: var(--ink-2); opacity: .35; }

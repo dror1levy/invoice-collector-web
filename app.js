@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=206';
-import { Data } from './data.js?v=206';
-import { timeChart } from './charts.js?v=206';
-import * as M from './money.js?v=206';
-import { account, matchAll, merge, parseStatement } from './card.js?v=206';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=206';
-import * as S from './orders.js?v=206';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=206';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=206';
-import * as Pay from './pay.js?v=206';
-import * as R from './rises.js?v=206';
-import { monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=206';
-import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=206';
-import { drawOrder } from './orderpic.js?v=206';
+import { CONFIG } from './config.js?v=207';
+import { Data } from './data.js?v=207';
+import { timeChart } from './charts.js?v=207';
+import * as M from './money.js?v=207';
+import { account, matchAll, merge, parseStatement } from './card.js?v=207';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=207';
+import * as S from './orders.js?v=207';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=207';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=207';
+import * as Pay from './pay.js?v=207';
+import * as R from './rises.js?v=207';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=207';
+import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=207';
+import { drawOrder } from './orderpic.js?v=207';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=206';
+} from './logic.js?v=207';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -168,6 +168,7 @@ function signOut() {
   state.token = null;
   state.data = null;
   try { localStorage.removeItem(AUTH_KEY); localStorage.removeItem(SIGNED_IN_KEY); } catch { /* */ }
+  lastKeys().forEach(localDel);
   cache.clear();
   history.replaceState(null, '', location.pathname);
   render();
@@ -3512,7 +3513,7 @@ function saidHours(list) {
 }
 const salesChips = (items, at, pick) => h('div', { class: 'sl-chips' }, items.map(([k, name]) => h('button', { type: 'button', class: k === at ? 'on' : '', 'aria-pressed': String(k === at), onclick: () => { pick(k); render(); } }, name)));
 function salesTab() {
-  const r = cashFetch('misc', 'sales', 'sales', {});
+  const { r, busy, failed } = cashReading('misc', 'sales', 'sales', {});
   const say = (...x) => [h('section', { class: 'mn-card mn-stack' }, ...x), bigSaleCard()];
   if (!r) return say(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' })), h('p', { class: 'muted mn-small' }, 'קורא את המכירות מ-Nayax. בפעם הראשונה זה לוקח קצת יותר זמן.'));
   const again = () => { delete cashState.misc.sales; render(); };
@@ -3520,6 +3521,7 @@ function salesTab() {
   if (r.error) return say(h('p', { class: 'error' }, 'לא הצלחתי לקרוא את המכירות מ-Nayax.'), h('button', { class: 'text', type: 'button', onclick: again }, 'נסה שוב'));
   const x = r.ranges[salesAt.range], week = x.week.filter((d) => d.days && d.day < 6), hours = x.hours[salesAt.days];
   return [
+    h('div', { class: 'mn-row' }, registerLine(busy, failed), failed ? h('button', { class: 'text', type: 'button', onclick: again }, 'נסה שוב') : null),
     salesChips([['month', 'חודש'], ['months', '4 חודשים'], ['year', 'שנה']], salesAt.range, (k) => { salesAt.range = k; }),
     h('section', { class: 'mn-card mn-stack' }, h('div', { class: 'mn-card-title' }, micon('calendar'), 'לפי יום'), h('div', { class: 'mn-small muted' }, 'הכנסה ביום רגיל, בשקלים'),
       week.length ? salesBars(week.map((d) => [`${DAY_LETTER[d.day]}׳`, d.usual]), wholeAmount, 'הכנסה לפי יום בשבוע') : h('p', { class: 'muted' }, 'אין מכירות בתקופה הזו.')),
@@ -3545,7 +3547,7 @@ function daySalesCard(day) {
     if (daySales.loading.has(day)) return;
     daySales.loading.add(day);
     draw();
-    try { daySales.got[day] = { ...await cashCall('daySales', { date: day, fresh }), read: Date.now() }; }
+    try { const r = await cashCall('daySales', { date: day, fresh }); daySales.got[day] = { ...r, read: Date.now() }; keepRead('daySales', { date: day }, r); }
     // What was known stays, with its hour.
     catch (e) { daySales.got[day] = { ...daySales.got[day], error: e.message, read: Date.now() }; }
     daySales.loading.delete(day);
@@ -3553,7 +3555,7 @@ function daySalesCard(day) {
     (box.isConnected ? draw : daySales.draw)?.();
   };
   function draw() {
-    const r = daySales.got[day], busy = daySales.loading.has(day), again = () => read(true);
+    const r = daySales.got[day] ??= lastRead('daySales', { date: day }), busy = daySales.loading.has(day), again = () => read(true);
     const head = (...x) => h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow ds-title' }, micon('list'), isToday ? 'עסקאות היום' : `עסקאות ${+day.slice(8)}.${+day.slice(5, 7)}`), ...x);
     if (!r || (!r.list && busy)) return box.replaceChildren(head(), h('p', { class: 'muted' }, 'קורא את העסקאות מ-Nayax…'));
     if (r.off || r.refused) return box.replaceChildren(head(), h('p', { class: 'muted' }, r.off ? 'כדי לראות את העסקאות, חבר את הקופה (Nayax).' : 'Nayax דחו את הכניסה השמורה. צריך להתחבר מחדש.'),
@@ -3561,8 +3563,8 @@ function daySalesCard(day) {
     if (!r.list) return box.replaceChildren(head(), h('p', { class: 'error' }, 'לא הצלחתי לקרוא את העסקאות מ-Nayax.'), h('button', { class: 'text', type: 'button', onclick: again }, 'נסה שוב'));
     box.replaceChildren(
       head(h('b', {}, money(r.total))),
-      h('div', { class: 'mn-row' }, h('span', { class: `mn-small grow ${r.error ? 'error' : 'muted'}` }, r.count === 1 ? 'מכירה אחת' : `${r.count} מכירות`, ` · נכון ל-${hhmm(r.at)}`, r.error ? ' · הרענון לא הצליח' : ''),
-        h('button', { class: 'text', type: 'button', disabled: busy || null, onclick: again }, busy ? 'מרענן…' : 'רענן')),
+      h('div', { class: 'mn-row' }, h('div', { class: 'grow' }, h('div', { class: 'mn-small muted' }, r.count === 1 ? 'מכירה אחת' : `${r.count} מכירות`, ` · נכון ל-${hhmm(r.at)}`), registerLine(busy, !!r.error)),
+        h('button', { class: 'text', type: 'button', disabled: busy || null, onclick: again }, 'רענן')),
       r.list.length ? h('div', { class: 'ds-list' }, r.list.map((x) => h('div', { class: `ds-row${x.returned ? ' gone' : ''}` }, h('span', { class: 'ds-time' }, x.time),
         h('div', { class: 'grow' }, x.back ? pill('החזרה', 'danger') : null, x.returned ? pill('הוחזרה', 'neutral') : null, x.how ? pill(...PAID_HOW[x.how]) : null),
         h('b', { class: x.back ? 'error' : null }, ltr(money(x.amount)))))) : h('p', { class: 'muted' }, isToday ? 'עוד אין עסקאות היום.' : 'אין עסקאות ביום הזה.'));
@@ -3685,17 +3687,17 @@ function dayEntryCard(b, day, today, go, m) {
 /** The employees' close and what they took out of [day]'s register; none without the shared list. */
 function registerParts(day, ex) {
   if (!ordConfigured()) return [];
-  const d = cashDay(day);
+  const { r: d, busy, failed } = cashReading('days', day, 'day', { date: day });
   if (!d || d.error) return [h('div', { class: 'mn-sub' }, h('p', { class: d ? 'error' : 'muted' }, d ? d.error : 'טוען…'))];
-  return [closePart(d, day, ex), takenPart(d)];
+  return [closePart(d, day, ex, busy || failed ? registerLine(busy, failed) : null), takenPart(d)];
 }
 
 /** The employees' close: its total, cash and debts; corrected or taken back; into the book with a tap. */
-function closePart(d, day, ex) {
+function closePart(d, day, ex, reading) {
   const c = d.close;
   // A Saturday or a closed holiday with no one in its shifts (owner, 2026-12-26; cash.js).
   const shut = d.shut;
-  const head = h('div', { class: 'mn-row' }, h('div', { class: 'mn-sub-title grow' }, micon('cash'), 'סגירת העובדים'), pill(c ? 'נסגרה' : shut ? 'החנות סגורה' : 'עוד לא נסגרה', c ? 'success' : 'neutral'));
+  const head = h('div', { class: 'mn-row' }, h('div', { class: 'mn-sub-title grow' }, micon('cash'), 'סגירת העובדים'), reading, pill(c ? 'נסגרה' : shut ? 'החנות סגורה' : 'עוד לא נסגרה', c ? 'success' : 'neutral'));
   if (!c) {
     return h('div', { class: 'mn-sub' }, head,
       d.undone ? h('div', { class: 'mn-small muted' }, `הסגירה על ${money(d.undone.register)} בוטלה על ידי ${d.undone.name}${d.undone.at ? ` ב-${hhmm(d.undone.at)}` : ''}`) : null,
@@ -3726,14 +3728,13 @@ function closePart(d, day, ex) {
 const Z_WHAT = { cash: 'מזומן', card: 'אשראי', total: 'סה"כ' };
 const Z_WHY = { swap: 'הסך הכל תואם: כנראה סכום שנרשם במזומן במקום באשראי, או להפך.', taken: 'ההפרש שווה לחוסרים: כנראה המזומן נרשם אחרי שהכסף יצא מהקופה.',
   debts: 'ההפרש שווה לחובות: כנראה הם נרשמו גם בתוך המזומן.' };
-const zCheck = (ym) => cashFetch('misc', 'z' + ym, 'zCheck', { month: ym });
 /** "חסר ₪50" / "עודף ₪50": the close beside the Z. */
 const zDiff = (v) => [v < 0 ? 'חסר ' : 'עודף ', ltr(money(Math.abs(v)))];
 const zOff = (x) => Math.abs(x.diff) >= 1;
 
 /** In the close: matches the Z in a line, or the parts side by side with what differs. Nothing without a sign-in to Nayax. */
 function zPart(day) {
-  const m = zCheck(day.slice(0, 7));
+  const ym = day.slice(0, 7), m = cashReading('misc', 'z' + ym, 'zCheck', { month: ym }).r;
   if (!m) return h('div', { class: 'mn-small muted' }, 'משווה ל-Z…');
   if (m.off || m.refused) return null;
   if (m.error) return h('div', { class: 'mn-row' }, h('span', { class: 'mn-small error grow' }, 'לא הצלחתי לקרוא את ה-Z מ-Nayax.'),
@@ -3765,9 +3766,9 @@ function zCell(z) {
  */
 function liveDay(day) {
   if (day !== M.todayIso() || !ordConfigured()) return null;
-  const d = cashDay(day);
+  const d = cashReading('days', day, 'day', { date: day }).r;
   if (!d || d.error || d.close || d.shut) return null;
-  const now = cashFetch('misc', 'now', 'registerNow', {});
+  const { r: now, busy, failed } = cashReading('misc', 'now', 'registerNow', {});
   const again = () => { delete cashState.misc.now; cashFetch('misc', 'now', 'registerNow', { fresh: true }); render(); };
   const read = now && !now.off && !now.refused && !now.error && now.date === day;
   const [text, label, act] = !now ? ['קורא את הקופה…'] : now.off ? ['', 'הצג כאן את הקופה מ-Nayax', () => nayaxDialog()]
@@ -3775,8 +3776,8 @@ function liveDay(day) {
     : now.error ? ['לא הצלחתי לקרוא את הקופה מ-Nayax.', 'נסה שוב', again]
     : [read ? `זמני, נכון ל-${hhmm(now.at)}` : '', 'רענן', again];
   return { register: read ? now.register || null : null, debts: d.taken || null,
-    line: h('div', { class: 'mn-row mn-live' }, pill('הקופה עוד לא נסגרה', 'warning'), h('span', { class: `mn-small grow${now?.refused || now?.error ? ' error' : ''}` }, text),
-      label ? h('button', { class: 'text', onclick: act }, label) : null) };
+    line: h('div', { class: 'mn-row mn-live' }, pill('הקופה עוד לא נסגרה', 'warning'), h('div', { class: 'grow' }, h('div', { class: `mn-small${now?.refused || now?.error ? ' error' : ''}` }, text), read ? registerLine(busy, failed) : null),
+      label ? h('button', { class: 'text', disabled: busy || null, onclick: act }, label) : null) };
 }
 
 /** Why Nayax refused the sign-in, by the code in the server's words ("nayax refused 16"). */
@@ -3926,12 +3927,50 @@ async function devCash(op, body) {
 }
 const cashCall = (op, body) => (ord.dev ? devCash(op, body) : ordCall(op, body));
 
+/**
+ * What was read last about the register, kept in this browser (owner, 2027-01-01): it stays on the screen
+ * while it is read again, and nothing is hidden meanwhile. Under the day's date, so yesterday's numbers
+ * are never shown as today's.
+ */
+const LAST_READ = { registerNow: () => M.todayIso(), daySales: (b) => b.date, day: (b) => b.date, sales: () => '', openings: (b) => b.month ?? '', zCheck: (b) => b.month, cashMonth: (b) => b.month };
+const LAST_KEY = 'last-read:', LAST_MOST = 60;
+const lastKeys = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith(LAST_KEY)); } catch { return []; } };
+const lastName = (op, body) => `${LAST_KEY}${op}-${LAST_READ[op](body)}`;
+function lastRead(op, body) {
+  if (!LAST_READ[op]) return undefined;
+  let got = null;
+  try { got = JSON.parse(localGet(lastName(op, body))); } catch { /* not ours */ }
+  if (!got) return undefined;
+  // Whether it was opened today: of that very day only.
+  return op === 'openings' && got.day !== M.todayIso() ? { ...got.r, now: null } : got.r;
+}
+function keepRead(op, body, r) {
+  if (!LAST_READ[op] || !r || r.off || r.refused || r.error) return;
+  const text = JSON.stringify({ day: M.todayIso(), at: Date.now(), r });
+  const old = lastKeys();
+  if (old.length >= LAST_MOST) {
+    const at = (k) => { try { return JSON.parse(localGet(k)).at ?? 0; } catch { return 0; } };
+    old.sort((a, b) => at(a) - at(b)).slice(0, old.length - LAST_MOST + 1).forEach(localDel);
+  }
+  localSet(lastName(op, body), text);
+}
+/** Being read now: turning; up to date: a check; or that it failed. The line is always there, so nothing moves. */
+const registerLine = (busy, failed) => h('div', { class: `rd-line${failed && !busy ? ' error' : ''}`, role: 'status' },
+  busy ? h('span', { class: 'spinner' }) : h('span', { 'aria-hidden': 'true' }, failed ? '✕' : '✓'), busy ? 'מייבא נתון מעודכן…' : failed ? 'הייבוא לא הצליח' : 'מעודכן');
+/** {r, busy, failed}: as cashFetch, and while there is no answer yet (or it failed), what was read last. */
+function cashReading(kind, k, op, body) {
+  const now = cashFetch(kind, k, op, body), busy = cashState.loading.has(kind + k);
+  if (now && !now.error && !busy) return { r: now, busy: false, failed: false };
+  const old = lastRead(op, body);
+  return { r: old ?? now, busy, failed: !busy && !!now?.error };
+}
+
 /** Read once per visit to the money and employees screens (cashRefresh); drawn again when it comes. */
 function cashFetch(kind, k, op, body) {
   const store = cashState[kind];
   if (k in store || cashState.loading.has(kind + k) || !ordConfigured()) return store[k];
   cashState.loading.add(kind + k);
-  cashCall(op, body).then((r) => { store[k] = r; }, (e) => { store[k] = { error: e.message }; })
+  cashCall(op, body).then((r) => { store[k] = r; keepRead(op, body, r); }, (e) => { store[k] = { error: e.message }; })
     .finally(() => {
       cashState.loading.delete(kind + k);
       empBadgeUpdate();
@@ -4571,13 +4610,13 @@ function openingsTable(o, who) {
 }
 /** The mornings' card; the owner says who opened by choosing in the name itself. */
 function openingsCard() {
-  const k = `openings ${opening.month ?? ''}`, o = cashFetch('misc', k, 'openings', opening.month ? { month: opening.month } : {});
+  const k = `openings ${opening.month ?? ''}`, { r: o, busy, failed } = cashReading('misc', k, 'openings', opening.month ? { month: opening.month } : {});
   if (!o) return h('p', { class: 'muted' }, 'טוען…');
   if (o.error || !o.rows) return sectionCard({ tone: 'warning' }, h('p', {}, o.error ?? 'עוד אין נתונים מ-Nayax.'));
   // Not opened yet: looked at again when the screen is drawn later, the old answer shown meanwhile.
-  if (o.now && !o.now.open && !o.now.sale && Date.now() - Math.max(o.at, opening.asked) > 2 * 60e3) {
+  if (!busy && o.now && !o.now.open && !o.now.sale && Date.now() - Math.max(o.at, opening.asked) > 2 * 60e3) {
     opening.asked = Date.now();
-    cashCall('openings', opening.month ? { month: opening.month } : {}).then((r) => { cashState.misc[k] = r; if (empPath(location.hash) && !document.querySelector('dialog[open]')) render(); }, () => {});
+    cashCall('openings', opening.month ? { month: opening.month } : {}).then((r) => { cashState.misc[k] = r; keepRead('openings', opening.month ? { month: opening.month } : {}, r); if (empPath(location.hash) && !document.querySelector('dialog[open]')) render(); }, () => {});
   }
   const say = (r) => h('select', { class: `op-who ${r.who ? `c${r.who.color}` : 'none'}`, 'aria-label': `מי פתח ב-${shortDate(r.date)}`, onchange: async (e) => {
     try { cashState.misc[k] = await cashCall('openingWho', { date: r.date, key: e.target.value === 'auto' ? null : e.target.value }); toast('נשמר'); } catch (x) { alert(x.message); }
@@ -4589,6 +4628,7 @@ function openingsCard() {
   return h('section', { class: 'card' },
     h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('store'), 'פתיחת הקופה'),
       o.months.length ? h('select', { class: 'select mn-month', 'aria-label': 'חודש', onchange: (e) => { opening.month = e.target.value; render(); } }, o.months.map((x) => h('option', { value: x, selected: x === o.month || null }, monthName(x)))) : null),
+    registerLine(busy, failed),
     openingToday(o.now),
     o.rows.length ? [openingsTable(o, say), h('p', { class: 'mn-small muted' }, 'מתעדכן לבד מ-Nayax אחרי סגירת היום. לחיצה על שם משנה מי פתח.')] : h('p', { class: 'muted' }, 'עוד אין נתונים מ-Nayax.'));
 }
@@ -5459,6 +5499,8 @@ async function empDayCall(date, op, body) {
       cashState.days[date] = await cashCall(op, { date, ...body, sure: true });
     }
     delete cashState.months[date.slice(0, 7)]; delete cashState.misc['z' + date.slice(0, 7)];
+    // The comparison with the Z was of the day as it was before.
+    keepRead('day', { date }, cashState.days[date]); localDel(lastName('zCheck', { month: date.slice(0, 7) }));
     render();
     return true;
   } catch (e) {
@@ -5781,12 +5823,13 @@ function empMonthCard(ym, day, today, link) {
 }
 /** The month's days in the register, in a tab of the money tab's register (owner, 2026-12-30). A day tapped opens in the tab beside it. */
 function registerDaysCard(ym, day, today) {
-  const m = cashMonth(ym), zs = m?.days?.length ? zCheck(ym)?.days : null;
+  const read = cashReading('months', ym, 'cashMonth', { month: ym }), m = read.r, z = m?.days?.length ? cashReading('misc', 'z' + ym, 'zCheck', { month: ym }) : null, zs = z?.r?.days;
   const cell = (v) => h('td', { class: 'num' }, wholeAmount(v));
   return h('section', { class: 'card mn-history' },
     h('div', { class: 'mn-row' }, h('h2', { class: 'mn-card-title grow' }, micon('list'), 'ימי הקופה'),
       h('select', { class: 'select mn-month', 'aria-label': 'חודש', onchange: (e) => { location.hash = `#/money?tab=register&m=${e.target.value}&d=${day}&s=days`; } },
         [...new Set([...lastMonths(today), ym])].map((x) => h('option', { value: x, selected: x === ym || null }, monthName(x))))),
+    m && !m.error ? registerLine(read.busy || !!z?.busy, read.failed || !!z?.failed) : null,
     !m ? h('p', { class: 'muted' }, 'טוען…') : m.error ? h('p', { class: 'error' }, m.error)
       : m.days.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'money-table' },
         h('thead', {}, h('tr', {}, ['תאריך', 'יום', 'סה"כ קופה', 'מזומן', 'חובות', 'חוסרים', zs ? 'מול ה-Z' : null, 'נסגרה על ידי'].filter(Boolean).map((x) => h('th', {}, x)))),
@@ -8217,17 +8260,16 @@ async function accCheckAccess(folder) {
   if (accPath()) render();
 }
 
-/** The report's months until now ("2026-12"). */
+/** The month of the report that is shown and sent ("2026-12"), in a list; none before the report begins. */
 function accMonths(folder) {
   const p = parsePeriod(folder), months = [];
   for (let m = p?.start; p && m <= p.end; m++) months.push(`${p.year}-${String(m).padStart(2, '0')}`);
-  return months.filter((ym) => ym <= M.todayIso().slice(0, 7));
+  return [lastMonth(months, M.todayIso().slice(0, 7))].filter(Boolean);
 }
 
 /**
- * The pay of each of the report's months, a picture each. The accountant gets it every month (owner,
- * 2026-12-29), sent from this screen only; the report itself takes the last one (owner, 2026-12-21),
- * never a month after the report.
+ * The pay of the report's last month (accMonths; owner, 2027-01-01: not of the month before), as a picture.
+ * The accountant gets it every month (owner, 2026-12-29), sent from this screen only, and with the report.
  */
 async function accLoadPay(folder) {
   if (acc.pays[folder] !== undefined) return;
@@ -8560,7 +8602,7 @@ function accountantView(folder) {
   const z = acc.z[folder] ?? null;
   const withZ = !!z;
   // The words: as written on this screen, else from the template; the Z added or removed, they follow unless edited.
-  // The line of the proofs of payment follows them always.
+  // The line of the proof of payment follows it always.
   const months = accMonths(folder), proofs = months.filter((ym) => acc.receipts[ym]?.blob), lacking = months.filter((ym) => acc.receipts[ym] === null);
   const reading = months.some((ym) => acc.receipts[ym] === undefined);
   const w = acc.words[folder];
@@ -8590,7 +8632,7 @@ function accountantView(folder) {
     busy(false);
     render();
   };
-  // The pay picture and the proofs of payment go with the words; the Z is in the folder (owner, 2026-12-21, 2027-01-01).
+  // The pay picture and the last month's proof of payment go with the words; the Z is in the folder (owner, 2026-12-21, 2027-01-01).
   const pays = acc.pays[folder], pay = pays?.findLast((x) => x.blob) ?? null;
   const files = () => [...(pay ? [accPayFile(pay)] : []), ...proofs.map(accReceiptFile)];
   const attached = [pay ? 'השכר' : null, proofs.length ? 'אסמכתת התשלום' : null].filter(Boolean).join(' ו');

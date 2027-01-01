@@ -4,6 +4,12 @@
 /** "2026-12" → "12/2026". */
 export const monthShort = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 
+/**
+ * The one month whose pay and proof of payment the accountant's screen shows and sends (owner, 2027-01-01):
+ * the last of the report's months ([all], "2026-12") that is over at [now]; in the report's first month, that one.
+ */
+export const lastMonth = (all, now) => all.filter((ym) => ym < now).at(-1) ?? all.find((ym) => ym === now) ?? null;
+
 /** The line that names the proofs of [months] ("2026-12"), or null when there are none. */
 export function receiptLine(months) {
   if (!months.length) return null;
