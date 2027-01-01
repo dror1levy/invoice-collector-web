@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=214';
-import { Data } from './data.js?v=214';
-import { timeChart } from './charts.js?v=214';
-import * as M from './money.js?v=214';
-import { account, matchAll, merge, parseStatement } from './card.js?v=214';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=214';
-import * as S from './orders.js?v=214';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=214';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=214';
-import * as Pay from './pay.js?v=214';
-import * as R from './rises.js?v=214';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=214';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=214';
-import { drawOrder } from './orderpic.js?v=214';
+import { CONFIG } from './config.js?v=215';
+import { Data } from './data.js?v=215';
+import { timeChart } from './charts.js?v=215';
+import * as M from './money.js?v=215';
+import { account, matchAll, merge, parseStatement } from './card.js?v=215';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=215';
+import * as S from './orders.js?v=215';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=215';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=215';
+import * as Pay from './pay.js?v=215';
+import * as R from './rises.js?v=215';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=215';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=215';
+import { drawOrder } from './orderpic.js?v=215';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs,
-} from './logic.js?v=214';
+} from './logic.js?v=215';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -2574,11 +2574,50 @@ function specTab(s, whole, sp = stockOf(s.groupId, whole)) {
       h('div', { class: 'row-main' }, stockShown(v)), h('span', { class: 'chev' }, '›'))),
     sp.byVariants ? h('p', { class: 'muted small' }, 'בהזמנות מוצעות רק הגרסאות.') : null) : null,
     sources.length > 1 ? card(`ספקים (${sources.length})`, sources.map((x) => h('div', { class: 'row' },
-      h('div', { class: 'row-main' }, h('div', { class: x.sid === auto ? 'strong' : null }, supplierTitle(x.sid)),
+      h('div', { class: 'row-main stack tight' }, h('div', { class: x.sid === auto ? 'strong' : null }, supplierTitle(x.sid)),
+        sourceKind(x, sp),
         h('div', { class: 'muted' }, [x.p?.last ? `נקנה ${displayDate(x.p.last) ?? x.p.last}` : 'עוד לא נקנה ממנו',
-          x.p?.lastQty != null ? `× ${qty(x.p.lastQty)}` : null, x.sid === auto ? 'ההזמנה הולכת לכאן' : null].filter(Boolean).join(' · ')))))) : null,
+          x.p?.lastQty != null ? `× ${qty(x.p.lastQty)}` : null, x.sid === auto ? 'ההזמנה הולכת לכאן' : null].filter(Boolean).join(' · ')),
+        sourceActions(x, sp))))) : null,
     mergesCard,
   ];
+}
+
+/**
+ * Whether a supplier's own product is linked here, and which, or only the supplier's name is listed
+ * (owner, 2027-01-01): such a one can be ordered from, but its invoices stay on its own product.
+ */
+function sourceKind({ sid, p }, sp) {
+  if (!p) return h('div', {}, pill('רק שם הספק', 'warning'));
+  return [sid === sp.sid ? null : h('div', {}, pill('מקושר למוצר', 'success')), p.manual || String(p.id).startsWith('m:') ? null : h('div', { class: 'small' }, `אצל הספק: ${p.name}`)];
+}
+
+/** What can be done about it: pick the supplier's product, or take a linked one off. */
+function sourceActions({ sid, p: linked }, sp) {
+  const s = shopState(), p = s?.product(sp.id), sup = s?.supplier(sid);
+  const able = s?.owner && p?.id === sp.id && sup;
+  if (linked) return able && sid !== sp.sid ? h('div', {}, h('button', { class: 'text', type: 'button', onclick: () => unlinkDialog(linked, sup) }, 'בטל קישור')) : null;
+  return [h('div', { class: 'small' }, 'אפשר להזמין ממנו, אבל החשבוניות והעלות שלו לא מגיעות למוצר הזה.'),
+    !able ? null : s.linkable(p, sid).length ? h('div', {}, h('button', { class: 'button outlined', type: 'button', onclick: () => linkDialog(s, p, sup) }, 'בחר את המוצר שלו'))
+      : h('div', { class: 'muted small' }, 'אין עדיין מוצרים מחשבוניות של הספק הזה.')];
+}
+
+const unlinkDialog = (linked, sup) => ordDialog('לבטל את הקישור?', h('p', {}, `"${stockShown(linked)}" של ${sup.title} יחזור להיות מוצר נפרד.`),
+  [dlgButton('ביטול'), dlgButton('בטל קישור', () => ordChange('unjoin', { other: linked.id }), 'text danger')]);
+
+/** Which of the supplier's products is this one: a click links it (SuppliersPanel on the phone). */
+function linkDialog(s, p, sup) {
+  const all = s.linkable(p, sup.id).sort((a, b) => S.shown(a).toLowerCase().localeCompare(S.shown(b).toLowerCase()));
+  const list = h('div', { class: 'ord-menu link-list' });
+  const input = h('input', { class: 'search', type: 'search', placeholder: 'חיפוש לפי שם או ברקוד', oninput: () => draw() });
+  const draw = () => {
+    const found = all.filter((x) => S.matches(x, input.value)).slice(0, 60);
+    list.replaceChildren(...(found.length ? found.map((x) => h('button', { class: 'menu-item', type: 'button', onclick: (e) => {
+      e.currentTarget.closest('dialog').close(); ordChange('join', { pid: p.id, other: x.id });
+    } }, S.shown(x))) : [h('p', { class: 'muted' }, 'לא נמצא מוצר כזה.')]));
+  };
+  draw();
+  ordDialog(`איזה מוצר של ${sup.title} זה?`, h('div', { class: 'mn-form' }, input, list), [dlgButton('ביטול')]);
 }
 
 /** The maker's specs or the owner's "name: value" lines: one line each, the name and its value at the other end. */
@@ -7584,7 +7623,7 @@ function supplierSwitch(p, r, current, s) {
   const auto = s.orderSupplier(p);
   return menuButton(h('button', { class: 'text ord-switch', type: 'button' }, `ספק אחר (${sources.length}) ▾`),
     () => sources.filter((src) => s.supplier(src.sid)).map((src) => [
-      (src.sid === current ? '✓ ' : '') + s.supplier(src.sid).title + (src.product?.last ? ` · נקנה ${src.product.last}` : ''),
+      (src.sid === current ? '✓ ' : '') + s.supplier(src.sid).title + (src.product?.last ? ` · נקנה ${src.product.last}` : '') + (src.product ? '' : ' · רק שם הספק'),
       () => { if (src.sid !== current) ordChange('route', { id: r.id, to: src.sid === auto ? null : src.sid }); },
     ]));
 }

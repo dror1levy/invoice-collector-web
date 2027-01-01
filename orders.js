@@ -261,6 +261,8 @@ export function stateOf(raw) {
   /** The products linked into [p]: the same item from other suppliers. */
   s.linkedTo = (p) => s.linked.filter((x) => x.sameAs === p.id);
   /** Where [p] can be ordered: its own supplier, those linked into it, and the others named. */
+  /** The products of supplier [sid] that can be linked into [p] as the same item; one that others are linked into is not. */
+  s.linkable = (p, sid) => s.products.filter((x) => x.sid === sid && x.id !== p.id && !x.ignored && !s.linkedTo(x).length);
   s.sources = (p) => [{ sid: p.sid, product: p }, ...s.linkedTo(p).map((x) => ({ sid: x.sid, product: x })), ...p.alsoFrom.map((sid) => ({ sid, product: null }))]
     .filter((x, i, list) => list.findIndex((y) => y.sid === x.sid) === i);
   /** The supplier [p] is ordered from by default: the one bought from last (its own on a tie). */
@@ -570,6 +572,8 @@ export function devStock() {
     reopen: (b) => { Object.assign(report(b.id), { closed: false, orderedAt: null }); },
     note: (b) => { Object.assign(report(b.id), { left: b.left, note: b.note }, b.level ? { level: b.level } : {}); },
     route: (b) => { report(b.id).to = b.to; },
+    join: (b) => { product(b.other).sameAs = b.pid; const p = product(b.pid); p.alsoFrom = (p.alsoFrom ?? []).filter((x) => x !== product(b.other).sid); },
+    unjoin: (b) => { product(b.other).sameAs = ''; },
     link: (b) => {
       for (const p of data.products) { if (!b.keep) p.codes = (p.codes ?? []).filter((c) => c !== b.code); p.codeAsks = (p.codeAsks ?? []).filter((a) => a.code !== b.code); }
       (product(b.pid).codes ??= []).push(b.code);

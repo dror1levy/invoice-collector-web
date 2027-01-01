@@ -1431,3 +1431,5 @@ select.op-who.none { background: none; border-bottom: 1px dashed #9AA0AE; } .op-
 /* What a pack and a unit of it cost, side by side (owner, 2027-01-01). */
 .pack-costs { display: flex; flex-wrap: wrap; gap: 4px 28px; }
 .pack-from { font-size: 12px; display: flex; align-items: center; gap: 8px; }
+/* The products of a supplier to link to this one (owner, 2027-01-01): each a row wide enough for a long name. */
+.link-list .menu-item { white-space: normal; text-align: start; }

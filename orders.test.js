@@ -34,3 +34,12 @@ test('two products the invoices name alike are told apart by their attributes', 
   const s = raw(true, [{ id: '1:l', sid: '1', name: 'Fleece shirt', attrs: { מידה: 'L' } }, { id: '1:m', sid: '1', name: 'Fleece shirt', attrs: { מידה: 'M' } }, { id: '1:c', sid: '1', name: 'Coat L', attrs: { מידה: 'L' } }]);
   assert.deepEqual(s.products.map((p) => invoiceNameAt(s, p, '1')), ['Fleece shirt · L', 'Fleece shirt · M', 'Coat L']);
 });
+
+test('only a supplier\'s own products can be linked as the same item, not ones with links of their own', () => {
+  const s = stateOf({ me: { owner: true }, suppliers: [{ id: '1', title: 'א' }, { id: '2', title: 'ב' }], reports: [], products: [
+    { id: 'a', sid: '1', name: 'סיגרלה', alsoFrom: ['2'] }, { id: 'b', sid: '2', name: 'Oreg' }, { id: 'c', sid: '2', name: 'main' },
+    { id: 'd', sid: '1', name: 'x', sameAs: 'c' }, { id: 'e', sid: '2', name: 'משלוח', hidden: true, ignored: true }] });
+  const a = s.product('a');
+  assert.deepEqual(s.linkable(a, '2').map((x) => x.id), ['b']);
+  assert.deepEqual(s.sources(a).map((x) => [x.sid, x.product?.id ?? null]), [['1', 'a'], ['2', null]]);
+});
