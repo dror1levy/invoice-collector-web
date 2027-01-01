@@ -1,21 +1,21 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=204';
-import { Data } from './data.js?v=204';
-import { timeChart } from './charts.js?v=204';
-import * as M from './money.js?v=204';
-import { account, matchAll, merge, parseStatement } from './card.js?v=204';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=204';
-import * as S from './orders.js?v=204';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=204';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=204';
-import * as Pay from './pay.js?v=204';
-import * as R from './rises.js?v=204';
-import { drawOrder } from './orderpic.js?v=204';
+import { CONFIG } from './config.js?v=205';
+import { Data } from './data.js?v=205';
+import { timeChart } from './charts.js?v=205';
+import * as M from './money.js?v=205';
+import { account, matchAll, merge, parseStatement } from './card.js?v=205';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=205';
+import * as S from './orders.js?v=205';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=205';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=205';
+import * as Pay from './pay.js?v=205';
+import * as R from './rises.js?v=205';
+import { drawOrder } from './orderpic.js?v=205';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=204';
+} from './logic.js?v=205';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -387,18 +387,20 @@ function alertsBell(periods) {
   const review = periods.filter((p) => p.review > 0 && p !== due);
   const toCheck = periods.reduce((n, p) => n + p.review, 0);
   // New products waiting for approval (as on the phone's bell; owner, 2026-12-18).
-  const newCount = waitingSuppliers().reduce((n, s) => n + s.pending.length, 0);
+  const newCount = waitingSuppliers().reduce((n, s) => n + s.pending.length, 0), ownCount = sentProducts().length;
+  const newRow = (href, text) => h('a', { class: 'row', href, onclick: () => dlg.close() }, h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, text)));
   const row = (folder, title, sub) => h('a', { class: 'row', href: `#/period/${folder}`, onclick: () => dlg.close() },
     h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, title), sub ? h('div', { class: 'muted' }, sub) : null));
   const dlg = h('dialog', { class: 'alerts' }, h('h2', {}, 'התראות'),
     due ? row(due.folder_name, `תקופה ${due.period.label}: לשלוח עד ה-7`, `נשארו ${due.review + due.pending} מסמכים לבדיקה או בקריאה`) : null,
     review.map((p) => row(p.folder_name, `${p.review} לבדיקה בתקופה ${p.period?.label ?? p.folder_name}`)),
-    newCount ? h('a', { class: 'row', href: '#/new-products', onclick: () => dlg.close() }, h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, newCount === 1 ? 'מוצר חדש אחד ממתין לאישור' : `${newCount} מוצרים חדשים ממתינים לאישור`))) : null,
-    !due && !review.length && !newCount ? h('p', { class: 'muted' }, 'אין התראות.') : null,
+    newCount ? newRow('#/new-products?from=invoices', newCount === 1 ? 'מוצר חדש אחד מחשבונית ממתין לאישור' : `${newCount} מוצרים חדשים מחשבוניות ממתינים לאישור`) : null,
+    ownCount ? newRow('#/new-products?from=employees', ownCount === 1 ? 'מוצר אחד שעובד הוסיף ממתין לאישור' : `${ownCount} מוצרים שעובדים הוסיפו ממתינים לאישור`) : null,
+    !due && !review.length && !newCount && !ownCount ? h('p', { class: 'muted' }, 'אין התראות.') : null,
     h('div', { class: 'actions' }, h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
   return h('span', { class: 'bell-wrap' },
     h('button', { class: 'bell', 'aria-label': 'התראות', title: 'התראות', onclick: () => dlg.showModal() }, '🔔',
-      toCheck ? h('span', { class: 'badge' }, String(toCheck)) : due || newCount ? h('span', { class: 'badge dot' }) : null),
+      toCheck ? h('span', { class: 'badge' }, String(toCheck)) : due || newCount || ownCount ? h('span', { class: 'badge dot' }) : null),
     dlg);
 }
 
@@ -1136,7 +1138,7 @@ function loadStock() {
     if (stock.list && JSON.stringify({ ...stock.list.raw, reports: [] }) === text) return;
     stock.list = indexStock(raw);
     localSet(STOCK_CACHE, text);
-    if (/^#\/(products|supplier|product|pricing|attrs)/.test(location.hash)) render();
+    if (/^#\/(products|supplier|product|pricing|attrs|new-products)/.test(location.hash) && !(/^#\/new-products/.test(location.hash) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName))) render();
   };
   // Local testing (?dev): the made-up list of the orders.
   if (ord.dev) { ord.dev.call('init').then(fresh); return; }
@@ -1808,7 +1810,7 @@ function pastOrderView(s, id) {
 // --- new products waiting for approval (NewProductsScreen; owner, 2026-12-18) ----------------
 // Each is approved as a new product (its name edited first if wanted), joined to a product the
 // supplier already has, or ignored. The decision is left in Drive; the phone applies it.
-const newProducts = { group: null, drafts: new Map(), picked: new Map(), search: new Map(), packs: new Map() };
+const newProducts = { from: null, group: null, drafts: new Map(), picked: new Map(), search: new Map(), packs: new Map() };
 const waitingSuppliers = () => state.data.catalog().filter((s) => s.pending?.length);
 /** The request's id for a waiting product (the key may be long and in Hebrew: a short hash). */
 function productCommandId(groupId, key) {
@@ -1817,15 +1819,121 @@ function productCommandId(groupId, key) {
   return `product-${groupId}-${(x >>> 0).toString(36)}-${key.length}`;
 }
 
+// --- new products the employees sent (owner, 2027-01-01), apart from those of the invoices -------
+// Each with all the employee wrote of it, corrected here before it is approved. Decided on the stock
+// server at once (cloud/stock/proposals.js), with no need for the phone; the employee is told.
+const sent = { drafts: new Map(), search: new Map(), busy: null };
+/** Those waiting, the newest first. */
+const sentProducts = () => stock.list?.raw?.proposals ?? [];
+const SENT_ERRORS = {
+  'no name': 'צריך לכתוב את שם המוצר.', 'no category': 'צריך לבחור קטגוריה.', 'no supplier': 'צריך לבחור ספק.', 'bad price': 'המחיר לא תקין.', 'bad barcode': 'הברקוד לא תקין.',
+  'code taken': 'הברקוד כבר שמור על מוצר אחר. מחק אותו כאן, או בחר את המוצר הקיים.', 'product exists': 'כבר יש לספק הזה מוצר בשם הזה. בחר אותו כמוצר הקיים, או שנה את השם.',
+  'unknown product': 'המוצר כבר לא ברשימה.', 'proposal settled': 'המוצר הזה כבר טופל. הרשימה מתרעננת.', 'unknown proposal': 'המוצר הזה כבר לא ממתין.',
+};
+async function sentDo(r, op, body) {
+  if (sent.busy) return;
+  sent.busy = r.id; render();
+  try {
+    const { proposals } = await ordCall(op, { id: r.id, ...body });
+    if (stock.list) stock.list.raw.proposals = proposals;
+    sent.drafts.delete(r.id); sent.search.delete(r.id);
+    if (ord.started) ordLoad(true);
+  } catch (e) { alert(SENT_ERRORS[e.message] ?? e.message); }
+  sent.busy = null;
+  // The list has the new product now.
+  stock.tried = false; loadStock();
+  render();
+}
+
+function sentProductCard(r) {
+  const raw = stock.list.raw, OTHER = '+';
+  const d = sent.drafts.get(r.id) ?? { name: r.name, price: r.price ?? '', code: r.code, sid: r.sid || (r.supplier ? OTHER : ''), supplier: r.supplier, cat: r.cat, sub: r.sub, spec: r.spec, attrs: { ...r.attrs } };
+  sent.drafts.set(r.id, d);
+  const off = !!sent.busy || null;
+  const opt = (v, t) => h('option', { value: v }, t);
+  const row = (label, ...field) => h('label', { class: 'form-row' }, h('span', { class: 'muted small' }, label), field);
+  const keep = (k, el, after) => { el.value = d[k]; el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { d[k] = el.value; after?.(); sync(); }); return el; };
+  const supName = keep('supplier', h('input', { class: 'search', placeholder: 'שם הספק החדש', maxlength: 60, 'aria-label': 'שם הספק החדש' }));
+  const name = keep('name', h('input', { class: 'search', maxlength: 80 }));
+  const price = keep('price', h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', placeholder: 'לא חובה' }));
+  const codeIn = keep('code', h('input', { class: 'search', inputmode: 'numeric', dir: 'ltr', placeholder: 'לא חובה' }));
+  const sup = keep('sid', h('select', { class: 'search' }, opt('', 'בחר ספק'), [...raw.suppliers].sort((a, b) => a.title.localeCompare(b.title, 'he')).map((x) => opt(x.id, x.title)), opt(OTHER, 'ספק חדש…')), () => { supName.hidden = d.sid !== OTHER; });
+  supName.hidden = d.sid !== OTHER;
+  const spec = keep('spec', h('textarea', { class: 'search', rows: Math.min(8, Math.max(2, d.spec.split('\n').length)), maxlength: 600, placeholder: 'לא חובה' }));
+  // The sub-categories and the attributes of the category.
+  const more = h('div', { class: 'sp-more' });
+  const drawMore = () => {
+    const subs = (raw.categories ?? []).find((c) => c.name === d.cat)?.subs ?? [];
+    const kinds = attrKinds().filter((t) => t.cats?.includes(d.cat) || (d.sub && t.cats?.includes(`${d.cat} › ${d.sub}`)) || d.attrs[t.name]);
+    const sub = h('select', { class: 'search', onchange: (e) => { d.sub = e.target.value; drawMore(); } }, opt('', 'בלי'), subs.map((x) => opt(x, x)));
+    sub.value = d.sub;
+    more.replaceChildren(...[subs.length ? row('תת-קטגוריה', sub) : null, ...kinds.map((t) => {
+      const el = h('select', { class: 'search', onchange: (e) => { if (e.target.value) d.attrs[t.name] = e.target.value; else delete d.attrs[t.name]; } }, opt('', 'בלי'), t.values.map((v) => opt(v, v)));
+      el.value = d.attrs[t.name] ?? '';
+      return row(t.name, el);
+    })].filter(Boolean));
+  };
+  const cat = keep('cat', h('select', { class: 'search' }, opt('', 'בחר קטגוריה'), (raw.categories ?? []).map((c) => opt(c.name, c.name))), () => { d.sub = ''; drawMore(); });
+  const ok = h('button', { class: 'primary', type: 'button', onclick: () => sentDo(r, 'proposalOk', { name: d.name.trim(), price: priceTyped(d.price), code: d.code.trim(), sid: d.sid === OTHER ? '' : d.sid, supplier: d.sid === OTHER ? d.supplier.trim() : '', cat: d.cat, sub: d.sub, spec: d.spec.trim(), attrs: d.attrs }) }, 'אשר והוסף לרשימה');
+  const lack = h('div', { class: 'muted small' });
+  const sync = () => {
+    const miss = [d.name.trim().length < 2 ? 'שם' : null, !d.sid || (d.sid === OTHER && !d.supplier.trim()) ? 'ספק' : null, !d.cat ? 'קטגוריה' : null, Number.isNaN(priceTyped(d.price)) ? 'מחיר תקין' : null].filter(Boolean);
+    ok.disabled = !!off || miss.length > 0;
+    lack.textContent = miss.length ? `כדי לאשר חסר: ${miss.join(', ')}` : '';
+    lack.hidden = !miss.length;
+  };
+  // One of the list after all: those the employee was shown, or any other.
+  const same = (p) => h('button', { class: 'np-candidate', type: 'button', disabled: off, onclick: () => {
+    if (confirm(`לצרף את "${r.name}" למוצר "${stockShown(p)}"? המוצר הקיים יקבל את הברקוד, ואת התמונה, המחיר והמפרט אם אין לו. מוצר חדש לא ייווצר.`)) sentDo(r, 'proposalSame', { pid: p.id });
+  } }, p.image ? h('img', { class: 'np-thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+  h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, stockShown(p)), h('span', { class: 'muted small' }, [raw.suppliers.find((x) => x.id === p.sid)?.title, p.price > 0 ? money(p.price) : null].filter(Boolean).join(' · '))));
+  const near = r.near.map((id) => stock.list.product(id)).filter((p, i, a) => p && !p.hidden && a.indexOf(p) === i);
+  const results = h('div', { class: 'sp-near' });
+  const find = (q) => {
+    sent.search.set(r.id, q); q = q.trim();
+    const hit = q.length < 2 ? [] : raw.products.filter((p) => !p.hidden && !p.sameAs && matches({ name: p.name, sku: [p.sku, ...(p.codes ?? [])].join(' ') }, q, stockShown(p))).slice(0, 6);
+    results.replaceChildren(...(q.length >= 2 && !hit.length ? [h('div', { class: 'muted small' }, 'לא נמצא מוצר כזה.')] : hit.map(same)));
+  };
+  const q0 = sent.search.get(r.id);
+  const searchIn = h('input', { type: 'search', class: 'search', placeholder: 'שם או ברקוד של המוצר הקיים', value: q0 ?? '', oninput: (e) => find(e.target.value) });
+  if (q0) find(q0);
+  const no = () => {
+    const why = h('input', { class: 'search', maxlength: 200, placeholder: 'לא חובה, למשל: לא מוכרים כאלה' });
+    ordDialog('לא לאשר את המוצר?', h('div', { class: 'mn-form' }, h('p', {}, `"${r.name}" לא ייכנס לרשימה, ותישלח על זה הודעה אל ${r.by}.`), row('סיבה', why)),
+      [dlgButton('ביטול'), dlgButton('לא לאשר', () => sentDo(r, 'proposalNo', { reason: why.value.trim() }), 'button primary')]);
+    why.focus();
+  };
+  drawMore(); sync();
+  return h('section', { class: 'card new-product sent-product' + (sent.busy === r.id ? ' busy' : '') },
+    h('div', { class: 'sp-by' }, pill(r.by, 'info'), h('span', { class: 'muted small' }, [whenText(r.at), r.editedAt ? 'תוקן על ידי העובד' : null].filter(Boolean).join(' · '))),
+    r.photos.length ? [photoStrip(r.photos), r.photos.length > 1 ? h('div', { class: 'muted small' }, 'התמונה הראשונה תהיה תמונת המוצר.') : null] : h('div', { class: 'muted small' }, 'נשלח בלי תמונה.'),
+    r.note ? h('div', { class: 'sp-note' }, h('b', {}, 'הערה מהעובד: '), r.note) : null,
+    near.length ? h('div', { class: 'sp-near warn' }, h('div', { class: 'field-label' }, 'העובד ראה שיש מוצרים דומים, ובחר להוסיף בכל זאת:'), near.map(same), h('div', { class: 'muted small' }, 'אם זה אחד מהם, הקש עליו.')) : null,
+    h('div', { class: 'sp-form' }, row('שם המוצר', name), row('מחיר לצרכן (₪)', price), row('ברקוד', codeIn), row('ספק', sup, supName), row('קטגוריה', cat), more),
+    row('מפרט', spec),
+    h('details', { open: q0 ? true : null }, h('summary', {}, 'המוצר כבר קיים ברשימה? חיפוש ובחירה'), h('div', { class: 'sp-near' }, searchIn, results)),
+    lack,
+    h('div', { class: 'actions np-actions' }, ok, h('button', { class: 'button tonal', type: 'button', disabled: off, onclick: no }, 'לא לאשר')));
+}
+
+/** The two places new products come from, each apart with how many wait. */
+function newProductsFrom(from, invoices, employees) {
+  const tab = (key, label, n) => h('button', { class: 'seg' + (from === key ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': from === key ? 'true' : 'false',
+    onclick: () => { newProducts.from = key; render(); } }, label, ' ', h('span', { class: 'count-badge' }, String(n)));
+  return h('nav', { class: 'segmented np-from', role: 'tablist' }, tab('invoices', 'מחשבוניות', invoices), tab('employees', 'מהעובדים', employees));
+}
+
 /** The card at the top of the suppliers page (and a supplier's) when new products wait. */
 function newProductsCard(groupId) {
   const waiting = waitingSuppliers().filter((s) => groupId == null || s.groupId === groupId);
   const n = waiting.reduce((t, s) => t + s.pending.length, 0);
-  if (!n) return null;
-  return h('a', { class: 'card new-products-link', href: groupId == null ? '#/new-products' : `#/new-products?g=${groupId}` },
-    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, n === 1 ? 'מוצר חדש אחד ממתין לאישור' : `${n} מוצרים חדשים ממתינים לאישור`),
-      h('div', { class: 'muted' }, 'מוצרים שהופיעו לראשונה בחשבונית. עד שתאשר אותם הם לא בהזמנות ולא ברשימת המוצרים.')),
-    h('span', { class: 'chev' }, '‹'));
+  const link = (href, title, sub) => h('a', { class: 'card new-products-link', href }, h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, title), h('div', { class: 'muted' }, sub)), h('span', { class: 'chev' }, '‹'));
+  const own = groupId == null ? sentProducts().length : 0;
+  return [
+    n ? link(groupId == null ? '#/new-products?from=invoices' : `#/new-products?g=${groupId}`, n === 1 ? 'מוצר חדש אחד מחשבונית ממתין לאישור' : `${n} מוצרים חדשים מחשבוניות ממתינים לאישור`,
+      'מוצרים שהופיעו לראשונה בחשבונית. עד שתאשר אותם הם לא בהזמנות ולא ברשימת המוצרים.') : null,
+    own ? link('#/new-products?from=employees', own === 1 ? 'מוצר אחד שעובד הוסיף ממתין לאישור' : `${own} מוצרים שעובדים הוסיפו ממתינים לאישור`, 'העובדים כתבו אותם ידנית. הם ייכנסו לרשימה רק אחרי שתאשר.') : null,
+  ];
 }
 
 function newProductsView(groupId) {
@@ -1833,13 +1941,24 @@ function newProductsView(groupId) {
   const waiting = waitingSuppliers();
   if (groupId) newProducts.group = groupId;
   const current = waiting.find((s) => s.groupId === newProducts.group) ?? waiting[0];
+  const own = sentProducts(), fromInvoices = waiting.reduce((n, s) => n + s.pending.length, 0);
+  // Until one is picked: where something waits.
+  const from = newProducts.from ?? (!fromInvoices && own.length ? 'employees' : 'invoices');
+  const sources = newProductsFrom(from, fromInvoices, own.length);
+  if (from === 'employees') {
+    return page('products', 'מוצרים חדשים לאישור', null, sources,
+      stock.error && !own.length ? card(null, h('p', { class: 'muted' }, stock.error)) : null,
+      own.length ? h('p', { class: 'note' }, 'מוצרים שהעובדים כתבו ידנית. אפשר לתקן כל פרט לפני האישור. ההחלטה נשמרת מיד, והעובד מקבל הודעה.')
+        : card(null, h('p', { class: 'muted' }, 'אין מוצרים מהעובדים שממתינים לאישור.')),
+      own.map(sentProductCard));
+  }
   const chips = waiting.length > 1 ? h('nav', { class: 'text-tabs', role: 'tablist' }, waiting.map((s) => h('button', {
     class: 'text-tab' + (s === current ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': s === current ? 'true' : 'false',
     onclick: () => { newProducts.group = s.groupId; render(); },
   }, s.title, ' ', h('span', { class: 'count-badge' }, String(s.pending.length))))) : null;
-  if (!current) return page('products', 'מוצרים חדשים לאישור', null, null, card(null, h('p', { class: 'muted' }, 'אין מוצרים חדשים שממתינים לאישור.')));
+  if (!current) return page('products', 'מוצרים חדשים לאישור', null, sources, card(null, h('p', { class: 'muted' }, 'אין מוצרים חדשים מחשבוניות שממתינים לאישור.')));
   const signedIn = !!state.token;
-  return page('products', 'מוצרים חדשים לאישור', waiting.length === 1 ? current.title : null, chips,
+  return page('products', 'מוצרים חדשים לאישור', waiting.length === 1 ? current.title : null, [sources, chips],
     signedIn ? null : card(null, h('p', { class: 'muted' }, signInExpired() ? EXPIRED : 'כדי לאשר מכאן צריך להתחבר עם Google (כפתור "רענן" למעלה).')),
     h('p', { class: 'note' }, 'ההחלטות כאן מבוצעות כשהאפליקציה בטלפון תיפתח. אחרי זה המוצר עובר לרשימת המוצרים של הספק ולהזמנות.'),
     newProductsTogether(current, signedIn),
@@ -4662,6 +4781,35 @@ const MIC_ICON = '<svg viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0
 const voiceKind = () => ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t));
 const lengthText = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
 const voicePlayer = (v) => (v ? h('div', { class: 'vc-play' }, h('audio', { controls: true, preload: 'none', src: v.url }), h('span', { class: 'mn-small muted' }, lengthText(v.secs))) : null);
+/**
+ * A recording's words, under it (owner, 2027-01-01): a button writes them (cloud/stock/messages.js messageText;
+ * the first time takes a few seconds, then they are kept) and hides them. What is open stays so when the page is
+ * drawn again, and the same message drawn twice (the list, and it opened) changes together.
+ */
+const saidNow = new Map(); // by the recording's address: {open, busy, text, error, draws}
+function voiceSaid(m) {
+  if (!m.voice) return null;
+  const { url } = m.voice, st = saidNow.get(url) ?? { open: false, draws: [] };
+  saidNow.set(url, st);
+  st.text = m.voice.text ?? st.text;
+  const box = h('div', { class: 'said' });
+  const all = () => { st.draws = st.draws.filter((d) => d.box.isConnected); for (const d of st.draws) d.draw(); };
+  const tap = async () => {
+    st.open = !st.open || !!st.error; st.error = null;
+    if (!st.open || st.text != null || st.busy) return all();
+    st.busy = true; all();
+    try { st.text = (await ordCall('messageText', { id: m.id })).text; }
+    catch (e) { st.error = `התמלול לא הצליח: ${e.message}`; }
+    st.busy = false; all();
+  };
+  const draw = () => box.replaceChildren(...[
+    h('button', { class: 'text', type: 'button', 'aria-expanded': String(st.open), onclick: tap }, st.open && !st.error ? 'הסתרת התמלול' : 'הצגת תמלול'),
+    !st.open ? null : h('div', { class: 'said-text' + (st.text ? '' : ' muted'), role: 'status' }, st.busy ? 'מתמלל… זה לוקח כמה שניות' : st.error ?? (st.text || 'לא זוהו מילים בהקלטה')),
+  ].filter(Boolean));
+  st.draws.push({ box, draw });
+  draw();
+  return box;
+}
 /** The recording of a form: {els, voice(), busy(): being recorded or sent, cancel()}; [changed] is called when it changes. */
 function voiceField(start = null, changed = () => {}) {
   let voice = start, state = 'idle', rec = null; // idle | asking | on | sending
@@ -6053,7 +6201,7 @@ function sentCard(on, day) {
   const details = (m) => h('div', { class: 'msg-more' },
     m.text ? h('div', { class: 'msg-text' }, m.text) : null,
     photoStrip(m.photos),
-    voicePlayer(m.voice),
+    voicePlayer(m.voice), voiceSaid(m),
     m.edited ? h('div', { class: 'mn-small muted' }, `נערכה ${when(m.edited)}`) : null,
     msgStatus(m, on).map((p) => h('div', { class: 'msg-to' }, h('span', { class: 'grow' }, p.name),
       h('span', { class: `msg-st ${p.st}` }, p.st === 'read' ? `✓ נקראה ${when(p.seen)}`
@@ -6105,7 +6253,7 @@ function updatesCard() {
             h('span', { class: 'msg-line' }, m.text || (m.voice ? '🎤 הודעה קולית' : m.photos.length > 1 ? 'תמונות' : 'תמונה')),
             h('span', { class: 'mn-small muted' }, `${m.by.name} · ${time(m.at)}`, msgAnswers(m))),
           h('span', { class: 'chev small' }, open ? '▲' : '▼')),
-        open ? h('div', { class: 'msg-more' }, m.text ? h('div', { class: 'msg-text' }, m.text) : null, photoStrip(m.photos), voicePlayer(m.voice),
+        open ? h('div', { class: 'msg-more' }, m.text ? h('div', { class: 'msg-text' }, m.text) : null, photoStrip(m.photos), voicePlayer(m.voice), voiceSaid(m),
           h('div', {}, h('button', { class: 'text', type: 'button', onclick: () => drop(m) }, 'מחיקת העדכון')),
           msgThread(m, time)) : null);
     }));
@@ -8336,7 +8484,14 @@ function render() {
     else if (parts[0] === 'attrs') view = attrsView();
     else if (parts[0] === 'products') view = productsView(new URLSearchParams(query ?? '').get('q') ?? '');
     else if (parts[0] === 'supplier') view = supplierView(+parts[1], parts[2] === 'order' ? decodeURIComponent(parts[3] ?? '') : null);
-    else if (parts[0] === 'new-products') view = newProductsView(+(new URLSearchParams(query ?? '').get('g') ?? 0));
+    else if (parts[0] === 'new-products') {
+      const q = new URLSearchParams(query ?? ''), g = +(q.get('g') ?? 0);
+      // The source (or the supplier) in the address once: from then the tabs of the page pick.
+      if (g) newProducts.from = 'invoices';
+      else if (q.get('from')) newProducts.from = q.get('from') === 'employees' ? 'employees' : 'invoices';
+      if (query) history.replaceState(null, '', '#/new-products');
+      view = newProductsView(g);
+    }
     else if (parts[0] === 'money') view = moneyView(new URLSearchParams(query ?? ''));
     else if (parts[0] === 'balances') view = balancesView();
     else if (parts[0] === 'orders') view = ordersView();

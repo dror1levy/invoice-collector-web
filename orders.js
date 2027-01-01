@@ -474,12 +474,19 @@ export function devStock() {
       { id: 'r8', pid: '102:l1', level: 'out', by: 'נועה', at: now - 4 * 24 * H, closed: true, orderedAt: now - 3 * 24 * H },
     ],
   };
+  // New products the employees sent (cloud/stock/proposals.js).
+  const sentRow = (id, by, ago, x) => ({ id, by, at: now - ago * H, sid: '', supplier: '', cat: '', sub: '', price: null, code: '', spec: '', attrs: {}, photos: [], note: '', near: [], editedAt: null, state: 'waiting', ...x });
+  data.proposals = [
+    sentRow('p1', 'נועה', 1.5, { name: 'Oxva Xlim Pro 3', price: 189, code: '6941291599999', sid: '102', cat: 'אידוי', sub: 'מכשירים', spec: 'הספק: 30W\nסוללה: 1300mAh', attrs: { 'התנגדות': '0.6Ω' }, photos: [svg('#3D6DB5'), svg('#B53D5A')], note: 'לקוחות שואלים עליו כל יום', near: ['102:v3', '102:v4'] }),
+    sentRow('p2', 'אורי', 26, { name: 'תיק חגורה טקטי', supplier: 'ספק מהתערוכה' }),
+  ];
   const employees = [{ key: 'dev-key-noa', name: 'נועה', active: true, remind: true, push: true }, { key: 'dev-key-uri', name: 'אורי', active: true, remind: false, push: false }, { key: 'dev-key-tal', name: 'טל', active: true, remind: false, push: true }, { key: 'dev-key-old', name: 'דנה', active: false }];
   for (const e of employees) Object.assign(e, { link: e.key, linkAt: null });
   const messages = [{ id: 'dev-message-1', text: 'מחר בבוקר מגיע משלוח גדול, צריך לפנות מקום במחסן.', at: now - 26 * H, to: [{ key: 'dev-key-uri', name: 'אורי', sent: false, seen: null }, { key: 'dev-key-noa', name: 'נועה', sent: true, seen: now - 25 * H }],
     replies: [{ id: 'dev-reply-1', name: 'נועה', owner: false, mine: false, text: 'פיניתי את המדף השמאלי', at: now - 24 * H }], reactions: [{ emoji: '👍', name: 'נועה', owner: false, mine: false }] }];
   const updates = [{ id: 'dev-update-1', by: { name: 'אורי', mine: false }, text: 'נגמרו השקיות הגדולות, הזמנתי עוד. מגיעות ביום רביעי.', photos: [], voice: null, at: now - 2 * H, replies: [{ id: 'dev-reply-2', name: 'נועה', owner: false, mine: false, text: 'יש עוד חבילה מתחת לקופה', at: now - H }], reactions: [] },
-    { id: 'dev-update-2', by: { name: 'נועה', mine: false }, text: 'לקוחה השאירה מטען ליד הקופה, שמתי במגירה השנייה.', photos: [], voice: null, at: now - 27 * H, replies: [], reactions: [{ emoji: '👍', name: 'אורי', owner: false, mine: false }] }];
+    { id: 'dev-update-2', by: { name: 'נועה', mine: false }, text: 'לקוחה השאירה מטען ליד הקופה, שמתי במגירה השנייה.', photos: [], voice: null, at: now - 27 * H, replies: [], reactions: [{ emoji: '👍', name: 'אורי', owner: false, mine: false }] },
+    { id: 'dev-update-3', by: { name: 'טל', mine: false }, text: '', photos: [], voice: { url: 'data:audio/mp4;base64,', secs: 23 }, at: now - 30 * H, replies: [], reactions: [] }];
   const said = (id) => [...messages, ...updates].find((x) => x.id === id);
   let seq = 100;
   const receipts = {}, moves = {};
@@ -521,6 +528,7 @@ export function devStock() {
     // The owner's messages (cloud/stock/messages.js).
     message: (b) => { if (messages.some((m) => m.id === b.id)) return; messages.unshift({ id: b.id, text: b.text, photos: b.photos ?? [], voice: b.voice ?? null, replies: [], reactions: [], at: Date.now(), to: employees.filter((e) => b.to.includes(e.key)).map((e) => ({ key: e.key, name: e.name, sent: !!e.push, seen: null })) }); },
     messageEdit: (b) => { const m = messages.find((x) => x.id === b.id); Object.assign(m, { text: b.text, photos: b.photos ?? m.photos, voice: b.voice === undefined ? m.voice : b.voice, edited: Date.now() }); if (b.again) for (const p of m.to) p.seen = null; },
+    messageText: () => ({ text: 'היי, מחר בבוקר מגיע משלוח גדול. מי שפותח, שיפנה בבקשה את המדף השמאלי במחסן.' }),
     messageReply: (b) => { const m = said(b.id); m.replies.push({ id: b.rid, name: data.me.name, owner: true, mine: true, text: b.text, at: Date.now() }); return { message: m }; },
     messageReplyOff: (b) => { const m = said(b.id); m.replies = m.replies.filter((r) => r.id !== b.rid); return { message: m }; },
     messageReact: (b) => { const m = said(b.id); m.reactions = [...m.reactions.filter((r) => !r.mine), ...(b.emoji ? [{ emoji: b.emoji, name: data.me.name, owner: true, mine: true }] : [])]; return { message: m }; },
@@ -548,6 +556,13 @@ export function devStock() {
       (product(b.pid).codes ??= []).push(b.code);
       for (const r of data.reports) if (!r.pid && r.code === b.code) Object.assign(r, { pid: b.pid, text: '', code: '' });
     },
+    proposalOk: (b) => {
+      if (b.code && data.products.some((p) => p.sku === b.code || p.codes?.includes(b.code))) throw new Error('code taken');
+      data.products.push({ id: 'm:' + ++seq, sid: b.sid || ops.supplier({ title: b.supplier }).id, name: b.name, manual: true, cat: b.cat, sub: b.sub, price: b.price ?? null, spec: b.spec, attrs: b.attrs, codes: b.code ? [b.code] : [], image: data.proposals.find((r) => r.id === b.id)?.photos[0] ?? '' });
+      return ops.proposalNo(b);
+    },
+    proposalSame: (b) => { const r = data.proposals.find((x) => x.id === b.id), p = product(b.pid); if (r.code) (p.codes ??= []).push(r.code); p.price ??= r.price; p.image ||= r.photos[0] ?? ''; return ops.proposalNo(b); },
+    proposalNo: (b) => { data.proposals = data.proposals.filter((r) => r.id !== b.id); return { proposals: data.proposals }; },
     codeAskOff: (b) => { for (const p of data.products) p.codeAsks = (p.codeAsks ?? []).filter((a) => a.code !== b.code); },
     identify: (b) => { const r = report(b.id); if (r.code) ops.link({ pid: b.pid, code: r.code }); else Object.assign(r, { pid: b.pid, text: '' }); },
     create: (b) => {

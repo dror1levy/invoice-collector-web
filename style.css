@@ -808,6 +808,8 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 @keyframes vc { to { opacity: .25; } }
 .vc-play { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
 .vc-play audio { flex: 1; min-width: 0; height: 40px; }
+.said { display: grid; justify-items: start; gap: 4px; }
+.said-text { justify-self: stretch; padding: 2px 10px; border-inline-start: 3px solid var(--outline); white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg-thread { display: grid; gap: 8px; border-top: 1px solid var(--grid); padding-top: 10px; }
 .msg-reply { background: var(--surface-2); border-radius: 12px; padding: 6px 12px 8px; }
 .msg-reply.own { background: var(--primary-bg); }
@@ -1250,6 +1252,23 @@ img.dpick-pic { background: #fff; }
 .count-badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--surface-2); font-size: 12px; text-align: center; }
 .text-tab.on .count-badge { background: var(--primary); color: #fff; }
 .new-product > button.text { align-self: flex-start; }
+/* The employees' own products, apart from those of the invoices. */
+.np-from { align-self: flex-start; }
+.np-from .seg.on .count-badge { background: var(--primary); color: #fff; }
+.sent-product { gap: 12px; }
+.sent-product.busy { opacity: .6; }
+.sp-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sp-note { padding: 8px 12px; border-radius: 10px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sp-form, .sp-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 12px; align-items: start; }
+.sp-more { grid-column: 1 / -1; }
+.sp-more:empty { display: none; }
+.sent-product textarea { resize: vertical; font: inherit; }
+.sent-product .form-row .search[hidden] { display: none; }
+.sp-near { display: flex; flex-direction: column; gap: 6px; }
+.sp-near.warn { padding: 10px 12px; border-radius: 12px; background: var(--warning-bg, var(--surface-2)); }
+.sp-near.warn .np-candidate { background: var(--surface); }
+.sent-product details > summary { cursor: pointer; color: var(--primary); font-weight: 600; padding: 4px 0; }
+.sent-product details > .sp-near { padding-top: 6px; }
 /* Every supplier by category (owner, 2026-12-18). */
 .cat-group { border-top: 1px solid var(--grid); padding: 10px 0; }
 .cat-group:first-of-type { border-top: none; }

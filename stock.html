@@ -247,6 +247,10 @@
     .bub .t { line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
     .bub .ans { font-size: 13px; }
     .bub audio, .msg-sheet audio { width: 100%; min-width: 220px; height: 44px; }
+    .said { display: grid; justify-items: start; gap: 4px; }
+    .said .link { min-height: 40px; padding: 0; color: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; }
+    .said-text { justify-self: stretch; text-align: start; padding: 0 10px; border-inline-start: 3px solid currentColor; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .said-text.muted { color: inherit; opacity: .8; }
     .bub .photos .ph, .msg-sheet .photos .ph { width: 96px; height: 96px; }
     .bub .photos .ph:only-child, .msg-sheet .photos .ph:only-child { width: 100%; height: auto; }
     .bub .photos .ph:only-child img, .msg-sheet .photos .ph:only-child img { height: auto; max-height: 40vh; object-fit: contain; }
@@ -1018,6 +1022,23 @@
     .round .flash[hidden] { display: none; }
     html.dark .seg, html.dark .qlv button, html.dark .stepper .ctl button, html.dark .var.on { border-color: var(--outline); }
     html.dark .qlv button, html.dark .var.on { color: var(--ink); }
+    /* A new product for the list (owner, 2027-01-01): the way in, and its form with the products like it under the name. */
+    .prop-bar { display: flex; gap: 8px; }
+    .prop-bar button { min-height: 48px; border-radius: 99px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; padding: 0 16px; }
+    .prop-bar .add { flex: 1; }
+    .prop-bar .sent { display: flex; align-items: center; gap: 8px; } .prop-bar .sent b { background: var(--y); color: var(--k); border-radius: 99px; padding: 1px 9px; font-size: 13px; }
+    .sheet.prop .like { display: flex; flex-direction: column; gap: 6px; background: var(--yt); color: var(--k); border: 2px solid var(--y); border-radius: 14px; padding: 10px 12px; font-size: 15px; }
+    html.dark .sheet.prop .like { color: var(--ink); }
+    .sheet.prop .like.sure { border-color: var(--p); }
+    .sheet.prop .like .item { background: var(--surface); color: var(--ink); min-height: 52px; }
+    .sheet.prop .like .go { flex: none; font-size: 13px; font-weight: 700; text-decoration: underline; }
+    .sheet.prop .code-row { display: flex; gap: 8px; align-items: flex-end; } .sheet.prop .code-row .field { flex: 1; min-width: 0; } .sheet.prop .code-row .field input { width: 100%; box-sizing: border-box; }
+    .sheet.prop .code-row button { flex: none; margin: 0; }
+    .sheet.prop .code-said { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--danger); font-size: 14px; font-weight: 600; } .sheet.prop .code-said .link { padding: 6px 0; }
+    .sheet.prop .more-of { display: flex; flex-direction: column; gap: 12px; } .sheet.prop .more-of:empty { display: none; }
+    .sheet.prop .aedit select { width: 100%; min-height: 46px; font-size: 16px; background: var(--bg); color: var(--ink); }
+    .sheet.prop .more-of .aedit { background: none; padding: 0; } .sheet.prop div.field { font-size: 14px; color: var(--ink-2); display: flex; flex-direction: column; gap: 6px; }
+    .sheet.prop textarea { resize: none; font-family: inherit; line-height: 1.4; }
     /* Goods on their way (owner, 2026-12-26): a card for each order, then its count. */
     .gd-head { display: flex; align-items: center; gap: 8px; }
     .gd-head button { width: 44px; height: 44px; flex: none; margin-inline-start: -10px; border: 0; background: none; color: var(--k); padding: 9px; }
@@ -1108,6 +1129,7 @@
   <div class="wrap" id="app"><p class="muted">טוען…</p></div>
   <script type="module">
     import { PAY_ROWS, cellText } from './pay.js?v=79';
+    import { SURE, indexOf as similarIndex, similar } from './similar.js?v=1';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -1186,6 +1208,8 @@
       goods: null, gd: null,
       /** Requests and suggestions: the answer of "requests", which list is shown, the one open and its answer, others' last change (the red dot), a sheet open. */
       reqs: null, reqKind: 'orders', reqAll: false, reqId: null, req: null, reqNews: null, rs: null,
+      /** New products sent for the owner's approval: {proposals, others}; the one being written; the sheet open ({kind: 'form' | 'list'}). */
+      props: null, pd: null, ps: null,
       /** The stock count: the answer of "count", the search, an unknown barcode scanned, the product being counted ({pid} | {text, code} | {lid}). */
       cnt: null, cntQuery: '', cntLinking: null, ct: null, cntSeg: 'todo', cntCat: null,
       /** The updates: the owner's messages ([unread] until marked read) and the employees', the newest first; whether all were asked for; the one open. */
@@ -1270,7 +1294,8 @@
         (await import('../cloud/stock/voice.js')).VOICE_RULE.ok = (u) => typeof u === 'string' && u.startsWith('data:audio/');
         const saved = JSON.parse(localStorage.getItem('dev-messages') ?? '{}');
         const staff = Object.values(people).filter((p) => !p.owner).map((p) => ({ key: p.key, name: p.name, role: p.role }));
-        const ops = M.messageOps(M.memoryMessages(saved, staff, () => localStorage.setItem('dev-messages', JSON.stringify(saved))), async (k, subs, m) => { console.log('told:', k, m.title, m.body); return 0; }, undefined, async (t, b) => console.log('owner told:', t, b));
+        const ops = M.messageOps(M.memoryMessages(saved, staff, () => localStorage.setItem('dev-messages', JSON.stringify(saved))), async (k, subs, m) => { console.log('told:', k, m.title, m.body); return 0; }, undefined, async (t, b) => console.log('owner told:', t, b),
+          async () => { await new Promise((ok) => setTimeout(ok, 1500)); return 'היי, מחר בבוקר מגיע משלוח גדול. מי שפותח, שיפנה בבקשה את המדף השמאלי במחסן.'; });
         return structuredClone(await ops[op](me, body));
       }
       if (op.startsWith('debt')) {
@@ -1324,6 +1349,13 @@
         const list = JSON.parse(localStorage.getItem('dev-reports') ?? '[]');
         localStorage.setItem('dev-reports', JSON.stringify(list.map((r) => (!r.pid && B.sameCode(r.code, body.code) ? { ...r, pid: body.pid, text: '', code: '' } : r))));
         return {};
+      }
+      // New products sent for approval (cloud/stock/proposals.js), kept in this browser (?dev only).
+      if (op === 'proposals' || op.startsWith('propos')) {
+        const N = await import('../cloud/stock/proposals.js');
+        const saved = { proposals: JSON.parse(localStorage.getItem('dev-proposals') ?? '{}'), catalog: { suppliers: [{ id: 's1', title: 'VAPE STATION' }, { id: 's2', title: 'המרכז הקמעונאי' }], products: devProducts, attrTypes: devTypes, categories: ['אידוי', 'סנוס', 'ביגוד', 'שתייה'].map((name) => ({ name, subs: [] })) } };
+        const ops = N.proposalOps(N.memoryProposals(saved, () => localStorage.setItem('dev-proposals', JSON.stringify(saved.proposals))), async (t, b) => console.log('owner told:', t, b), async (k, m) => console.log('employee told:', m), async () => {}, () => Math.random().toString(36).slice(2));
+        return structuredClone(await ops[op](me, body));
       }
       // Goods on their way: two orders, one with its invoice in, one without.
       const G = await import('../cloud/stock/deliveries.js');
@@ -1390,7 +1422,7 @@
 
     // --- looking as an employee (owner, 2027-01-01) ---------------------------------------------------
     /** cloud/stock/view.js VIEW_OPS. */
-    const VIEW_READS = new Set(['init', 'day', 'debts', 'debt', 'shifts', 'requests', 'request', 'count', 'tasks', 'deliveries', 'myMessages', 'myHistory', 'openings', 'pageFile', 'together']);
+    const VIEW_READS = new Set(['init', 'day', 'debts', 'debt', 'shifts', 'requests', 'request', 'count', 'tasks', 'deliveries', 'myMessages', 'myHistory', 'openings', 'pageFile', 'proposals', 'together', 'messageText']);
     /** What the page does by itself, with nobody asking: left out without a word. */
     const VIEW_QUIET = new Set(['payFresh', 'pushOn', 'alias']);
     const VIEW_STOP = 'בצפייה אי אפשר לבצע פעולות.';
@@ -1501,6 +1533,8 @@
       'bad quantity': 'הכמות לא תקינה.', 'goods offset': 'המוצרים כבר קוזזו משכר יומי. כדי לשנות אותם, מחק קודם את השכר היומי ורשום אותו שוב.', 'unknown entry': 'הרישום כבר לא קיים. רענן את הדף.',
       'dup off': 'כבר נרשם לך היום כסף מהסוג הזה שלא מהקופה.',
       'other source': 'במקור אחר צריך לבחור אם הכסף יצא מהכנסות העסק, ולכתוב ממי או איך.',
+      'bad price': 'המחיר לא תקין.', 'bad barcode': 'הברקוד לא תקין.', 'code taken': 'הברקוד כבר שמור על מוצר אחר ברשימה.', 'too many proposals': 'יש כבר יותר מדי מוצרים שממתינים לאישור.',
+      'proposal settled': 'המנהל כבר טיפל במוצר הזה. רענן את הדף.', 'unknown proposal': 'המוצר כבר לא ברשימה. רענן את הדף.',
       'no name': 'צריך לכתוב שם.', 'exists': 'כבר יש לקוח בשם הזה. חפש אותו ברשימה.', 'bad phone': 'מספר הטלפון לא תקין.',
       'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.', 'unknown customer': 'הלקוח לא נמצא. רענן את הדף.',
       'unknown delivery': 'ההזמנה הזו כבר לא ברשימה. רענן את הדף.', 'photo taken': 'החשבונית כבר נשמרה. אפשר להמשיך בספירה.', 'too many pages': 'אפשר עד 6 עמודים לחשבונית.',
@@ -2549,6 +2583,7 @@
         !list.length && !code ? h('p', { class: 'muted' }, 'לא נמצא. נסה מילה אחרת, סרוק את הברקוד או חפש בקטגוריות.') : null,
         h('button', { class: 'link', onclick: () => { s.miss = { q, at: Date.now() }; s.query = ''; s.cat = null; s.stockView = 'all'; render(); } }, 'חפש בקטגוריות'),
         h('button', { class: 'link', onclick: () => { s.open = { text: q }; render(); } }, `דווח על "${q}" בשם חופשי`),
+        canPropose() ? h('button', { class: 'link', onclick: () => startProp({ name: q }) }, `הוסף את "${q}" כמוצר חדש`) : null,
       ];
     }
 
@@ -2918,6 +2953,196 @@
           scanHere,
           h('button', { class: 'ghost', onclick: close }, 'סגור')])),
       ];
+    }
+
+    // --- a new product for the list (owner, 2027-01-01) ----------------------------------------------
+    // An employee sends a product that isn't in the list, with whatever they know of it; it is in no list until
+    // the owner approves (cloud/stock/proposals.js). While the name is written, the products like it are shown
+    // (similar.js): a tap opens one, and what was written stays for coming back to. Sent in spite of them, the
+    // owner sees which were shown.
+    const PROP_STATE = { waiting: ['ממתין לאישור', 'low'], approved: ['אושר', 'now'], same: ['כבר היה ברשימה', 'ord'], rejected: ['לא אושר', 'out'] };
+    /** Who has a key of their own may send. */
+    const canPropose = () => !!s.data && !s.data.me.owner;
+    const propsWaiting = () => (s.props?.proposals ?? []).filter((x) => x.state === 'waiting');
+    async function loadProps() {
+      try { s.props = await call('proposals'); } catch { s.props ??= { proposals: [], others: [] }; return; }
+      if (s.tab === 'stock' && (s.ps?.kind === 'list' || idle())) render();
+    }
+    const newProp = (x = {}) => ({ id: crypto.randomUUID(), name: '', price: '', code: '', sid: '', supplier: '', cat: '', sub: '', spec: '', attrs: {}, note: '', photos: [], ...x });
+    /** What is written so far and was not sent. */
+    const propStarted = () => { const d = s.pd; return !!d && !d.edit && !!(d.name.trim() || d.price || d.code || d.spec.trim() || d.note.trim() || d.photos.length); };
+    /** Opens the form: with what is known already ([x]: a name searched, a barcode scanned), or on what was started before. */
+    function startProp(x = null) {
+      if (x || !propStarted()) s.pd = newProp(x ?? {});
+      s.open = null; s.ps = { kind: 'form' };
+      render();
+    }
+    /** One sent before: corrected while it waits; one turned down is sent anew. */
+    function editProp(r) {
+      const again = r.state !== 'waiting';
+      s.pd = newProp({ ...Object.fromEntries(['name', 'code', 'sid', 'supplier', 'cat', 'sub', 'spec', 'note'].map((k) => [k, r[k]])), attrs: { ...r.attrs }, photos: [...r.photos], price: r.price ?? '', ...(again ? {} : { id: r.id, edit: true }) });
+      s.ps = { kind: 'form' };
+      render();
+    }
+    /** On the stock tab, above the lists: a new product, and those sent. */
+    function propBar() {
+      if (!canPropose()) return null;
+      const mine = (s.props?.proposals ?? []).filter((x) => x.state !== 'off'), n = propsWaiting().length;
+      return h('div', { class: 'prop-bar' },
+        h('button', { class: 'add', onclick: () => startProp() }, propStarted() ? 'המשך במוצר שהתחלת' : '+ הוסף מוצר חדש'),
+        mine.length ? h('button', { class: 'sent', onclick: () => { s.ps = { kind: 'list' }; render(); loadProps(); } }, 'מה ששלחתי', n ? h('b', {}, n) : null) : null);
+    }
+
+    let likeIndex = null;
+    /** The products like [name], and what was sent like it and waits. */
+    function likeIt(name, but) {
+      if (likeIndex?.of !== s.data) likeIndex = { of: s.data, ix: similarIndex(visible(), (p) => [shown(p), p.name, p.nick, p.series, ...(p.aliases ?? []), ...(p.learned ?? [])]) };
+      const sent = [...propsWaiting().filter((x) => x.id !== but), ...(s.props?.others ?? [])];
+      return { products: similar(likeIndex.ix, name, { kin: (p) => p.series }), sent: similar(similarIndex(sent, (x) => [x.name]), name, { limit: 2 }).map((x) => x.p) };
+    }
+
+    function propSheet() {
+      const close = () => { s.ps = null; render(); };
+      const wrap = (...body) => [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet prop', role: 'dialog', 'aria-label': 'מוצר חדש' }, body)];
+      if (s.ps.kind === 'list') {
+        const list = (s.props?.proposals ?? []).filter((x) => x.state !== 'off');
+        return wrap(h('h3', {}, 'מוצרים ששלחתי'),
+          list.length ? list.map((r) => {
+            const [label, tone] = PROP_STATE[r.state] ?? PROP_STATE.waiting, p = r.pid ? product(r.pid) : null;
+            return h('button', { class: 'item', onclick: () => { if (r.state === 'waiting' || r.state === 'rejected') editProp(r); else if (p) { s.ps = null; openProduct(p, 'browse'); } } },
+              r.photos.length ? picThumb(r.photos) : null,
+              h('div', { class: 't' }, h('div', { class: 'name' }, r.name),
+                h('div', { class: 'meta' }, [r.price ? shekels(r.price) : null, when(r.settledAt ?? r.at)].filter(Boolean).join(' · ')),
+                r.reason ? h('div', { class: 'meta' }, `הסיבה: ${r.reason}`) : null,
+                r.state === 'rejected' ? h('div', { class: 'meta' }, 'הקש כדי לתקן ולשלוח שוב') : r.state === 'same' && p ? h('div', { class: 'meta' }, `ברשימה: ${shown(p)}`) : null),
+              h('span', { class: `pill ${tone}` }, label));
+          }) : h('p', { class: 'muted' }, 'עוד לא שלחת מוצרים חדשים.'),
+          h('button', { class: 'primary', onclick: () => startProp() }, propStarted() ? 'המשך במוצר שהתחלת' : '+ הוסף מוצר חדש'),
+          h('button', { class: 'ghost', onclick: close }, 'סגור'));
+      }
+      const d = s.pd;
+      const keep = (k, el) => { el.value = d[k]; el.addEventListener('input', () => { d[k] = el.value; }); return el; };
+
+      // The name, and under it the products like it, as it is written.
+      const like = h('div', { class: 'like', 'aria-live': 'polite' });
+      let found = { products: [], sent: [] };
+      /** One of the list after all: its card opens, with the barcode waiting to be tied to it. */
+      const itsThis = (p) => { s.ps = null; if (d.code && !scannedOwner(d.code)) s.linking = d.code; openProduct(p, 'browse'); };
+      const look = () => {
+        found = likeIt(d.name, d.id);
+        const sure = found.products[0]?.score >= SURE;
+        like.hidden = !found.products.length && !found.sent.length;
+        like.classList.toggle('sure', sure);
+        like.replaceChildren(
+          ...(found.products.length ? [h('b', {}, sure ? 'נראה שהמוצר הזה כבר קיים:' : 'יש ברשימה מוצרים דומים. אולי זה אחד מהם?'),
+            ...found.products.map(({ p }) => h('button', { class: 'item', type: 'button', onclick: () => itsThis(p) },
+              p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : null,
+              h('div', { class: 't' }, h('div', { class: 'name' }, shown(p)), h('div', { class: 'meta' }, [p.price > 0 ? shekels(p.price) : null, p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+              h('span', { class: 'go' }, 'זה הוא')))] : []),
+          ...found.sent.map((x) => h('div', { class: 'meta' }, `${x.by && !x.mine ? `${x.by} כבר שלח` : 'כבר שלחת'} "\u2068${x.name}\u2069", וזה ממתין לאישור.`)));
+      };
+      let timer = null;
+      const nameIn = keep('name', h('input', { placeholder: 'למשל: Vozol Gear 10000 אבטיח', maxlength: 80, autocomplete: 'off' }));
+      nameIn.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 180); });
+
+      const pics = photoField(d, d.photos);
+      pics.els.firstChild.textContent = 'תמונות (הראשונה תהיה תמונת המוצר)';
+      const priceIn = keep('price', h('input', { type: 'text', inputmode: 'decimal', placeholder: '0', 'aria-label': 'מחיר לצרכן בשקלים' }));
+
+      // The barcode: scanned, or typed from the package. One of a product in the list: this is that product.
+      const codeIn = keep('code', h('input', { type: 'text', inputmode: 'numeric', placeholder: 'סרוק או הקלד', style: 'direction:ltr;text-align:end' }));
+      const codeSaid = h('div', { class: 'code-said' });
+      const codeLook = () => {
+        const p = scannedOwner(d.code);
+        codeSaid.hidden = !p;
+        codeSaid.replaceChildren(...(p ? [h('span', {}, `הברקוד הזה כבר שמור על "\u2068${shown(p)}\u2069".`), h('button', { type: 'button', class: 'link', onclick: () => itsThis(p) }, 'פתח את המוצר')] : []));
+      };
+      codeIn.addEventListener('input', codeLook);
+
+      const opt = (v, t) => h('option', { value: v }, t);
+      const OTHER_SUP = '+';
+      const supIn = keep('supplier', h('input', { placeholder: 'שם הספק', maxlength: 60 }));
+      const supBox = h('label', { class: 'field', hidden: d.sid || !d.supplier }, 'שם הספק', supIn);
+      const supSel = h('select', { onchange: (e) => {
+        const v = e.target.value;
+        supBox.hidden = v !== OTHER_SUP; d.sid = v === OTHER_SUP ? '' : v;
+        if (v === OTHER_SUP) supIn.focus(); else { d.supplier = ''; supIn.value = ''; }
+      } }, opt('', 'לא יודע'), [...s.data.suppliers].sort((a, b) => a.title.localeCompare(b.title, 'he')).map((x) => opt(x.id, x.title)), opt(OTHER_SUP, 'ספק אחר…'));
+      supSel.value = d.sid || (d.supplier ? OTHER_SUP : '');
+
+      // The category says which sub-categories and which attributes are offered.
+      const more = h('div', { class: 'more-of' });
+      const drawMore = () => {
+        const subs = (s.data.categories ?? []).find((c) => c.name === d.cat)?.subs ?? [], types = attrTypes();
+        const subSel = h('select', { onchange: (e) => { d.sub = e.target.value; drawMore(); } }, opt('', 'בלי'), subs.map((x) => opt(x, x)));
+        subSel.value = d.sub;
+        const offered = (t) => t.cats.includes(d.cat) || (d.sub && t.cats.includes(`${d.cat} › ${d.sub}`)) || d.attrs[t.name] || d.kinds?.includes(t.name);
+        const rest = types.filter((t) => !offered(t));
+        more.replaceChildren(...[
+          subs.length ? h('label', { class: 'field' }, 'תת-קטגוריה', subSel) : null,
+          ...types.filter(offered).map((t) => h('div', { class: 'aedit' }, h('div', { class: 'at' }, t.name),
+            h('div', { class: 'achips' }, t.values.map((v) => h('button', { type: 'button', class: d.attrs[t.name] === v ? 'on' : null, 'aria-pressed': d.attrs[t.name] === v ? 'true' : 'false',
+              onclick: () => { if (d.attrs[t.name] === v) delete d.attrs[t.name]; else d.attrs[t.name] = v; (d.kinds ??= []).push(t.name); drawMore(); } }, v))))),
+          rest.length ? h('div', { class: 'aedit' }, h('select', { 'aria-label': 'תכונה נוספת', onchange: (e) => { (d.kinds ??= []).push(e.target.value); drawMore(); } },
+            opt('', '+ תכונה (מידה, צבע, ניקוטין…)'), rest.map((t) => opt(t.name, t.name)))) : null].filter(Boolean));
+      };
+      const catSel = h('select', { onchange: (e) => { d.cat = e.target.value; d.sub = ''; drawMore(); } }, opt('', 'לא יודע'), (s.data.categories ?? []).map((c) => opt(c.name, c.name)));
+      catSel.value = d.cat;
+
+      const specIn = keep('spec', h('textarea', { rows: 4, maxlength: 600, placeholder: 'כל פרט בשורה, למשל:\nנפח: 2 מ"ל\nמספר שאיפות: 10000' }));
+      const noteIn = keep('note', h('textarea', { rows: 2, maxlength: 300, placeholder: 'למשל: לקוחות מבקשים, מחיר הקנייה, איפה ראיתי' }));
+
+      async function send() {
+        if (s.busy) return;
+        d.name = d.name.trim();
+        if (d.name.length < 2) { nameIn.focus(); toast('צריך לכתוב את שם המוצר'); return; }
+        if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
+        const typed = String(d.price).replace(/[,₪\s]/g, (c) => (c === ',' ? '.' : '')), value = typed ? Math.round(Number(typed) * 100) / 100 : null;
+        if (typed && !(value > 0 && value < 1e6)) { priceIn.focus(); toast('המחיר לא תקין'); return; }
+        const code = digits(d.code);
+        if (d.code.trim() && (code.length < 6 || code.length > 14)) { codeIn.focus(); toast('הברקוד לא תקין'); return; }
+        if (scannedOwner(code)) { codeLook(); codeSaid.scrollIntoView({ block: 'center' }); toast('הברקוד כבר שמור על מוצר אחר'); return; }
+        // The same look again: the name may have been written faster than it was looked for.
+        clearTimeout(timer); look();
+        if (found.products.length) {
+          const i = await choose(found.products[0].score >= SURE ? 'נראה שהמוצר כבר קיים ברשימה' : 'יש ברשימה מוצרים דומים', `"\u2068${d.name}\u2069" הוא אחד מאלה?`,
+            [...found.products.slice(0, 3).map(({ p }) => ({ label: `כן, ${shown(p)}` })), { label: 'לא, זה מוצר אחר. שלח לאישור', yes: true }]);
+          if (i < 0) return;
+          if (i < Math.min(3, found.products.length)) { itsThis(found.products[i].p); return; }
+        }
+        s.busy = true; sendBtn.disabled = true;
+        try {
+          await call('propose', { id: d.id, name: d.name, price: value, code, sid: d.sid, supplier: d.supplier.trim(), cat: d.cat, sub: d.sub, spec: d.spec.trim(), attrs: d.attrs, note: d.note.trim(), photos: pics.photos(), near: found.products.map((x) => x.p.id) });
+          toast(d.edit ? 'התיקון נשמר' : 'נשלח לאישור המנהל, תודה!');
+          if (s.linking && digits(s.linking) === code) { s.linking = null; s.linkLevel = null; }
+          s.pd = null; s.ps = null; s.query = '';
+          render(); loadProps();
+        } catch (e) { alert(e instanceof TypeError ? 'אין קליטה, המוצר לא נשלח. מה שכתבת נשמר כאן, נסה שוב.' : e.message); }
+        finally { s.busy = false; sendBtn.disabled = false; }
+      }
+      const sendBtn = h('button', { class: 'primary', onclick: send }, d.edit ? 'שמור את התיקון' : 'שלח לאישור');
+      async function takeBack() {
+        if (!confirm(`לבטל את "${d.name}"? הוא לא יגיע לאישור המנהל.`)) return;
+        try { s.props = { ...s.props, ...await call('proposalOff', { id: d.id }) }; s.pd = null; s.ps = null; toast('המוצר בוטל'); render(); }
+        catch (e) { alert(e.message); }
+      }
+      look(); codeLook(); drawMore();
+      if (!d.drawn) { d.drawn = true; if (!d.edit) setTimeout(() => nameIn.focus(), 50); }
+      return wrap(h('h3', {}, d.edit ? 'תיקון מוצר ששלחת' : 'מוצר חדש'),
+        h('div', { class: 'sub' }, 'רק השם חובה. המוצר ייכנס לרשימה אחרי שהמנהל יאשר.'),
+        h('label', { class: 'field' }, 'שם המוצר', nameIn), like,
+        pics.els,
+        h('label', { class: 'field' }, 'מחיר לצרכן (₪)', priceIn),
+        h('div', { class: 'code-row' }, h('label', { class: 'field' }, 'ברקוד', codeIn),
+          h('button', { class: 'ghost scan-here', type: 'button', onclick: () => scan((c) => { d.code = digits(c) || c; codeIn.value = d.code; codeLook(); }) }, h('span', { html: CAMERA }), 'סרוק')), codeSaid,
+        h('label', { class: 'field' }, 'קטגוריה', catSel), more,
+        h('label', { class: 'field' }, 'ספק', supSel), supBox,
+        h('label', { class: 'field' }, 'מפרט', specIn),
+        h('label', { class: 'field' }, 'הערה למנהל', noteIn),
+        sendBtn,
+        d.edit ? h('button', { class: 'ghost danger-text', onclick: takeBack }, 'בטל את השליחה')
+          : h('button', { class: 'ghost', onclick: () => { if (propStarted() && !confirm('למחוק את מה שכתבת?')) return; s.pd = null; close(); } }, 'מחק טיוטה'),
+        h('button', { class: 'ghost', onclick: close }, 'סגור'));
     }
 
     // --- the day: the register (owner, 2026-12-14; no shifts) --------------------------------------
@@ -5258,7 +5483,8 @@
     function goTab(t) {
       if (s.tab === 'goods') s.open = null;
       if (t !== 'msgs') recCancel();
-      s.tab = t; s.msgOpen = null; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null;
+      s.tab = t; s.msgOpen = null; s.cs = null; s.ds = null; s.ss = null; s.rs = null; s.ct = null; s.ts = null; s.gd = null; s.ps = null;
+      if (t === 'stock') loadProps();
       if (t === 'home') { together(() => { loadDay(); loadDebts(); loadShifts(); loadReqs(); loadTasks(); loadMsgs(); }); together(() => { loadCount(); loadGoods(); }); }
       if (t === 'goods') loadGoods();
       if (t === 'msgs') { s.msgSeenAt = +(localStorage.getItem(MSG_SEEN) ?? 0); s.msgEnd = true; msgsSeen(); loadMsgs(); }
@@ -5425,6 +5651,35 @@
     }
 
     const voiceOut = (v) => (v ? h('audio', { controls: true, preload: 'metadata', src: v.url }) : null);
+    /**
+     * A recording's words, under it (owner, 2027-01-01): a button writes them (cloud/stock/messages.js messageText;
+     * the first time takes a few seconds, then they are kept) and hides them. What is open stays so when the page is
+     * drawn again, and the same message drawn twice (the list, and it opened) changes together.
+     */
+    const saidNow = new Map(); // by the recording's address: {open, busy, text, error, draws}
+    function voiceSaid(m) {
+      if (!m.voice) return null;
+      const { url } = m.voice, st = saidNow.get(url) ?? { open: false, draws: [] };
+      saidNow.set(url, st);
+      st.text = m.voice.text ?? st.text;
+      const box = h('div', { class: 'said' });
+      const all = () => { st.draws = st.draws.filter((d) => d.box.isConnected); for (const d of st.draws) d.draw(); };
+      const tap = async () => {
+        st.open = !st.open || !!st.error; st.error = null;
+        if (!st.open || st.text != null || st.busy) return all();
+        st.busy = true; all();
+        try { st.text = (await call('messageText', { id: m.id })).text; }
+        catch (e) { st.error = e instanceof TypeError ? 'אין קליטה, התמלול לא נטען' : 'התמלול לא הצליח, אפשר לנסות שוב'; }
+        st.busy = false; all();
+      };
+      const draw = () => box.replaceChildren(...[
+        h('button', { class: 'link', type: 'button', 'aria-expanded': String(st.open), onclick: tap }, st.open && !st.error ? 'הסתרת התמלול' : 'הצגת תמלול'),
+        !st.open ? null : h('div', { class: 'said-text' + (st.text ? '' : ' muted'), role: 'status' }, st.busy ? 'מתמלל… זה לוקח כמה שניות' : st.error ?? (st.text || 'לא זוהו מילים בהקלטה')),
+      ].filter(Boolean));
+      st.draws.push({ box, draw });
+      draw();
+      return box;
+    }
     function renderChat() { return [chatList()]; }
     function chatList() {
       const out = [];
@@ -5436,7 +5691,7 @@
           h('button', { class: 'go', onclick: () => { s.msgOpen = m.id; render(); } },
             h('span', { class: 'h' }, h('b', {}, m.rev ? 'הודעה מעודכנת מהבעלים' : msgWho(m)), h('span', {}, hhmm(m.at))),
             m.text ? h('span', { class: 't' }, m.text) : null),
-          photoStrip(m.photos), voiceOut(m.voice),
+          photoStrip(m.photos), voiceOut(m.voice), voiceSaid(m),
           faces || m.replies?.length || msgNew(m) ? h('button', { class: 'go', onclick: () => { s.msgOpen = m.id; render(); } }, h('span', { class: 'ans' }, [faces, replyCount(m)].filter(Boolean).join(' · '), ' ',
             msgNew(m) ? h('span', { class: 'upd-new' }, m.replies?.some((r) => !r.mine && r.at > s.msgSeenAt) ? 'תגובה חדשה' : 'חדש') : null)) : null,
           gotText(m), m.unread ? readButton(m) : null));
@@ -5459,7 +5714,7 @@
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet msg-sheet', role: 'dialog', 'aria-label': msgWho(m) },
         h('div', { class: 'home-head' }, h('h2', {}, `${msgWho(m)} · ${msgWhen(m.at)}`), m.by?.mine ? h('button', { class: 'link danger-text', onclick: drop }, 'מחיקה') : null, h('button', { class: 'link', onclick: close }, 'סגירה')),
         m.edited ? h('div', { class: 'sub' }, `נערכה ${msgWhen(m.edited)}`) : null,
-        m.text ? h('p', {}, m.text) : null, photoStrip(m.photos), voiceOut(m.voice), gotText(m),
+        m.text ? h('p', {}, m.text) : null, photoStrip(m.photos), voiceOut(m.voice), voiceSaid(m), gotText(m),
         m.unread ? h('button', { class: 'primary', onclick: () => msgRead(m) }, 'קראתי') : null,
         msgThread(m))];
     }
@@ -6199,6 +6454,7 @@
       if (s.tab === 'goods') d += (s.gd ? 1 : 0) + (s.gd && s.open ? 1 : 0);
       if (s.tab === 'stock') {
         if (s.open) d++;
+        else if (s.ps) d++;
         if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) d += (s.model.family ? 1 : 0) + (s.model.key ? 1 : 0);
         if (s.cat && s.sub != null) d++;
         if (s.cat) d++;
@@ -6224,6 +6480,7 @@
       if (s.tab === 'stock') {
         // The product, the model, the sub-category, the category, then the search.
         if (s.open) { s.open = null; return; }
+        if (s.ps) { s.ps = null; return; }
         if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) { s.model = s.model.key && s.model.family ? { cat: s.cat, sub: s.sub, family: s.model.family } : null; return; }
         if (s.cat && s.sub != null) { s.sub = null; return; }
         if (s.cat) { s.cat = null; s.model = null; return; }
@@ -6347,6 +6604,7 @@
       if (viewing && open) { viewAs(null, Object.fromEntries(Object.entries({ open, week, id, at }).filter(([, v]) => v != null))); return; }
       if (open === 'message' && key) { goTab('msgs'); return; }
       if (open === 'request' && key) { s.reqKind = 'ideas'; goTab('requests'); if (id) openReq(id, +at || null); return; }
+      if (open === 'proposal' && key) { goTab('stock'); s.ps = { kind: 'list' }; render(); return; }
       if (open !== 'shifts' || !key) return;
       shiftsSeen();
       if (/^\d{4}-\d{2}-\d{2}$/.test(week ?? '')) { s.shiftWeek = week; s.shifts = null; }
@@ -6418,7 +6676,7 @@
           h('button', { class: all ? null : 'on', onclick: () => { s.stockView = 'missing'; s.cat = null; s.sub = null; s.model = null; render(); } }, 'חסרים', open.length ? h('b', {}, open.length) : null),
           h('button', { class: all ? 'on' : null, onclick: () => { s.stockView = 'all'; render(); } }, 'כל המוצרים'));
         fab.hidden = searching();
-        main.replaceChildren(...(searching() ? [h('div', { class: 'card' }, results())] : [seg, all ? browse() : missingView()]));
+        main.replaceChildren(...(searching() ? [h('div', { class: 'card' }, results())] : [seg, propBar(), all ? browse() : missingView()].filter(Boolean)));
         syncHistory();
       }
       window.renderMain = renderMain;
@@ -6430,6 +6688,7 @@
             : `ברקוד ${s.linking} עוד לא מוכר. מצא את המוצר (בחיפוש או בקטגוריות) ואשר שזה הוא, ${ties() ? 'והברקוד יישמר' : 'וההצעה תישלח למנהל'}.`),
           h('div', { class: 'acts' },
             h('button', { onclick: () => { s.open = { text: '', level: s.linkLevel }; render(); } }, 'לא ברשימה'),
+            canPropose() ? h('button', { onclick: () => startProp({ code: s.linking }) }, 'מוצר חדש') : null,
             h('button', { onclick: () => { s.linking = null; s.linkLevel = null; render(); } }, 'ביטול'))) : null,
         h('div', { class: 'search' }, h('div', { class: 'searchrow' }, q,
           Speech ? h('button', { class: 'mic', 'aria-label': 'חיפוש קולי', html: MIC, onclick: (e) => listen(e.currentTarget) }) : null,
@@ -6441,6 +6700,7 @@
       renderMain();
       if (focus != null) { q.focus(); q.setSelectionRange(focus, focus); }
       if (s.open) document.body.append(...sheet().filter(Boolean));
+      else if (s.ps) document.body.append(...propSheet());
       syncHistory();
     }
 
@@ -6451,7 +6711,7 @@
     if (opened && key) openFromPush({ open: opened, week: hash.get('week'), id: hash.get('id'), at: hash.get('at') });
     if (key) loadHome();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.viewPick && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);
+    const idle = () => document.visibilityState === 'visible' && !s.viewPick && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && !s.ps && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);
     // Once at a time (2026-12-28): coming back to the app, the minute's timer and the return itself both asked, and
     // the same requests went out two and three times together.
     let readAt = Date.now();
@@ -6461,7 +6721,7 @@
       if (s.tab === 'home') { loadHome(); return; }
       together(() => { loadDay(); if (s.tab === 'mine') loadMine(undefined, true); if (s.tab === 'debts' && document.activeElement?.id !== 'dq') loadDebts(); loadShifts(); loadReqs(); loadMsgs(); });
       if (s.tab === 'shifts' && s.opView) loadOpenings(s.openings?.month);
-      together(() => { loadProducts(); loadCount(); if (s.tab === 'goods') loadGoods(); });
+      together(() => { loadProducts(); loadCount(); if (s.tab === 'goods') loadGoods(); if (s.tab === 'stock') loadProps(); });
     };
     setInterval(() => { if (idle()) refresh(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (idle()) { refresh(); checkPush(); } });
@@ -6474,7 +6734,7 @@
     let pageTag = null;
     const askTag = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
       .then((r) => (r.ok ? r.headers.get('etag') ?? r.headers.get('last-modified') : null)).catch(() => null);
-    const calm = () => idle() && !s.draft.photos?.length && !s.draft.sending && !s.draft.voice && ![...document.querySelectorAll('input, textarea')].some((e) => e.value?.trim() && ['text', 'search', 'url', 'tel', 'number', 'textarea'].includes(e.type))
+    const calm = () => idle() && !propStarted() && !s.draft.photos?.length && !s.draft.sending && !s.draft.voice && ![...document.querySelectorAll('input, textarea')].some((e) => e.value?.trim() && ['text', 'search', 'url', 'tel', 'number', 'textarea'].includes(e.type))
       && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
     async function checkVersion() {
       if (DEV || document.visibilityState !== 'visible') return;
