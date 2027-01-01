@@ -360,6 +360,23 @@
     .mine-pill { position: relative; display: flex; align-items: center; gap: 5px; border: 1px solid #F5D96B; background: #FFFBEA; color: var(--primary);
       border-radius: 99px; padding: 6px 12px; font-size: 14px; font-weight: 700; }
     .mine-pill svg { width: 17px; height: 17px; fill: currentColor; }
+    /* The owner looks as an employee (owner, 2027-01-01): the way in on one's own letter, a strip over the page while looking, and the "not from here" notice. */
+    button.av { position: relative; border: 0; padding: 0; }
+    button.av .eye { position: absolute; bottom: -4px; inset-inline-end: -5px; width: 21px; height: 21px; border-radius: 50%; background: var(--k); color: var(--c); border: 2px solid var(--bg); display: grid; place-items: center; }
+    .eye svg, .view-bar > svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .view-bar { position: sticky; top: 0; z-index: 5; background: var(--k); color: var(--c); display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) max(16px, calc(50% - 264px)) 8px; }
+    .view-bar > svg { flex: none; width: 22px; height: 22px; }
+    .view-bar .t { flex: 1; min-width: 0; line-height: 1.25; font-weight: 700; font-size: 15px; }
+    .view-bar small { display: block; font-weight: 400; font-size: 12.5px; opacity: .85; }
+    .view-bar button { flex: none; background: var(--y); color: #1C1824; border: 0; border-radius: 99px; padding: 10px 14px; font-size: 14px; font-weight: 700; }
+    .view-on header { padding-top: 14px; }
+    .view-on .search { top: var(--view-bar, 58px); }
+    .view-people { display: grid; gap: 8px; }
+    .view-stop { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.5); display: grid; place-items: center; padding: 20px; }
+    .view-stop > div { background: var(--surface); color: var(--ink); border-radius: 22px; padding: 20px 18px; max-width: 380px; display: grid; gap: 12px; text-align: center; }
+    .view-stop b { font-size: 19px; }
+    .view-stop p { margin: 0; }
+    .got { display: block; font-size: 12.5px; color: var(--ink-2); padding: 4px 2px 0; }
     .mine-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
     .mine-pill .new-dot { position: absolute; top: -3px; inset-inline-end: -3px; width: 12px; height: 12px; border-radius: 50%; background: #d93025; border: 2px solid var(--bg); }
     /* Home (owner, 2026-12-17): what one does most, what needs handling now, and today in the store. */
@@ -392,7 +409,22 @@
     .task.warn .t > span { color: var(--warning); }
     .task.mine b::before { content: '★ '; color: var(--primary); }
     .done-toggle { background: none; border: 0; border-top: 1px solid var(--line); width: 100%; text-align: start; padding: 10px 2px 2px; font-weight: 700; font-size: 14px; color: var(--ink-2); }
+    /* Where a task stands, and the notes on it (owner, 2027-01-01). */
+    .task .t > span.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .tstate { font-size: 12px; font-weight: 700; line-height: 18px; padding: 1px 9px; border-radius: 99px; color: var(--k); background: var(--y); }
+    .tstate.waiting { background: var(--pt); }
+    .tstates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .tstates button { min-height: 46px; padding: 6px 2px; border-radius: 12px; border: 1.5px solid var(--outline); background: var(--surface); color: var(--ink); font-weight: 700; font-size: 14px; }
+    .tstates button.on { border-color: var(--k); background: var(--k); color: var(--y); }
+    .tstates button.on.doing { background: var(--y); color: var(--k); }
+    .tstates button.on.waiting { background: var(--pt); color: var(--k); }
+    html.dark .tstate.waiting, html.dark .tstates button.on.waiting { background: var(--p); }
+    html.dark .tstates button.on:is(.new, .done), html.dark .due-quick .chip-btn.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+    .sheet h4 { margin: 6px 0 -4px; font-size: 15px; }
+    .task-note { font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    textarea.long { min-height: 124px; max-height: 45vh; line-height: 1.5; resize: none; overflow-y: auto; }
     .due-quick { display: flex; gap: 8px; margin-top: -4px; }
+    .due-quick .chip-btn.on { background: var(--k); border-color: var(--k); color: var(--y); }
     .ghost.danger { color: #d93025; }
     .todo .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .todo .t b { font-size: 15px; font-weight: 700; }
@@ -482,7 +514,7 @@
     .item .idx { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); font-weight: 800; font-size: 13px; }
     .tl { margin-top: 10px; }
     .tl-ev { --c: var(--ink-2); position: relative; display: block; width: 100%; padding: 0 0 12px; padding-inline-start: 30px; background: none; border: 0; font: inherit; color: inherit; text-align: start; }
-    button.tl-ev { cursor: pointer; }
+    .tl-ev.opens { cursor: pointer; }
     .tl-ev::before { content: ''; position: absolute; inset-inline-start: 9px; top: 12px; bottom: -12px; width: 2px; background: var(--outline); }
     .tl-ev.start::before { display: none; }
     .tl-ev.buy { --c: var(--danger); } .tl-ev.pay { --c: var(--success); } .tl-ev.fix { --c: var(--warning); } .tl-ev.contact { --c: var(--info); } .tl-ev.start { --c: var(--primary); }
@@ -502,6 +534,12 @@
     .tl-top .amt { margin-inline-start: auto; font-weight: 800; }
     .held-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--warning-bg); color: var(--warning); }
     .tl-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--ink); color: var(--surface); }
+    /* Each event's own edit (owner, 2027-01-01), in its last row. */
+    .tl-foot { display: flex; align-items: flex-end; gap: 4px; }
+    .tl-foot > div { flex: 1; min-width: 0; }
+    .tl-act { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 0 -8px; border: 0; border-radius: 12px; background: none; color: var(--ink-2); }
+    .tl-act:last-child { margin-inline-end: -8px; }
+    .tl-act svg { width: 20px; height: 20px; }
     .tl-bal { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
     .bicon { display: inline-flex; vertical-align: -4px; margin-inline-end: 6px; }
     .bicon svg { width: 18px; height: 18px; }
@@ -628,6 +666,23 @@
     .count { display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: 20px; line-height: 1; color: var(--primary); min-width: 40px; }
     .count small { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 2px; }
     .plus1 { align-self: stretch; border: 0; border-inline-start: 1px solid var(--line); background: var(--surface-2); color: var(--primary); font-weight: 800; font-size: 16px; min-width: 56px; }
+    /* A request's two times (owner, 2026-12-31): by when the customer gets an answer, and by when it is in the shop. */
+    .times { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+    .times .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+    .times .opts button { flex: 1 1 auto; min-height: 44px; padding: 8px 12px; border-radius: 99px; border: 1px solid var(--outline); background: var(--surface); font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+    .times .opts button.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+    .times input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+    .times input[hidden] { display: none; }
+    .times .out { font-size: 15px; color: var(--ink-2); }
+    .times .out b { color: var(--ink); }
+    .ask-box { background: var(--info-bg); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .ask-box .q { font-size: 17px; font-weight: 800; color: var(--ink); }
+    .ask-box .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 700; color: var(--ink); }
+    .ask-box .top .link { padding: 12px 8px; margin: -12px -8px; }
+    .ask-box .term { margin-top: 0; }
+    .ask-box .term .txt { font-size: 14px; }
+    .ask-box .term .bar { height: 8px; background: rgba(0,0,0,.12); }
+    .wa-say { background: var(--success-bg); color: var(--ink); border-radius: 14px 4px 14px 14px; padding: 12px 14px; font-size: 15px; line-height: 1.45; margin-top: 6px; }
     .steps { display: flex; flex-wrap: wrap; gap: 4px; }
     .step { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
     .step.past { color: var(--success); }
@@ -778,6 +833,8 @@
     .imp.done.yes .imp-av { background: var(--k); color: var(--y); }
     .imp.done .imp-body { gap: 2px; }
     .step.on { background: var(--k); color: var(--y); }
+    .ask-box { background: var(--yt); }
+    .times .opts button.on { background: var(--k); border-color: var(--k); color: var(--y); }
     /* Settings (owner, 2026-12-18): a gear beside the date; the look is picked in a sheet. */
     .gear { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; background: var(--k); color: var(--y); display: grid; place-items: center; }
     .gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -1063,6 +1120,31 @@
     // The personal key: from the link, remembered for the home-screen icon.
     const hash = new URLSearchParams(location.hash.slice(1));
     const fromLink = hash.get('k');
+
+    // The owner looks at the page as an employee sees it (owner, 2027-01-01; cloud/stock/view.js): {id, name},
+    // only until the app is closed or they go back. The page loads anew on the way in and out, so nothing of
+    // one account shows in the other, and whatever it keeps on the phone meanwhile is only in memory: the
+    // owner's own marks, basket and count stay as they were.
+    const VIEWING = 'view-as';
+    const viewing = (() => {
+      try {
+        if (fromLink) sessionStorage.removeItem(VIEWING);
+        return JSON.parse(sessionStorage.getItem(VIEWING));
+      } catch { return null; }
+    })();
+    const localStorage = viewing ? viewStorage() : (() => { try { return window.localStorage; } catch { return null; } })();
+    function viewStorage() {
+      const real = window.localStorage, kept = new Map();
+      // What the employee has seen already is known only to their phone: no "new" marks, rather than wrong ones.
+      for (const k of ['pay-seen-at', 'shifts-seen-at', 'requests-seen-at', 'message-replies-seen']) kept.set(k, String(Number.MAX_SAFE_INTEGER));
+      const ours = (k) => k.startsWith('dev-');
+      return {
+        getItem: (k) => kept.get(k) ?? (ours(k) || k === 'stock-key' || k === 'look' ? real.getItem(k) : null),
+        setItem: (k, v) => { if (ours(k)) real.setItem(k, v); else kept.set(k, String(v)); },
+        removeItem: (k) => { if (ours(k)) real.removeItem(k); else kept.delete(k); },
+      };
+    }
+
     let key = fromLink;
     try {
       if (fromLink) {
@@ -1108,6 +1190,8 @@
       msgs: null, msgAll: false, msgError: null, msgOpen: null, msgSeenAt: 0,
       /** The update being written. */
       draft: { text: '', voice: null },
+      /** Whom the owner may look as ("viewList"), and the sheet to choose open. */
+      viewList: null, viewPick: false,
       /** This phone's notifications ("on", "off", "blocked", "install", or null: not known or not possible). */
       push: null,
     };
@@ -1135,7 +1219,12 @@
     async function devCall(op, body) {
       const q = new URLSearchParams(location.search);
       const people = { dana: { owner: false, name: 'דנה', key: 'dev-dana-000000000000' }, avi: { owner: false, name: 'אבי', key: 'dev-avi-0000000000000' }, dror: { owner: false, name: 'דרור', key: 'dev-dror-000000000000', role: 'owner' }, owner: { owner: true, name: 'בעלים', key: null } };
-      const me = people[q.get('as')] ?? people.dana;
+      const ids = (p) => 'p.' + p.name, mine = people[q.get('as')] ?? people.dana;
+      const V = await import('../cloud/stock/view.js');
+      const staffed = Object.values(people).filter((p) => !p.owner).map((p) => ({ ...p, push: p.name === 'דנה' ? [{}] : [] }));
+      const byName = (k) => ids(staffed.find((p) => p.key === k));
+      if (op === 'viewList') return V.viewList(mine, staffed, byName);
+      const me = viewing ? V.viewedAs(mine.owner || mine.role === 'owner', op, viewing.id, staffed, byName) : mine;
       // Photos stay in this browser: the address is the picture itself.
       const P = await import('../cloud/stock/photos.js');
       P.PHOTO_RULE.ok = (u) => typeof u === 'string' && u.startsWith('data:image/jpeg;base64,');
@@ -1297,9 +1386,75 @@
     }
     if (DEV) key ||= 'dev';
 
+    // --- looking as an employee (owner, 2027-01-01) ---------------------------------------------------
+    /** cloud/stock/view.js VIEW_OPS. */
+    const VIEW_READS = new Set(['init', 'day', 'debts', 'debt', 'shifts', 'requests', 'request', 'count', 'tasks', 'deliveries', 'myMessages', 'myHistory', 'openings', 'together']);
+    /** What the page does by itself, with nobody asking: left out without a word. */
+    const VIEW_QUIET = new Set(['payFresh', 'pushOn', 'alias']);
+    const VIEW_STOP = 'בצפייה אי אפשר לבצע פעולות.';
+    const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    /** Something was tried: it can't be done from here, only from one's own account. */
+    function viewStop() {
+      if (document.querySelector('.view-stop')) return;
+      const box = h('div', { class: 'view-stop', role: 'alertdialog', 'aria-label': 'אי אפשר לבצע פעולות בצפייה' }, h('div', {},
+        h('b', {}, 'אי אפשר לבצע פעולות בצפייה'),
+        h('p', {}, `זה החשבון של ${viewing.name}, ואתה רק צופה בו. שום דבר לא נשמר ולא נשלח. פעולות אפשר לבצע רק מהחשבון שלך.`),
+        h('button', { class: 'primary', onclick: () => box.remove() }, 'הבנתי'),
+        h('button', { class: 'ghost', onclick: () => viewAs(null) }, 'חזרה לחשבון שלי')));
+      document.body.append(box);
+      box.querySelector('button').focus();
+    }
+    // The page's own words on a failure, and its "are you sure?", give way to that notice.
+    const alert = (text) => { if (!document.querySelector('.view-stop')) window.alert(text); };
+    const confirm = (text) => { if (!viewing) return window.confirm(text); viewStop(); return false; };
+    // WhatsApp to a customer opens from here only in one's own account.
+    const open = (...to) => { if (viewing) viewStop(); else window.open(...to); };
+    /** Goes to look as [who] ({id, name}), or back to one's own account (null), there on what [open] says. */
+    function viewAs(who, open = null) {
+      try { if (who) sessionStorage.setItem(VIEWING, JSON.stringify({ id: who.id, name: who.name })); else sessionStorage.removeItem(VIEWING); }
+      catch { window.alert('הדפדפן הזה לא מאפשר לעבור לצפייה.'); return; }
+      if (open) history.replaceState(null, '', location.pathname + location.search + '#' + new URLSearchParams(open));
+      location.reload();
+    }
+    async function pickView() {
+      s.looks = false; s.viewPick = true; render();
+      try { s.viewList = { people: (await call('viewList')).people }; } catch (e) { s.viewList = { error: e.message }; }
+      if (s.viewPick) render();
+    }
+    function viewSheet() {
+      const close = () => { s.viewPick = false; render(); }, l = s.viewList;
+      return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog', 'aria-label': 'צפייה בחשבון של עובד' },
+        h('h3', {}, 'צפייה בחשבון של עובד'), h('div', { class: 'sub' }, 'רואים את האפליקציה כמו שהעובד רואה אותה. לצפייה בלבד, בלי לשנות אצלו כלום.'),
+        l?.error ? h('div', { class: 'error' }, l.error) : !l ? h('p', { class: 'muted' }, 'טוען…') : !l.people.length ? h('p', { class: 'muted' }, 'אין עובדים פעילים.')
+          : h('div', { class: 'view-people' }, l.people.map((p) => h('button', { class: 'item', onclick: () => viewAs(p) },
+            h('span', { class: 't' }, h('span', { class: 'name' }, p.name), h('div', { class: 'meta' }, p.phones ? 'התראות מופעלות' : 'התראות לא מופעלות'))))),
+        h('button', { class: 'ghost', onclick: close }, 'סגירה'))];
+    }
+    if (viewing) {
+      const bar = h('div', { class: 'view-bar', html: EYE }, h('div', { class: 't' }, `צופה בחשבון של ${viewing.name}`, h('small', { id: 'view-push' }, 'לצפייה בלבד')),
+        h('button', { onclick: () => viewAs(null) }, 'לחשבון שלי'));
+      document.body.prepend(bar);
+      document.body.classList.add('view-on');
+      new ResizeObserver(() => document.body.style.setProperty('--view-bar', `${bar.offsetHeight}px`)).observe(bar);
+      // A call to a customer is an action too.
+      document.addEventListener('click', (e) => { if (e.target.closest?.('a[href^="tel:"]')) { e.preventDefault(); e.stopPropagation(); viewStop(); } }, true);
+    }
+    /** How a message reached the one looked at (messages.js gotBy). */
+    function gotText(m) {
+      if (!m.got) return null;
+      const parts = [m.got.sent === true ? 'ההתראה נשלחה לטלפון' : m.got.sent === false ? 'לא נשלחה התראה לטלפון' : null,
+        m.by ? null : m.got.seen ? `סומן "קראתי" ${msgWhen(m.got.seen)}` : 'עוד לא סומן "קראתי"'].filter(Boolean);
+      return parts.length ? h('span', { class: 'got' }, parts.join(' · ')) : null;
+    }
+
     /** The server doesn't know this phone's link: replaced, or turned off. The page asks for the new one. */
     let badLink = false;
     async function call(op, body = {}) {
+      // Looking as an employee: only readings leave the phone (the server refuses the others too).
+      if (viewing && !VIEW_READS.has(op)) {
+        if (!VIEW_QUIET.has(op)) viewStop();
+        throw Object.assign(new Error(VIEW_STOP), { code: 'view only' });
+      }
       if (DEV) {
         try {
           // localStorage "dev-offline" set: as with no signal (the request never leaves).
@@ -1310,7 +1465,7 @@
         } catch (e) { if (e instanceof TypeError) throw e; throw Object.assign(new Error(ERRORS[e.message] ?? e.message), { code: e.onWay ? ON_WAY : e.message }); }
       }
       if (asked) return new Promise((ok, no) => asked.push({ op, body, ok, no }));
-      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body }) });
+      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': key }, body: JSON.stringify({ op, ...body, ...(viewing ? { viewAs: viewing.id } : {}) }) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) { forget(); if (!badLink) { badLink = true; render(); } }
       if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'הקישור לא תקף. בקש קישור חדש.' : ERRORS[j.error] ?? j.error ?? `שגיאה ${r.status}`), { code: j.onWay ? ON_WAY : j.error });
@@ -1334,9 +1489,11 @@
     const ON_WAY = 'on way';
     /** The server's errors, as the employees read them. */
     const ERRORS = {
+      'view only': 'בצפייה אי אפשר לבצע פעולות.',
       'no note': 'צריך לכתוב סיבה.', 'unknown note': 'ההערה השתנתה בינתיים. רענן את הדף.', 'bad amount': 'הסכום לא תקין.', 'bad register': 'צריך לכתוב כמה בקופה בסך הכל.',
       'not yours': 'אפשר לשנות רק מה שרשמת בעצמך.',
       'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.',
+      'too many notes': 'יש כבר יותר מדי הערות על המשימה הזאת.',
       'unknown task': 'המשימה כבר לא קיימת. רענן את הדף.', 'unknown person': 'העובד הזה כבר לא ברשימה.',
       'bad hours': 'השעות לא תקינות: שעת הסיום צריכה להיות אחרי שעת ההתחלה.', 'no rate': 'המנהל עוד לא הגדיר לך שכר שעתי.', 'monthly': 'אתה מוגדר עובד חודשי: השכר בתלוש, לא שכר יומי מהקופה.', 'no pay': 'אתה מוגדר ללא שכר: אין שכר יומי מהקופה.', 'owner other only': 'כבעלים אפשר לרשום רק "אחר".', 'daily no advance': 'עובד יומי לא לוקח מקדמה: רק שכר יומי או "אחר".', 'cash over register': 'המזומן לא יכול להיות יותר מסך הקופה.', 'not allowed': 'אין הרשאה. רענן את הדף.',
       'bad quantity': 'הכמות לא תקינה.', 'goods offset': 'המוצרים כבר קוזזו משכר יומי. כדי לשנות אותם, מחק קודם את השכר היומי ורשום אותו שוב.', 'unknown entry': 'הרישום כבר לא קיים. רענן את הדף.',
@@ -1352,7 +1509,7 @@
       'no what': 'צריך לכתוב מה מבקשים.', 'unknown request': 'הבקשה לא נמצאה. רענן את הדף.',
       'bad status': 'המצב לא תקין.', 'bad type': 'סוג לא תקין. רענן את הדף.',
       'no count': 'הספירה כבר נסגרה.', 'count closed': 'הספירה כבר נסגרה.', 'bad qty': 'הכמות לא תקינה.', 'no product': 'צריך לבחור מוצר או לכתוב שם.',
-      'unknown product': 'המוצר לא נמצא ברשימה. רענן את הדף.', 'unknown line': 'השורה כבר לא קיימת.', 'unknown contact': 'הפנייה כבר לא קיימת (אולי נמחקה).', 'bad line': 'שגיאה בשורה. רענן את הדף.',
+      'unknown product': 'המוצר לא נמצא ברשימה. רענן את הדף.', 'unknown line': 'השורה כבר לא קיימת.', 'bad date': 'התאריך לא תקין. אפשר לבחור עד היום.', 'unknown archive': 'האירוע כבר לא קיים (אולי נמחק).', 'unknown contact': 'הפנייה כבר לא קיימת (אולי נמחקה).', 'bad line': 'שגיאה בשורה. רענן את הדף.',
     };
 
     /**
@@ -1789,6 +1946,7 @@
     }
 
     function toast(text) {
+      if (document.querySelector('.view-stop')) return;
       const t = h('div', { class: 'toast' }, text);
       document.body.append(t);
       setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 2200);
@@ -3206,17 +3364,19 @@
     const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
     const dayWords = (n) => (n === 1 ? 'יום אחד' : `${n} ימים`);
     const dueWords = (iso) => `יום ${DAYS[new Date(iso + 'T12:00:00').getDay()]} ${+iso.slice(8)}.${+iso.slice(5, 7)}`;
-    /** Where a debt stands in its time: {gone, total, left, late, cls, text}, or null. */
+    /** Where a debt, or a customer's request ([t].kind), stands in its time: {gone, total, left, late, cls, text}, or null. */
     function termState(t) {
       if (!t) return null;
       const today = isoToday(), total = Math.max(1, daysBetween(t.start, t.due)), gone = Math.max(0, daysBetween(t.start, today)), left = daysBetween(today, t.due);
       const late = left < 0 ? -left : 0;
       const cls = late ? 'late' : left <= 2 || gone / total >= 0.75 ? 'warn' : '';
-      const when = late ? `באיחור ${dayWords(late)} (המועד היה ${dueWords(t.due)})` : left === 0 ? 'היום היום האחרון לתשלום'
+      const when = late ? `באיחור ${dayWords(late)} (המועד היה ${dueWords(t.due)})` : left === 0 ? `היום היום האחרון${t.kind ? '' : ' לתשלום'}`
         : left === 1 ? `נשאר יום אחד, עד ${dueWords(t.due)}` : `נשארו ${left} ימים, עד ${dueWords(t.due)}`;
       const of = `${gone ? `עברו ${dayWords(gone)}` : 'נפתח היום'} מתוך ${total}${t.extended ? ' (כולל הארכה)' : ''}`;
       const short = `${gone} מתוך ${total} ימים · ${late ? `באיחור ${dayWords(late)}` : left === 0 ? 'היום האחרון' : `נשארו ${dayWords(left)}`}`;
-      return { gone, total, left, late, cls, text: `${of} · ${when}`, short };
+      // Set for the very same day: nothing to count but that it is today.
+      if (t.kind && t.start === t.due && !late) return { gone: 1, total: 1, left, late, cls, text: when, short: 'היום האחרון' };
+      return { gone, total, left, late, cls, text: `${t.kind && !gone ? 'נקבע היום' : of} · ${when}`, short };
     }
     /** A debt's bar: the days gone out of those given, green, then orange near the end, red when late; [short] in the list. */
     function termBar(t, short = false) {
@@ -3224,7 +3384,7 @@
       if (!st) return null;
       return h('div', { class: `term ${st.cls}`.trim() },
         h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, Math.round((st.gone / st.total) * 100))}%` })),
-        h('div', { class: 'txt' }, short ? st.short : st.text));
+        h('div', { class: 'txt' }, short ? `${t.kind ? `${REQ_TERM[t.kind]}: ` : ''}${st.short}` : st.text));
     }
     /**
      * A slider of days (1–60) with quick picks, and under it the last day it makes from [from] (today, or
@@ -3301,6 +3461,7 @@
       call: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>',
       whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#25D366" d="M12 1.5a10.5 10.5 0 1 1-5.2 19.6L1.5 22.5l1.45-5.1A10.5 10.5 0 0 1 12 1.5z"/><g transform="translate(5.6 5.6) scale(.53)"><path fill="#fff" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></g></svg>',
       contact: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>',
+      edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
       // Tabler's calendar-plus (MIT).
       time: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 21h-6.5a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v5"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/><path d="M16 19h6"/><path d="M19 16v6"/></svg>',
     };
@@ -3315,6 +3476,15 @@
       debtCall('debtContact', { id: c.id, note: `נשלחה תזכורת בוואטסאפ על ${ils(c.balance)}` });
     }
 
+    const archWords = (x) => (x.archived ? 'הועבר לארכיון (שילם הכל)' : 'חזר לרשימה');
+    /** What an edited event was before: a line's amount, and its day when it was changed (owner, 2027-01-01). */
+    const wasWords = (x, line) => {
+      const was = [line ? signedIls(x.type, x.edited.was.amount).replace(/[+−]/, '$&\u2060') : null, x.edited.was.at && isoOf(new Date(x.edited.was.at)) !== isoOf(new Date(x.at)) ? when(x.edited.was.at) : null].filter(Boolean);
+      return was.length ? ` (לפני העריכה: ${was.join(', ')})` : '';
+    };
+    /** The day an event happened, to put right (owner, 2027-01-01): up to today. */
+    const dayInput = (x) => h('input', { type: 'date', value: isoOf(new Date(x.at)), max: isoToday(), required: true });
+
     function renderDebt() {
       const c = s.debt;
       const back = h('button', { class: 'link', style: 'align-self:flex-start;padding:4px 2px', onclick: () => { s.debtId = null; s.debt = null; render(); } }, '→ כל הלקוחות');
@@ -3324,7 +3494,7 @@
       const ro = !!c.deleted;
       const lines = [...c.entries.map((e) => ({ ...e, type: e.kind })), ...c.contacts.map((x) => ({ ...x, type: 'contact' })),
         ...(c.gone?.entries ?? []).map((e) => ({ ...e, type: e.kind, gone: true })), ...(c.gone?.contacts ?? []).map((x) => ({ ...x, type: 'contact', gone: true })),
-        ...(c.archives ?? []).map((x, i) => ({ ...x, id: `a${i}`, type: 'arch' }))].sort((a, b) => b.at - a.at);
+        ...(c.archives ?? []).map((x) => ({ ...x, type: 'arch' })), ...(c.gone?.archives ?? []).map((x) => ({ ...x, type: 'arch', gone: true }))].sort((a, b) => b.at - a.at);
       const lastAt = lines.findIndex((x) => !x.gone);
       const pill = { buy: 'out', pay: 'now', fix: 'other', contact: 'advance', arch: 'other' };
       const by = (x) => (x.mine ? 'אתה' : x.name);
@@ -3354,7 +3524,7 @@
           // A call when there is a phone (owner, 2026-12-16).
           c.phone ? h('div', { class: 'two' },
             h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, debtIcon('contact'), 'תיעוד פנייה'),
-            h('button', { class: 'ghost', onclick: () => { location.href = `tel:${c.phone}`; } }, debtIcon('call'), 'התקשר'))
+            h('button', { class: 'ghost', onclick: () => { if (viewing) viewStop(); else location.href = `tel:${c.phone}`; } }, debtIcon('call'), 'התקשר'))
             : h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact' }) }, debtIcon('contact'), 'תיעוד פנייה'),
           c.phone && c.balance > 0 ? h('button', { class: 'ghost', onclick: () => remind(c) }, debtIcon('whatsapp'), 'תזכורת בוואטסאפ') : null,
           c.balance > 0 && c.term ? h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'extend' }) }, debtIcon('time'), 'הארכת זמן לתשלום') : null,
@@ -3364,34 +3534,32 @@
         h('div', { class: 'card' },
           h('h2', {}, 'היסטוריה'),
           // A timeline (owner, 2026-12-16): the last event on top, down to where it started; what was owed after each line.
-          h('div', { class: 'meta' }, !lines.length ? 'אין עדיין רישומים.' : ro ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה).' : 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום או פנייה פותחת אותם לעריכה.'),
+          h('div', { class: 'meta' }, !lines.length ? 'אין עדיין רישומים.' : ro ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה).' : 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). העיפרון פותח אירוע לעריכה, ושם אפשר גם למחוק אותו.'),
           h('div', { class: 'tl' },
             lines.map((x, i) => {
-              // Put away or brought back (owner, 2026-12-21): who did it.
-              if (x.type === 'arch') {
-                return h('div', { class: `tl-ev arch${i === lastAt ? ' last' : ''}` }, h('span', { class: 'tl-dot' }),
-                  h('div', { class: 'tl-body' },
-                    h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill.arch}` }, 'ארכיון'), i === lastAt ? h('span', { class: 'tl-badge' }, 'האחרון') : null),
-                    h('div', { class: 'name' }, x.archived ? 'הועבר לארכיון (שילם הכל)' : 'חזר לרשימה'),
-                    h('div', { class: 'meta' }, `${by(x)} · ${when(x.at)}`)));
-              }
-              const line = x.type !== 'contact';
-              // A line opens to edit it; a follow-up too, its words (owner, 2026-12-16). Not a deleted one.
-              const open = x.gone || ro ? null : () => openDebtSheet(line ? { kind: 'entry', entry: x.kind, line: x } : { kind: 'contact', contact: x });
-              return h(open ? 'button' : 'div', { class: `tl-ev ${x.type}${x.gone ? ' gone' : ''}${i === lastAt ? ' last' : ''}`, onclick: open },
+              const line = !['contact', 'arch'].includes(x.type), arch = x.type === 'arch';
+              // Each event has its own edit, a tap on it too; deleted only from inside it (owner, 2027-01-01).
+              // Put away or brought back (owner, 2026-12-21) as well: its day. Not a deleted one.
+              const on = line ? { entry: x.kind, line: x } : arch ? { arch: x } : { contact: x };
+              const edit = () => openDebtSheet({ kind: line ? 'entry' : arch ? 'arch' : 'contact', ...on });
+              const can = !x.gone && !ro;
+              return h('div', { class: `tl-ev ${x.type}${x.gone ? ' gone' : ''}${i === lastAt ? ' last' : ''}${can ? ' opens' : ''}`, onclick: can ? edit : null },
                 h('span', { class: 'tl-dot' }),
                 h('div', { class: 'tl-body' },
-                  h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill[x.type]}` }, DEBT_KIND[x.type]),
+                  h('div', { class: 'tl-top' }, h('span', { class: `pill ${pill[x.type]}` }, arch ? 'ארכיון' : DEBT_KIND[x.type]),
                     i === lastAt ? h('span', { class: 'tl-badge' }, 'האחרון') : null,
                     x.gone ? h('span', { class: 'gone-badge' }, 'נמחק') : null,
                     x.held && !x.gone ? h('span', { class: 'held-badge' }, 'שמור בחנות') : null,
                     line ? h('span', { class: 'amt' }, signedIls(x.type, x.amount)) : null),
-                  x.note ? h('div', { class: 'name' }, x.note) : null,
+                  arch ? h('div', { class: 'name' }, archWords(x)) : x.note ? h('div', { class: 'name' }, x.note) : null,
                   line ? lineItems(x.items) : null,
-                  x.gone ? h('div', { class: 'meta gone-by' }, `נמחק על ידי ${by(x.deleted)} · ${when(x.deleted.at)}${line ? ' · לא נספר בחוב' : ''}`) : null,
-                  h('div', { class: 'meta' }, `${x.gone ? 'נרשם: ' : ''}${by(x)} · ${when(x.at)}`),
-                  x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)}${line ? ` (לפני העריכה: ${signedIls(x.type, x.edited.was.amount)})` : ''}`) : null,
-                  line && !x.gone ? h('div', { class: 'tl-bal' }, `חוב אחרי זה: ${ils(after[x.id])}`) : null));
+                  h('div', { class: 'tl-foot' },
+                    h('div', {},
+                      x.gone ? h('div', { class: 'meta gone-by' }, `נמחק על ידי ${by(x.deleted)} · ${when(x.deleted.at)}${line ? ' · לא נספר בחוב' : ''}`) : null,
+                      h('div', { class: 'meta' }, `${x.gone ? 'נרשם: ' : ''}${by(x)} · ${when(x.at)}`),
+                      x.edited ? h('div', { class: 'meta' }, `נערך על ידי ${x.edited.mine ? 'אתה' : x.edited.name} · ${when(x.edited.at)}${wasWords(x, line)}`) : null,
+                      line && !x.gone ? h('div', { class: 'tl-bal' }, `חוב אחרי זה: ${ils(after[x.id])}`) : null),
+                    can ? h('button', { class: 'tl-act', type: 'button', 'aria-label': 'עריכה', title: 'עריכה', onclick: (e) => { e.stopPropagation(); edit(); }, html: DEBT_ICON.edit }) : null)));
             }),
             h('div', { class: 'tl-ev start' }, h('span', { class: 'tl-dot' }),
               h('div', { class: 'tl-body' }, h('div', { class: 'name' }, 'ההתחלה: הלקוח נפתח'),
@@ -3561,6 +3729,7 @@
         const ln = ds.line;
         let sign = ln && ln.amount < 0 ? -1 : 1;
         const amountIn = moneyInput(ln ? Math.abs(ln.amount) : null);
+        const dayIn = ln ? dayInput(ln) : null;
         const noteIn = h('input', { value: ln?.note ?? '', placeholder: ds.entry === 'fix' ? 'חובה: מה תוקן ולמה' : ds.entry === 'buy' ? 'לא חובה, למשל: ישלם ביום חמישי' : 'לא חובה, למשל: מזומן' });
         // Without items, the whole purchase is taken or kept; with items, each one is (owner, 2026-12-20).
         const heldBox = h('div', { class: 'field' });
@@ -3573,10 +3742,11 @@
         async function save() {
           const amount = amountOf(amountIn.value);
           if (!amount) { amountIn.focus(); toast('כתוב סכום'); return; }
+          if (dayIn && !dayIn.value) { dayIn.focus(); toast('בחר תאריך'); return; }
           if (ds.entry === 'fix' && !noteIn.value.trim()) { noteIn.focus(); toast('כתוב מה תוקן ולמה'); return; }
           if (ds.entry === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${ils(base)}. לרשום תשלום של ${ils(amount)}? היתרה תהיה זכות לטובתו.`)) return;
           const line = { amount: ds.entry === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []), ...(ds.entry === 'buy' ? { held: picker?.items().length ? picker.items().some((x) => x.held) : held } : {}) };
-          if (await debtCall(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind: ds.entry }), ...line })) {
+          if (await debtCall(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id, date: dayIn.value } : { kind: ds.entry }), ...line })) {
             toast(ln ? 'הרישום עודכן' : 'נרשם'); back();
           }
         }
@@ -3585,6 +3755,7 @@
           h('div', { class: 'sub' }, ln ? `נרשם על ידי ${ln.mine ? 'אתה' : ln.name} · ${when(ln.at)}. מה שהיה לפני העריכה נשמר.` : `חוב כרגע: ${ils(c.balance)} · כל העובדים יראו את הרישום ומי רשם אותו.`),
           ds.entry === 'fix' ? seg([[1, 'להוסיף לחוב'], [-1, 'להוריד מהחוב']], sign, (v) => { sign = v; }) : null,
           h('label', { class: 'field' }, 'סכום', amountIn),
+          dayIn ? h('label', { class: 'field' }, 'תאריך', dayIn) : null,
           h('label', { class: 'field' }, ds.entry === 'fix' ? 'סיבה' : 'הערה', noteIn),
           picker ? h('div', { class: 'field' }, 'פריטים שלקח', picker.el) : null,
           ds.entry === 'buy' ? (heldBox.append('המוצר', heldSeg(held, (v) => { held = v; })), heldBox) : null,
@@ -3606,9 +3777,30 @@
           if (await debtCall('debtContactDelete', { id: c.id, contact: x.id })) { toast('הפנייה נמחקה'); back(); }
         }
         body = [h('h3', {}, 'למחוק את הפנייה?'),
-          h('div', { class: 'sub' }, `"${x.note}", נרשמה על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. הפנייה תימחק מההיסטוריה.`),
+          h('div', { class: 'sub' }, `"${x.note}", נרשמה על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. הפנייה תימחק מההיסטוריה${x.extends ? ', והארכת הזמן לתשלום שנרשמה בה תבוטל' : ''}.`),
           h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
           h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'contact', contact: x, fromEdit: ds.fromEdit }) }, 'ביטול')];
+      } else if (ds.kind === 'arch') {
+        // Put away or brought back: its day put right, or deleted (owner, 2027-01-01).
+        const x = ds.arch, dayIn = dayInput(x);
+        async function save() {
+          if (!dayIn.value) { dayIn.focus(); toast('בחר תאריך'); return; }
+          if (await debtCall('debtArchiveEdit', { id: c.id, archive: x.id, date: dayIn.value })) { toast('האירוע עודכן'); back(); }
+        }
+        body = [h('h3', {}, 'עריכת אירוע: ארכיון'),
+          h('div', { class: 'sub' }, `${archWords(x)}, על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. מה שהיה לפני העריכה נשמר.`),
+          h('label', { class: 'field' }, 'תאריך', dayIn),
+          h('button', { class: 'primary', onclick: save }, 'שמור'),
+          h('button', { class: 'ghost danger-text', onclick: () => openDebtSheet({ kind: 'deleteArch', arch: x }) }, 'מחק אירוע')];
+      } else if (ds.kind === 'deleteArch') {
+        const x = ds.arch;
+        async function del() {
+          if (await debtCall('debtArchiveDelete', { id: c.id, archive: x.id })) { toast('האירוע נמחק'); back(); }
+        }
+        body = [h('h3', {}, 'למחוק את האירוע?'),
+          h('div', { class: 'sub' }, `"${archWords(x)}", על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. האירוע יימחק מההיסטוריה. הלקוח עצמו ${c.archived ? 'יישאר בארכיון' : 'יישאר ברשימה'}.`),
+          h('button', { class: 'primary', style: 'background:var(--danger)', onclick: del }, 'כן, מחק'),
+          h('button', { class: 'ghost', onclick: () => openDebtSheet({ kind: 'arch', arch: x }) }, 'ביטול')];
       } else if (ds.kind === 'delete') {
         async function del() {
           if (s.busy) return;
@@ -3643,16 +3835,19 @@
         const x = ds.contact;
         const noteIn = h('textarea', { rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
         if (x) noteIn.value = x.note;
+        const dayIn = x ? dayInput(x) : null;
         async function save() {
           const note = noteIn.value.trim();
           if (!note) { noteIn.focus(); toast('כתוב מה היה'); return; }
-          if (x && note === x.note) { back(); return; }
-          if (await debtCall(x ? 'debtContactEdit' : 'debtContact', { id: c.id, note, ...(x ? { contact: x.id } : {}) })) { toast(x ? 'הפנייה עודכנה' : 'נרשם'); back(); }
+          if (dayIn && !dayIn.value) { dayIn.focus(); toast('בחר תאריך'); return; }
+          if (x && note === x.note && dayIn.value === isoOf(new Date(x.at))) { back(); return; }
+          if (await debtCall(x ? 'debtContactEdit' : 'debtContact', { id: c.id, note, ...(x ? { contact: x.id, date: dayIn.value } : {}) })) { toast(x ? 'הפנייה עודכנה' : 'נרשם'); back(); }
         }
         setTimeout(() => noteIn.focus(), 50);
         body = [h('h3', {}, x ? 'עריכת פנייה' : `פנייה ל${c.name}`),
           h('div', { class: 'sub' }, x ? `נרשמה על ידי ${x.mine ? 'אתה' : x.name} · ${when(x.at)}. מה שהיה לפני העריכה נשמר.` : 'כך כולם יודעים מי דיבר איתו ומה סוכם.'),
           h('label', { class: 'field' }, 'מה היה', noteIn),
+          dayIn ? h('label', { class: 'field' }, 'תאריך', dayIn) : null,
           h('button', { class: 'primary', onclick: save }, x ? 'שמור' : 'רשום'),
           x ? h('button', { class: 'ghost danger-text', onclick: () => openDebtSheet({ kind: 'deleteContact', contact: x, fromEdit: ds.fromEdit }) }, 'מחק פנייה') : null];
       }
@@ -4254,14 +4449,47 @@
     // they get a WhatsApp message. A suggestion: what the employees think the store should have, with
     // "+1" each time another customer asks. Everyone sees and changes everything; each thing keeps who
     // did what and when. A change by someone else puts a red dot on the tab until it is seen.
-    const ORDER_STEPS = [['new', 'חדשה'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
+    const ORDER_STEPS = [['new', 'חדשה'], ['ok', 'אפשר להביא'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
+    /** Closed without it: can't be brought, or cancelled. */
+    const ORDER_ENDS = [['cant', 'אי אפשר להביא'], ['cancelled', 'בוטלה']];
     const IDEA_STEPS = [['open', 'פתוחה'], ['taken', 'הוכנס לחנות'], ['no', 'לא מתאים']];
     const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'לא מתאים']];
     /** A product suggestion's "+1": how many asked for it. */
     const plusWord = (r, n = r.count) => (n === 1 ? 'ביקש' : 'ביקשו');
     /** The next step of a request, as its button says it. */
-    const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
-    const REQ_PILL = { new: 'advance', ordered: 'other', arrived: 'out', told: 'now', collected: 'wage', cancelled: 'low', open: 'advance', taken: 'now', done: 'now', no: 'low' };
+    const ORDER_NEXT = { ok: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
+    const REQ_PILL = { ok: 'now', cant: 'low', new: 'advance', ordered: 'other', arrived: 'out', told: 'now', collected: 'wage', cancelled: 'low', open: 'advance', taken: 'now', done: 'now', no: 'low' };
+    // The two times of a request (owner, 2026-12-31): by when the customer gets an answer, and, only once
+    // it can be brought, by when it is in the shop. Shown with a debt's bar (termBar).
+    const REQ_TERM = { answer: 'תשובה ללקוח', arrive: 'הגעה לחנות' };
+    const REQ_TIMES = { answer: [['היום', 0], ['עד מחר', 1], ['תוך 3 ימים', 3], ['תוך שבוע', 7]], arrive: [['תוך 3 ימים', 3], ['תוך שבוע', 7], ['תוך שבועיים', 14], ['תוך חודש', 30]] };
+    const REQ_TIME_OUT = { answer: 'תשובה עד ', arrive: 'צפוי להגיע עד ' };
+    /** "יום חמישי, 7.1", as in the messages to the customer. */
+    const dayComma = (iso) => dueWords(iso).replace(/ (\S+)$/, ', $1').replace('יום שבת', 'שבת');
+    /** Quick picks of a day for [kind] and any other day, starting at [by]; .value() the day. [onPick] gets each change. */
+    function timePick(kind, by, onPick) {
+      const opts = h('div', { class: 'opts' }), out = h('div', { class: 'out' });
+      const dateIn = h('input', { type: 'date', min: isoToday(), max: plusDays(isoToday(), 366), 'aria-label': 'תאריך אחר', onchange: () => { if (dateIn.value >= isoToday()) set(dateIn.value); } });
+      let other = !REQ_TIMES[kind].some(([, n]) => plusDays(isoToday(), n) === by);
+      const set = (d) => { by = d; draw(); onPick?.(by); };
+      const draw = () => {
+        opts.replaceChildren(...REQ_TIMES[kind].map(([t, n]) => { const d = plusDays(isoToday(), n), on = !other && d === by;
+          return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: () => { other = false; set(d); } }, t); }),
+        h('button', { type: 'button', class: other ? 'on' : '', 'aria-pressed': String(other), onclick: () => { other = true; draw(); try { dateIn.showPicker(); } catch { dateIn.focus(); } } }, 'תאריך אחר'));
+        dateIn.hidden = !other;
+        dateIn.value = by;
+        out.replaceChildren(REQ_TIME_OUT[kind], h('b', {}, dayComma(by)));
+      };
+      draw();
+      return { el: h('div', { class: 'times' }, opts, dateIn, out), value: () => by };
+    }
+    /** The time a request waits for now, with its bar; one with no time yet offers to set it. */
+    function reqTime(r, ro) {
+      const kind = r.status === 'new' ? 'answer' : ['ok', 'ordered'].includes(r.status) ? 'arrive' : null;
+      if (!kind) return null;
+      const set = ro ? null : h('button', { class: 'link', onclick: () => { s.rs = { kind: 'time', of: kind }; render(); } }, r.term ? 'שינוי' : 'קביעת מועד');
+      return [h('div', { class: 'top' }, r.term ? REQ_TERM[kind] : kind === 'answer' ? 'לא נקבע מתי נחזיר תשובה' : 'לא נקבע מתי זה יגיע', set), r.term ? termBar(r.term) : null];
+    }
     const REQS_SEEN = 'requests-seen-at';
     const reqsNew = () => !!s.reqNews && s.reqNews.at > +(localStorage.getItem(REQS_SEEN) ?? 0);
     function reqsSeen() {
@@ -4374,7 +4602,7 @@
         h('button', { class: 'item', style: 'border:0;flex:1', onclick: () => openReq(r.id) },
           picThumb(r.photos, r.photoTexts),
           h('div', { class: 't' }, h('div', { class: 'name' }, r.type === 'order' ? r.name : r.what),
-            h('div', { class: 'meta' }, meta.filter(Boolean).join(' · '))),
+            h('div', { class: 'meta' }, meta.filter(Boolean).join(' · ')), termBar(r.term, true)),
           r.type === 'idea' && !r.done ? h('span', { class: 'count' }, `${r.count}`, h('small', {}, plusWord(r))) : h('span', { class: `pill ${REQ_PILL[r.status]}` }, r.statusText)),
         r.type === 'idea' && !r.done ? h('button', { class: 'plus1', 'aria-label': 'עוד לקוח ביקש', onclick: async () => {
           if (await reqCall('requestPlus', { id: r.id })) { s.reqId = null; s.req = null; toast(`נרשם: ${r.count + 1} ${plusWord(r, 2)}`); render(); }
@@ -4458,10 +4686,13 @@
       ['ideas', `הצעות למוצרים (${open(d.ideas).length})`, REQ_KIND_ICONS.ideas], ['improves', 'הצעות ייעול', REQ_KIND_ICONS.improves]];
 
     /** WhatsApp to the customer, its words by where the request stands (the server's "message"); that it arrived is written down as "the customer was told". */
-    function tellCustomer(r) {
+    function messageCustomer(r, message) {
       const digits = r.phone.replace(/\D/g, '');
       const intl = r.phone.startsWith('+') ? digits : digits.startsWith('0') ? '972' + digits.slice(1) : digits;
-      open(`https://wa.me/${intl}?text=${encodeURIComponent(r.message ?? '')}`, '_blank');
+      open(`https://wa.me/${intl}?text=${encodeURIComponent(message ?? '')}`, '_blank');
+    }
+    function tellCustomer(r) {
+      messageCustomer(r, r.message);
       if (r.status !== 'arrived') return;
       const inList = !s.reqId;
       reqCall('requestStatus', { id: r.id, status: 'told', note: 'נשלחה הודעה בוואטסאפ' }).then((x) => { if (x) { if (inList) { s.reqId = null; s.req = null; } toast('נרשם שהלקוח עודכן'); render(); } });
@@ -4508,7 +4739,13 @@
             r.deposit ? kv('מקדמה ששולמה', ils(r.deposit)) : null) : null,
           r.note ? h('div', { class: 'note-line' }, r.note) : null,
           photoSaid(r.photos, r.photoTexts, ro ? null : (i) => { s.rs = { kind: 'photo', url: r.photos[i], text: r.photoTexts?.[i] ?? '' }; render(); }),
-          h('div', { class: 'steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
+          order && ['new', 'ok', 'ordered'].includes(r.status) ? h('div', { class: 'ask-box' },
+            r.status === 'new' && !ro ? h('div', { class: 'q' }, 'אפשר להביא לו את זה?') : null,
+            reqTime(r, ro),
+            r.status === 'new' && !ro ? h('div', { class: 'two' },
+              h('button', { class: 'primary', onclick: () => { s.rs = { kind: 'can' }; render(); } }, 'אפשר להביא'),
+              h('button', { class: 'ghost', onclick: () => { s.rs = { kind: 'cant' }; render(); } }, 'אי אפשר')) : null) : null,
+          h('div', { class: 'steps' }, (at < 0 ? ORDER_ENDS.filter(([v]) => v === r.status) : steps).map(([v, label], i) =>
             h('span', { class: 'step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
           ...(ro ? [] : [...actions.filter(Boolean),
           h('div', { class: 'two' },
@@ -4542,6 +4779,7 @@
         const noteIn = keep('note', h('input', { value: val('note'), placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : improve ? 'לא חובה, למשל: למה זה יעזור' : 'לא חובה, למשל: לקוחות שואלים כל שבוע' }));
         const pics = photoField(rs, ex?.photos, ex?.photoTexts ?? []);
         // A new customer's request may start from a scanned product, in a size / color we don't have.
+        const answerIn = order && !ex ? timePick('answer', rs.answerBy ??= plusDays(isoToday(), 1), (v) => { rs.answerBy = v; }) : null;
         const itemEl = order && !ex && s.data ? reqItem(rs, whatIn) : null;
         const item = rs.item && Object.values(rs.item.attrs).some(Boolean) ? { pid: rs.item.pid, attrs: rs.item.attrs } : undefined;
         async function save() {
@@ -4553,7 +4791,7 @@
           if (order && Number.isNaN(deposit)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
           if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
           const x = await reqCall('requestSave', { id: ex?.id, type: rs.type, what, note: noteIn.value.trim(), photos: pics.photos(), photoTexts: pics.texts(),
-            ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit, item } : {}) });
+            ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit, item, answerBy: answerIn?.value() } : {}) });
           if (!x) return;
           s.rs = null;
           if (x.merged) { toast(improve ? 'ההצעה כבר קיימת' : `ההצעה כבר קיימת, נוסף לה +1 (${x.request.count})`); }
@@ -4569,6 +4807,7 @@
           order ? h('label', { class: 'field' }, 'טלפון', phoneIn) : null,
           itemEl,
           h('label', { class: 'field' }, order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
+          answerIn ? h('div', { class: 'field' }, 'תוך כמה זמן נחזיר לו תשובה', answerIn.el) : null,
           order ? h('label', { class: 'field' }, 'מקדמה', depositIn) : null,
           h('label', { class: 'field' }, 'הערה', noteIn),
           pics.els,
@@ -4600,6 +4839,29 @@
         async function save() { if (await reqCall('requestPhotoText', { id: r.id, url: rs.url, text: textIn.value.trim() })) { s.rs = null; toast('נשמר'); render(); } }
         setTimeout(() => textIn.focus(), 50);
         body = [h('h3', {}, 'הטקסט של התמונה'), h('img', { class: 'said-one', src: rs.url, alt: '' }), h('label', { class: 'field' }, 'מה רואים בתמונה', textIn), h('button', { class: 'primary', onclick: save }, 'שמור')];
+      } else if (rs.kind === 'can' || rs.kind === 'cant') {
+        // The answer to the customer: it can be brought, with by when; or it can't, which closes the request.
+        const can = rs.kind === 'can';
+        const say = h('div', { class: 'wa-say' });
+        const words = () => (!can ? r.answers?.cant : r.answers?.ok.replace('{day}', () => dayComma(pick.value())));
+        const pick = can ? timePick('arrive', plusDays(isoToday(), 7), () => { say.textContent = words() ?? ''; }) : null;
+        say.textContent = words() ?? '';
+        const save = async (send) => {
+          if (s.busy) return;
+          if (send) messageCustomer(r, words());
+          if (await reqCall('requestStatus', { id: r.id, status: can ? 'ok' : 'cant', arriveBy: pick?.value(), note: send ? 'נשלחה הודעה בוואטסאפ' : '' })) { s.rs = null; toast('נשמר'); render(); }
+        };
+        body = [h('h3', {}, can ? 'אפשר להביא' : 'אי אפשר להביא'), h('div', { class: 'sub' }, `${r.name}: ${r.what}${can ? '' : '. הבקשה תיסגר.'}`),
+          pick ? h('div', { class: 'field' }, 'תוך כמה זמן זה יגיע לחנות', pick.el) : null,
+          r.answers ? h('div', { class: 'field' }, 'ההודעה ללקוח', say) : null,
+          r.answers ? h('button', { class: 'primary', style: 'background:#25D366', onclick: () => save(true) }, 'שמור ושלח בוואטסאפ') : null,
+          h('button', { class: r.answers ? 'ghost' : 'primary', onclick: () => save(false) }, r.answers ? 'שמור בלי לשלוח' : 'שמור')];
+      } else if (rs.kind === 'time') {
+        const least = plusDays(isoToday(), rs.of === 'answer' ? 1 : 7);
+        const pick = timePick(rs.of, r.term && r.term.due >= isoToday() ? r.term.due : least);
+        const save = async () => { if (await reqCall('requestTime', { id: r.id, by: pick.value() })) { s.rs = null; toast('נשמר'); render(); } };
+        body = [h('h3', {}, rs.of === 'answer' ? 'תוך כמה זמן נחזיר לו תשובה' : 'תוך כמה זמן זה יגיע לחנות'), h('div', { class: 'sub' }, `${r.name}: ${r.what}`),
+          pick.el, h('button', { class: 'primary', onclick: save }, 'שמור')];
       } else if (rs.kind === 'note') {
         const old = rs.edit;
         const noteIn = h('textarea', { rows: 3, placeholder: r.type === 'order' ? 'למשל: הספק אמר שיגיע ביום חמישי' : r.type === 'improve' ? 'למשל: ננסה את זה בשבוע הבא' : 'למשל: אפשר להזמין מהספק של הוויפים' });
@@ -4613,7 +4875,7 @@
         setTimeout(() => noteIn.focus(), 50);
         body = [h('h3', {}, old ? 'עריכת הערה' : 'הערה'), h('div', { class: 'sub' }, 'כולם יראו אותה ומי כתב.'), h('label', { class: 'field' }, 'מה לרשום', noteIn), h('button', { class: 'primary', onclick: save }, old ? 'שמור' : 'רשום')];
       } else if (rs.kind === 'status') {
-        const steps = r.type === 'order' ? [...ORDER_STEPS, ['cancelled', 'בוטלה']] : r.type === 'improve' ? IMPROVE_STEPS : IDEA_STEPS;
+        const steps = r.type === 'order' ? [...ORDER_STEPS, ...ORDER_ENDS] : r.type === 'improve' ? IMPROVE_STEPS : IDEA_STEPS;
         let pick = r.status;
         const noteIn = h('input', { placeholder: 'לא חובה, למשל: הלקוח ביטל' });
         async function save() {
@@ -4709,6 +4971,7 @@
 
     /** A change of the count: kept in this phone first, then sent. */
     function countSend(op, body) {
+      if (viewing) { viewStop(); return; }
       countQueue.push({ op, body, at: Date.now() });
       keepQueue();
       flushCount();
@@ -5029,13 +5292,16 @@
       else document.querySelector('nav.tabs')?.replaceWith(tabbar());
     }
 
+    /** The shop's owner, in their own account, may look as an employee. */
+    const canView = (me) => !viewing && !!me && !!(me.owner || me.ties || me.role === 'owner');
     /** At the top of every tab: one's name, next to it one's own (an employee's), today's date at the other end. */
     function topRow(me) {
       if (!me) return null;
       const now = new Date();
       const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       return h('div', { class: 'me-row' },
-        h('div', { class: 'av', 'aria-hidden': 'true' }, (me.name || '?').trim().charAt(0)),
+        canView(me) ? h('button', { class: 'av', 'aria-label': 'צפייה בחשבון של עובד', onclick: pickView }, (me.name || '?').trim().charAt(0), h('span', { class: 'eye', html: EYE }))
+          : h('div', { class: 'av', 'aria-hidden': 'true' }, (me.name || '?').trim().charAt(0)),
         h('div', { class: 'who' }, h('small', {}, 'שלום'), h('b', {}, me.name)),
         me.owner ? null : h('button', { class: 'mine-pill' + (s.tab === 'mine' ? ' on' : ''), onclick: () => goTab('mine'), html: WALLET },
           'שלי', payNew() ? h('i', { class: 'new-dot', title: 'סיכום שכר חדש' }) : null),
@@ -5056,6 +5322,7 @@
           return h('button', { class: id === cur ? 'on' : '', onclick: () => { localStorage.setItem('look', id); applyLook(id); render(); } },
             h('span', { class: 'sw', 'aria-hidden': 'true', html: [y, p, k].map((x) => `<i style="background:#${x}"></i>`).join('') }), l[0]);
         })),
+        canView(s.data?.me ?? s.day?.me ?? s.me) ? h('button', { class: 'ghost', onclick: pickView }, 'צפייה בחשבון של עובד') : '',
         h('button', { class: 'ghost', onclick: close }, 'סגירה'))];
     }
 
@@ -5074,6 +5341,10 @@
       const older = all || s.msgKept ? [] : (s.msgs ?? []).filter((m) => !m.unread && !ids.has(m.id) && m.at < from);
       s.msgs = [...got, ...older].sort((a, b) => b.at - a.at);
       s.msgError = null; s.msgKept = false;
+      if (viewing && r.phones != null) {
+        s.push = r.phones ? 'on' : 'off';
+        document.getElementById('view-push').textContent = `לצפייה בלבד · ${r.phones ? 'התראות מופעלות' : 'התראות לא מופעלות'}`;
+      }
       if (all) s.msgAll = true;
       if (s.tab === 'msgs') msgsSeen();
       msgsDrawn();
@@ -5142,6 +5413,7 @@
           h('button', { class: 'go', onclick: open(first) }, h('small', {}, first.rev ? 'הודעה מעודכנת מהבעלים' : 'הודעה מהבעלים'), h('span', { class: 't' }, msgLine(first)),
             wait.length > 1 ? h('span', { class: 'more' }, wait.length === 2 ? 'ועוד הודעה אחת אחריה' : `ועוד ${wait.length - 1} הודעות אחריה`) : null),
           readButton(first)) : null,
+        first ? gotText(first) : null,
         rest.length ? h('div', { class: 'upd-list' }, rest.map((m) => h('button', { class: msgClass(m), onclick: open(m) },
           h('span', { class: 'upd-av ' + msgClass(m), 'aria-hidden': 'true' }, m.by ? [...m.by.name][0] : 'ב'),
           h('span', { class: 'b' }, h('span', { class: 't' }, msgLine(m)), h('span', { class: 'm' }, [msgWho(m), msgWhen(m.at), replyCount(m)].filter(Boolean).join(' · '))),
@@ -5165,7 +5437,7 @@
           photoStrip(m.photos), voiceOut(m.voice),
           faces || m.replies?.length || msgNew(m) ? h('button', { class: 'go', onclick: () => { s.msgOpen = m.id; render(); } }, h('span', { class: 'ans' }, [faces, replyCount(m)].filter(Boolean).join(' · '), ' ',
             msgNew(m) ? h('span', { class: 'upd-new' }, m.replies?.some((r) => !r.mine && r.at > s.msgSeenAt) ? 'תגובה חדשה' : 'חדש') : null)) : null,
-          m.unread ? readButton(m) : null));
+          gotText(m), m.unread ? readButton(m) : null));
       }
       return h('div', { class: 'chat' }, out.length ? out : h('p', { class: 'muted' }, s.msgError ? `העדכונים לא נטענו: ${s.msgError}` : s.msgAll ? 'עוד אין עדכונים. כותבים כאן מה שכדאי שכולם ידעו.' : 'טוען…'));
     }
@@ -5185,7 +5457,7 @@
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet msg-sheet', role: 'dialog', 'aria-label': msgWho(m) },
         h('div', { class: 'home-head' }, h('h2', {}, `${msgWho(m)} · ${msgWhen(m.at)}`), m.by?.mine ? h('button', { class: 'link danger-text', onclick: drop }, 'מחיקה') : null, h('button', { class: 'link', onclick: close }, 'סגירה')),
         m.edited ? h('div', { class: 'sub' }, `נערכה ${msgWhen(m.edited)}`) : null,
-        m.text ? h('p', {}, m.text) : null, photoStrip(m.photos), voiceOut(m.voice),
+        m.text ? h('p', {}, m.text) : null, photoStrip(m.photos), voiceOut(m.voice), gotText(m),
         m.unread ? h('button', { class: 'primary', onclick: () => msgRead(m) }, 'קראתי') : null,
         msgThread(m))];
     }
@@ -5316,7 +5588,8 @@
     // --- tasks (owner, 2026-12-17) -------------------------------------------------------------
     // On home, under "משימות": anyone writes a task, for everyone, one person or a shift, maybe by a
     // day; anyone marks it done (who and when are kept; a tap again undoes it). Who wrote it, or the
-    // owner, edits or removes it. Those done today fold into "בוצעו היום".
+    // owner, edits or removes it. Those done today fold into "בוצעו היום". Anyone sets where it stands
+    // and writes notes of several lines on it (owner, 2027-01-01).
     async function loadTasks() {
       try { s.tasks = await call('tasks'); } catch (e) { if (!s.tasks) s.tasks = { error: e.message }; }
       if (s.tab === 'home' && !s.ts) render();
@@ -5341,6 +5614,23 @@
       const open = (s.tasks?.open ?? []).map((t) => ({ ...t, mine: taskMine(t) }));
       return { open: [...open.filter((t) => t.mine), ...open.filter((t) => !t.mine)], done: s.tasks?.done ?? [] };
     }
+    /** Where a task stands (owner, 2027-01-01), as cloud/stock/tasks.js keeps it. */
+    const TASK_STATES = [['new', 'לא התחיל'], ['doing', 'בטיפול'], ['waiting', 'בהמתנה'], ['done', 'בוצע']];
+    const taskState = (v) => TASK_STATES.find(([k]) => k === v)?.[1];
+    /** The four to pick from; [pick] gets the one tapped. */
+    function stateButtons(now, pick) {
+      const all = TASK_STATES.map(([v, label]) => h('button', { type: 'button', class: v, onclick: () => { mark(v); pick(v); } }, label));
+      const mark = (v) => all.forEach((b, i) => { const on = TASK_STATES[i][0] === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      mark(now);
+      return h('div', { class: 'tstates', role: 'group', 'aria-label': 'סטטוס' }, all);
+    }
+    /** A field of several lines that grows with what is written; [keep] gets each change. */
+    function longText(value, placeholder, keep) {
+      const el = h('textarea', { class: 'long', rows: 4, maxlength: 2000, placeholder, value, oninput: () => { keep(el.value); grow(); } });
+      const grow = () => { const box = el.closest('.sheet'), at = box?.scrollTop; el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; if (box) box.scrollTop = at; };
+      requestAnimationFrame(grow);
+      return el;
+    }
     const TASK_CHECK = '<svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>';
     function taskRow(t) {
       const due = t.due ? (t.late ? `באיחור, היה עד ${ddmm(t.due)}` : t.today ? 'עד היום' : `עד ${ddmm(t.due)}`) : null;
@@ -5353,36 +5643,72 @@
       return h('div', { class: 'task' + (t.late || t.today ? ' warn' : '') + (t.mine ? ' mine' : '') + (t.done ? ' is-done' : ''), role: 'button', tabindex: '0',
         onclick: () => { s.ts = { kind: 'view', id: t.id }; render(); } },
         h('button', { class: 'tick', 'aria-label': t.done ? 'לא בוצע' : 'סמן שבוצע', html: t.done ? TASK_CHECK : '', onclick: toggle }),
-        h('span', { class: 't' }, h('b', {}, t.what), sub ? h('span', {}, sub) : null), picThumb(t.photos));
+        h('span', { class: 't' }, h('b', {}, t.what), sub ? h('span', {}, sub) : null,
+          t.state || t.notes?.length ? h('span', { class: 'meta' },
+            t.state ? h('i', { class: `tstate ${t.status}`, style: 'font-style:normal' }, taskState(t.status)) : null,
+            t.notes?.length ? (t.notes.length === 1 ? 'הערה אחת' : `${t.notes.length} הערות`) : null) : null), picThumb(t.photos));
+    }
+    /** Draws the open task again where it was scrolled to. */
+    function taskRedraw() {
+      const at = document.querySelector('.sheet')?.scrollTop ?? 0;
+      render();
+      requestAnimationFrame(() => { const el = document.querySelector('.sheet'); if (el) el.scrollTop = at; });
     }
     function taskSheet() {
       const ts = s.ts;
       const close = () => { s.ts = null; render(); };
+      /** From an edit to the task, with the note that was being written on it. */
+      const back = () => { s.ts = { kind: 'view', id: ts.id, text: ts.was }; render(); };
       const all = [...(s.tasks?.open ?? []), ...(s.tasks?.done ?? [])];
       const t = ts.id ? all.find((x) => x.id === ts.id) : null;
       if (ts.id && !t) { s.ts = null; return []; }
       let body;
       if (ts.kind === 'view') {
+        const noteIn = longText(ts.text ?? '', 'מה קרה, מה סוכם, מה נשאר לעשות…', (v) => { ts.text = v; });
+        const fix = (x) => { s.ts = { kind: 'note', id: t.id, note: x, text: x.text, was: ts.text }; render(); };
         body = [h('h3', {}, t.what),
-          t.note ? h('div', { class: 'sub', style: 'white-space:pre-wrap' }, t.note) : null,
+          t.note ? h('div', { class: 'task-note' }, t.note) : null,
           photoStrip(t.photos),
+          stateButtons(t.status, async (v) => {
+            if (t.status !== v && await taskCall('taskStatus', { id: t.id, status: v })) toast(`הסטטוס: ${taskState(v)}`);
+            taskRedraw();
+          }),
           h('div', { class: 'log' },
+            t.state ? h('div', {}, h('b', {}, `${taskState(t.status)}: `), `${who(t.state)}, ${whenText(t.state.at)}`) : null,
+            t.done ? h('div', {}, h('b', {}, 'בוצע: '), `${who(t.done)}, ${whenText(t.done.at)}`) : null,
             h('div', {}, h('b', {}, 'בשביל: '), t.forText),
             t.due ? h('div', {}, h('b', {}, 'עד: '), `${ddmm(t.due)}${t.late ? ' (באיחור)' : t.today ? ' (היום)' : ''}`) : null,
-            h('div', {}, h('b', {}, 'נכתב: '), `${who(t.created)}, ${whenText(t.created.at)}`),
-            t.done ? h('div', {}, h('b', {}, 'בוצע: '), `${who(t.done)}, ${whenText(t.done.at)}`) : null),
+            h('div', {}, h('b', {}, 'נכתב: '), `${who(t.created)}, ${whenText(t.created.at)}`)),
+          h('h4', {}, 'הערות'),
+          t.notes?.length ? h('div', {}, t.notes.map((x) => h('div', { class: 'rnote' },
+            h('div', { class: 'rnote-top' }, h('b', {}, who(x)), h('span', {}, whenText(x.at) + (x.edited ? ', נערכה' : '')),
+              x.canEdit ? h('button', { class: 'link', 'aria-label': `עריכת ההערה: ${x.text}`, onclick: () => fix(x) }, 'עריכה') : null),
+            h('div', { class: 'rnote-text' }, x.text)))) : null,
+          h('label', { class: 'field' }, 'הערה חדשה', noteIn),
           h('button', { class: 'primary', onclick: async () => {
-            if (await taskCall('taskDone', { id: t.id, done: !t.done })) { s.ts = null; toast(t.done ? 'הוחזר לרשימה' : 'בוצע'); render(); }
-          } }, t.done ? 'לא בוצע, להחזיר לרשימה' : '✓ בוצע'),
-          t.canEdit && !t.done ? h('button', { class: 'ghost', onclick: () => { s.ts = { kind: 'save', id: t.id }; render(); } }, 'עריכה') : null,
+            const text = noteIn.value.trim();
+            if (!text) { noteIn.focus(); toast('כתוב הערה'); return; }
+            if (await taskCall('taskNote', { id: t.id, text })) { ts.text = ''; toast('ההערה נוספה'); taskRedraw(); }
+          } }, 'הוסף הערה'),
+          t.canEdit ? h('button', { class: 'ghost', onclick: () => { s.ts = { kind: 'save', id: t.id, was: ts.text }; render(); } }, 'עריכה') : null,
           t.canEdit ? h('button', { class: 'ghost danger', onclick: async () => {
             if (!confirm('למחוק את המשימה?')) return;
             if (await taskCall('taskRemove', { id: t.id })) { s.ts = null; toast('נמחקה'); render(); }
           } }, 'מחיקה') : null];
+      } else if (ts.kind === 'note') {
+        const noteIn = longText(ts.text, 'כתוב הערה', (v) => { ts.text = v; });
+        body = [h('h3', {}, 'עריכת הערה'), h('label', { class: 'field' }, t.what, noteIn),
+          h('button', { class: 'primary', onclick: async () => {
+            const text = noteIn.value.trim();
+            if (!text) { noteIn.focus(); toast('כתוב הערה'); return; }
+            if (await taskCall('taskNote', { id: t.id, note: ts.note.id, text })) { toast('נשמר'); back(); }
+          } }, 'שמור'),
+          h('button', { class: 'ghost danger-text', onclick: async () => {
+            if (confirm('למחוק את ההערה?') && await taskCall('taskNote', { id: t.id, note: ts.note.id, remove: true })) { toast('ההערה נמחקה'); back(); }
+          } }, 'מחק הערה')];
       } else {
         const whatIn = h('input', { value: t?.what ?? '', placeholder: 'למשל: לסדר את מדף המשקאות', maxlength: '160' });
-        const noteIn = h('textarea', { rows: 2, placeholder: 'לא חובה, פרטים נוספים' });
-        noteIn.value = t?.note ?? '';
+        const noteIn = longText(t?.note ?? '', 'לא חובה. אפשר לכתוב כמה שורות: מה בדיוק צריך, איפה, עם מי לדבר…', () => {});
         const forKey = (f) => (f?.kind === 'person' ? `p:${f.key}` : f?.kind === 'shift' ? `s:${f.slot}` : 'all');
         const forIn = h('select', {},
           h('option', { value: 'all' }, 'לכולם'),
@@ -5390,34 +5716,42 @@
           (s.tasks?.people ?? []).map((p) => h('option', { value: `p:${p.key}` }, p.me ? `${p.name} (אני)` : p.name)));
         forIn.value = forKey(t?.for);
         const dueIn = h('input', { type: 'date', value: t?.due ?? '' });
-        const pics = photoField(ts, t?.photos);
         const iso = (days) => { const d = new Date(Date.now() + days * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+        // The one that is the day now is marked, also when the day is picked in the field itself (owner, 2027-01-01).
+        const days = [['היום', iso(0)], ['מחר', iso(1)], ['בלי תאריך', '']];
+        const quick = h('div', { class: 'due-quick' }, days.map(([label, day]) =>
+          h('button', { type: 'button', class: 'chip-btn', onclick: () => { dueIn.value = day; markDay(); } }, label)));
+        const markDay = () => days.forEach(([, day], i) => { const on = dueIn.value === day; quick.children[i].classList.toggle('on', on); quick.children[i].setAttribute('aria-pressed', String(on)); });
+        dueIn.addEventListener('input', markDay);
+        markDay();
+        let status = t?.status;
+        const stateIn = t ? stateButtons(t.status, (v) => { status = v; }) : null;
+        const pics = photoField(ts, t?.photos);
         async function save() {
           const what = whatIn.value.trim();
           if (!what) { whatIn.focus(); toast('כתוב מה צריך לעשות'); return; }
           if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
           const v = forIn.value;
           const f = v.startsWith('p:') ? { kind: 'person', key: v.slice(2) } : v.startsWith('s:') ? { kind: 'shift', slot: v.slice(2) } : { kind: 'all' };
-          if (await taskCall('taskSave', { id: t?.id, what, note: noteIn.value.trim(), photos: pics.photos(), for: f, due: dueIn.value || null })) {
-            s.ts = null; toast(t ? 'נשמר' : 'המשימה נוספה'); render();
+          if (await taskCall('taskSave', { id: t?.id, what, note: noteIn.value.trim(), photos: pics.photos(), for: f, due: dueIn.value || null, status: status === t?.status ? undefined : status })) {
+            toast(t ? 'נשמר' : 'המשימה נוספה');
+            if (t) back(); else close();
           }
         }
         if (!t) setTimeout(() => whatIn.focus(), 50);
         body = [h('h3', {}, t ? 'עריכת משימה' : 'משימה חדשה'),
           t ? null : h('div', { class: 'sub' }, 'כולם יראו אותה בבית ויוכלו לסמן שבוצעה.'),
           h('label', { class: 'field' }, 'מה צריך לעשות', whatIn),
+          t ? h('div', { style: 'display:grid;gap:4px;font-size:14px;color:var(--ink-2)' }, 'סטטוס', stateIn) : null,
           h('label', { class: 'field' }, 'בשביל מי', forIn),
           h('label', { class: 'field' }, 'עד מתי', dueIn),
-          h('div', { class: 'due-quick' },
-            h('button', { class: 'chip-btn', onclick: () => { dueIn.value = iso(0); } }, 'היום'),
-            h('button', { class: 'chip-btn', onclick: () => { dueIn.value = iso(1); } }, 'מחר'),
-            h('button', { class: 'chip-btn', onclick: () => { dueIn.value = ''; } }, 'בלי תאריך')),
-          h('label', { class: 'field' }, 'הערה', noteIn),
+          quick,
+          h('label', { class: 'field' }, 'פירוט', noteIn),
           pics.els,
           h('button', { class: 'primary', onclick: save }, t ? 'שמור' : 'הוסף')];
       }
       return [h('div', { class: 'scrim', onclick: close }), h('div', { class: 'sheet', role: 'dialog' }, body.filter(Boolean),
-        h('button', { class: 'ghost', onclick: ts.kind === 'save' && t ? () => { s.ts = { kind: 'view', id: t.id }; render(); } : close }, ts.kind === 'save' && t ? 'חזרה' : 'סגור'))];
+        h('button', { class: 'ghost', onclick: ts.kind !== 'view' && t ? back : close }, ts.kind !== 'view' && t ? 'חזרה' : 'סגור'))];
     }
 
     // --- goods on their way (owner, 2026-12-26; cloud/stock/deliveries.js) -----------------------------
@@ -5785,7 +6119,7 @@
     // Android skip the page and leave it on the second back (owner, 2026-12-17).
     /** How many backs from here to home with nothing open: as many as backStep() takes. */
     function depth() {
-      let d = [s.cs, s.ds, s.ss, s.rs, s.ct, s.msgOpen].filter(Boolean).length;
+      let d = [s.viewPick, s.cs, s.ds, s.ss, s.rs, s.ct, s.msgOpen].filter(Boolean).length;
       if (s.tab === 'home') return d;
       d++;
       if (s.tab === 'count' && (s.cntQuery.trim() || s.cntLinking)) d++;
@@ -5805,6 +6139,7 @@
     }
     /** One level back: a sheet, then what is open in the tab, then home. */
     function backStep() {
+      if (s.viewPick) { s.viewPick = false; return; }
       if (s.cs) { s.cs = null; return; }
       if (s.ds) { s.ds = null; return; }
       if (s.ss) { s.ss = null; return; }
@@ -5864,7 +6199,7 @@
 
     /** The card offering to install, on the home tab: null once installed, hidden, or where it cannot be. */
     function installCard() {
-      try { if (INSTALLED || localStorage.getItem(INSTALL_HIDE)) return null; } catch { return null; }
+      try { if (viewing || INSTALLED || localStorage.getItem(INSTALL_HIDE)) return null; } catch { return null; }
       if (!installPrompt && !IOS) return null;
       const hide = () => { try { localStorage.setItem(INSTALL_HIDE, '1'); } catch {} render(); };
       const install = async () => {
@@ -5895,6 +6230,7 @@
     const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !DEV;
     const pushSend = async (sub, hello) => { await call('pushOn', { sub: sub.toJSON(), hello }); try { localStorage.setItem(PUSH_SENT, sub.endpoint); } catch {} };
     async function checkPush() {
+      if (viewing) return; // theirs, not this phone's: loadMsgs
       const was = s.push;
       try {
         if (!canPush) s.push = IOS && !INSTALLED && !DEV ? 'install' : null;
@@ -5909,6 +6245,7 @@
       if (s.push !== was && s.tab === 'home' && idle()) render();
     }
     async function turnPushOn() {
+      if (viewing) { viewStop(); return; }
       if (s.busy) return;
       s.busy = true;
       try {
@@ -5936,6 +6273,8 @@
     }
     /** Opened from a notification: a message, in the updates; a product suggestion, at the note on it; or the shifts, on the week it speaks of. */
     function openFromPush({ open, week, id, at }) {
+      // The owner's own notification: in their own account.
+      if (viewing && open) { viewAs(null, Object.fromEntries(Object.entries({ open, week, id, at }).filter(([, v]) => v != null))); return; }
       if (open === 'message' && key) { goTab('msgs'); return; }
       if (open === 'request' && key) { s.reqKind = 'ideas'; goTab('requests'); if (id) openReq(id, +at || null); return; }
       if (open !== 'shifts' || !key) return;
@@ -5972,6 +6311,7 @@
       if (!TAB_TITLES[s.tab]) s.tab = 'home';
       document.body.append(tabbar());
       if (s.looks) document.body.append(...looksSheet());
+      if (s.viewPick) document.body.append(...viewSheet());
       const header = h('header', {}, topRow(me), s.tab === 'home'
         ? h('div', { class: 'hello-row' }, h('h1', {}, greeting()), h('span', { class: 'snail', 'aria-hidden': 'true', html: SNAIL }))
         : s.tab === 'goods' && s.gd ? goodsHead() : h('h1', {}, s.tab === 'shifts' && s.opView ? 'פתיחת הקופה' : TAB_TITLES[s.tab]));
@@ -6041,7 +6381,7 @@
     if (opened && key) openFromPush({ open: opened, week: hash.get('week'), id: hash.get('id'), at: hash.get('at') });
     if (key) loadHome();
     // Others' reports and what they took out of the register, while the page is open.
-    const idle = () => document.visibilityState === 'visible' && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);
+    const idle = () => document.visibilityState === 'visible' && !s.viewPick && !s.open && !s.cs && !s.ds && !s.ss && !s.rs && !s.ct && !s.ts && !s.gd && key && !document.querySelector('.reader') && !['q', 'cq'].includes(document.activeElement?.id) && !(s.tab === 'mine' && document.activeElement?.tagName === 'SELECT') && !document.activeElement?.closest?.('.msg-sheet form, .chat-bar') && !rec && ![...document.querySelectorAll('.bub audio, .msg-sheet audio, .chat-bar audio')].some((a) => !a.paused);
     // Once at a time (2026-12-28): coming back to the app, the minute's timer and the return itself both asked, and
     // the same requests went out two and three times together.
     let readAt = Date.now();

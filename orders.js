@@ -233,7 +233,7 @@ export function stateOf(raw) {
       left: numOrNull(r.left), note: r.note ?? '', by: r.by ?? '', at: numOrNull(r.at), qty: numOrNull(r.qty),
       orderedAt: numOrNull(r.orderedAt), closed: !!r.closed, code: r.code ?? '', to: r.to || null,
       // What was sent to the supplier, and how a product that didn't arrive was settled (receiving.js).
-      sentQty: numOrNull(r.sentQty), sentTo: r.sentTo || null, settled: r.settled || null, settledAt: numOrNull(r.settledAt),
+      sentQty: numOrNull(r.sentQty), sentTo: r.sentTo || null, settled: r.settled || null, settledAt: numOrNull(r.settledAt), noStock: !!r.noStock,
       // Of a product not in the list, taken by the employee who scanned it.
       photo: r.photo ?? '',
     })),
@@ -513,8 +513,15 @@ export function devStock() {
     ordered: (b) => { for (const id of b.ids) { const r = report(id); Object.assign(r, { closed: true, orderedAt: Date.now(), sentQty: r.qty ?? (r.pid ? product(r.pid).lastQty : null) ?? null }); } },
     settle: (b) => {
       const r = report(b.id);
-      if (b.how === 'again' && !data.reports.some((x) => !x.closed && (r.pid ? x.pid === r.pid : !x.pid && x.text === r.text))) data.reports.push({ id: 'r' + ++seq, pid: r.pid, sid: r.sid, text: r.text, code: r.code, photo: r.photo, level: 'out', qty: b.qty ?? null, by: data.me.name, at: Date.now() });
+      if (b.how === 'again' && !data.reports.some((x) => !x.closed && (r.pid ? x.pid === r.pid : !x.pid && x.text === r.text))) data.reports.push({ id: 'r' + ++seq, pid: r.pid, sid: r.sid, text: r.text, code: r.code, photo: r.photo, level: 'out', qty: b.qty ?? null, noStock: r.noStock, by: data.me.name, at: Date.now() });
       Object.assign(r, { settled: b.how ?? null, settledAt: b.how ? Date.now() : null });
+    },
+    // cloud/stock/receiving.js stockChanges, in short.
+    noStock: (b) => {
+      const r = report(b.id), same = data.reports.filter((x) => x !== r && (r.pid ? x.pid === r.pid : !x.pid && x.text === r.text));
+      if (r.closed && (b.on || r.settled === 'nostock')) Object.assign(r, { settled: b.on ? 'nostock' : null, settledAt: b.on ? Date.now() : null });
+      for (const x of [r, ...same.filter((y) => !y.closed)]) x.noStock = b.on;
+      if (!r.closed && !b.on) for (const x of same) if (x.settled === 'nostock') Object.assign(x, { noStock: false, settled: 'again', settledAt: Date.now() });
     },
     reopen: (b) => { Object.assign(report(b.id), { closed: false, orderedAt: null }); },
     note: (b) => { Object.assign(report(b.id), { left: b.left, note: b.note }, b.level ? { level: b.level } : {}); },

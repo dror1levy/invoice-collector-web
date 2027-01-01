@@ -942,14 +942,14 @@ dialog.ord-alerts .card + .card { margin-top: 10px; }
 .debt-idx { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-3); font-weight: 800; font-size: 13px; }
 .tl { margin-top: 10px; }
 .tl-ev { --c: var(--ink-2); position: relative; display: block; width: 100%; padding: 0 0 12px; padding-inline-start: 30px; background: none; border: 0; font: inherit; color: inherit; text-align: start; }
-button.tl-ev { cursor: pointer; }
+.tl-ev.opens { cursor: pointer; }
 .tl-ev::before { content: ''; position: absolute; inset-inline-start: 9px; top: 12px; bottom: -12px; width: 2px; background: var(--outline); }
 .tl-ev.start::before { display: none; }
 .tl-ev.buy { --c: var(--danger); } .tl-ev.pay { --c: var(--success); } .tl-ev.fix { --c: var(--warning); } .tl-ev.contact { --c: var(--info); } .tl-ev.start { --c: var(--primary); }
 .tl-dot { position: absolute; inset-inline-start: 3px; top: 12px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--surface); border: 3px solid var(--c); z-index: 1; }
 .tl-ev.last .tl-dot, .tl-ev.start .tl-dot { background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 20%, transparent); }
 .tl-body { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; border-inline-start: 3px solid var(--c); }
-button.tl-ev:hover .tl-body { background: var(--surface-3); }
+.tl-ev.opens:hover .tl-body { background: var(--surface-3); }
 .tl-ev.last .tl-body { background: color-mix(in srgb, var(--c) 8%, var(--surface)); }
 .tl-note { font-weight: 600; margin-top: 4px; }
 .tl-top { display: flex; align-items: center; gap: 8px; }
@@ -958,6 +958,12 @@ button.tl-ev:hover .tl-body { background: var(--surface-3); }
 .held-chip { border: 1px solid var(--outline); background: transparent; color: inherit; border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .held-chip.on { background: var(--warning-bg); color: var(--warning); border-color: transparent; }
 .held-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--warning-bg); color: var(--warning); }
+/* Each event's own edit (owner, 2027-01-01), in its last row. */
+.tl-foot { display: flex; align-items: flex-end; gap: 4px; }
+.tl-foot > div { flex: 1; min-width: 0; }
+.tl-act { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0 0 -6px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer; }
+.tl-act:last-child { margin-inline-end: -6px; }
+.tl-act:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .tl-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--ink); color: var(--surface); }
 .debt-icon { margin-inline-end: 6px; vertical-align: -4px; }
 .debt-icon svg { width: 18px; height: 18px; }
@@ -1144,6 +1150,26 @@ img.dpick-pic { background: #fff; }
 .rq-row > .reach { padding: 0 14px 10px; }
 @media (min-width: 700px) { .rq-row > .reach { padding: 8px 14px; } }
 @media (max-width: 699px) { .rq-row > .rq-main, .rq-row > .reach { flex: 1 1 100%; } .rq-row > .reach .num { margin-inline-end: auto; } }
+/* A request's two times (owner, 2026-12-31): the bar of the days gone, the question on a new one, and the picks of a day. */
+.rq-term { display: grid; gap: 4px; margin-top: 6px; }
+.rq-bar { height: 6px; border-radius: 3px; background: var(--surface-3, var(--grid)); overflow: hidden; }
+.rq-bar i { display: block; height: 100%; border-radius: 3px; background: var(--success); }
+.rq-term .txt { font-size: 13px; color: var(--ink-2); }
+.rq-term.warn .rq-bar i { background: #D97706; }
+.rq-term.warn .txt { color: var(--warning); font-weight: 700; }
+.rq-term.late .rq-bar i { background: var(--danger); }
+.rq-term.late .txt { color: var(--danger); font-weight: 700; }
+.rq-ask { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--grid); border-radius: 16px; background: var(--surface-2); }
+.rq-ask h3 { margin: 0; }
+.rq-ask .rq-term { margin-top: 0; }
+.rq-ask .rq-bar { height: 8px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.rq-ask-top { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.rq-times { display: grid; gap: 8px; }
+.rq-times .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.rq-times .opts button { min-height: 44px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--grid); background: var(--lowest); color: var(--ink); font: inherit; font-weight: 600; }
+.rq-times .opts button.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.rq-times input[hidden] { display: none; }
+.rq-say { padding: 12px 14px; border-radius: 16px 4px 16px 16px; background: var(--success-bg); color: var(--ink); line-height: 1.5; }
 .rq-steps { display: flex; flex-wrap: wrap; gap: 4px; }
 .rq-step { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
 .rq-step.past { color: var(--success); }
@@ -1288,7 +1314,7 @@ dialog.acc-pay-dialog { width: fit-content; max-width: 94vw; max-height: 94vh; o
 :root[data-theme="dark"] .rcv-table .short b, :root[data-theme="dark"] .rcv-table .short input { background: #6B1A16; color: #F9DEDC; } :root[data-theme="dark"] .rcv-table .over b, :root[data-theme="dark"] .rcv-table .over input { background: #1B3A57; color: #B9D6F2; }
 .rcv-table .open > *, .rcv-table .more.on td { background: color-mix(in srgb, #FFD95A 14%, var(--surface)); } .rcv-table .more td { height: auto; border-top: 0; padding: 0 12px 12px; font-size: 14px; font-weight: 400; } .rcv-table .more p { margin: 0 0 8px; color: var(--ink-2); } /* Ordering again is green (owner, 2026-12-29), in the dark too. */
 button.primary.rcv-again { background: #2E7D32; color: #fff; } button.text.rcv-again { color: var(--success); }
-.rcv-table .acts .rcv-again { min-height: 44px; } .rcv-next { margin-bottom: 8px; } .rcv-table .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rcv-table .acts .rcv-again { min-height: 44px; } .rcv-next { margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; } .ord-out { display: block; font-weight: 400; color: var(--ink-2); } .rcv-table .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .rcv-table tfoot td { height: 44px; background: var(--neutral-bg); font-weight: 600; } .rcv-table tfoot td:first-child { padding-inline-start: 12px; }
 .rcv-step { display: flex; align-items: center; justify-content: center; } .rcv-step button { width: 36px; height: 44px; flex: none; border: 0; background: none; color: var(--primary); font: inherit; font-size: 24px; font-weight: 700; line-height: 1; padding: 0; cursor: pointer; }
 .rcv-step input { width: 44px; height: 40px; box-sizing: border-box; flex: none; padding: 0; text-align: center; font: inherit; font-size: 17px; font-weight: 700; border: 2px solid var(--primary); border-radius: 10px; background: var(--surface); color: var(--ink); appearance: textfield; -moz-appearance: textfield; } .rcv-step input::-webkit-inner-spin-button { appearance: none; }

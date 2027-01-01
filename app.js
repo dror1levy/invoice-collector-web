@@ -1,20 +1,20 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=198';
-import { Data } from './data.js?v=198';
-import { timeChart } from './charts.js?v=198';
-import * as M from './money.js?v=198';
-import { account, matchAll, merge, parseStatement } from './card.js?v=198';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=198';
-import * as S from './orders.js?v=198';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=198';
-import * as Pay from './pay.js?v=198';
-import * as R from './rises.js?v=198';
-import { drawOrder } from './orderpic.js?v=198';
+import { CONFIG } from './config.js?v=201';
+import { Data } from './data.js?v=201';
+import { timeChart } from './charts.js?v=201';
+import * as M from './money.js?v=201';
+import { account, matchAll, merge, parseStatement } from './card.js?v=201';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=201';
+import * as S from './orders.js?v=201';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, receiving, shortOf } from './receiving.js?v=201';
+import * as Pay from './pay.js?v=201';
+import * as R from './rises.js?v=201';
+import { drawOrder } from './orderpic.js?v=201';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=198';
+} from './logic.js?v=201';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -3620,7 +3620,7 @@ const daysAgoText = (ms) => {
 
 /** The server's refusals, in words. */
 const DEBT_ERRORS = { exists: 'כבר יש לקוח בשם הזה.', 'bad phone': 'מספר הטלפון לא תקין.', 'still owes': 'אי אפשר להעביר לארכיון לקוח שעוד חייב.',
-  'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'no name': 'כתוב את שם הלקוח.', 'unknown customer': 'הלקוח לא נמצא (אולי נמחק).', 'unknown line': 'הרישום כבר לא קיים (אולי נמחק).', 'unknown contact': 'הפנייה כבר לא קיימת (אולי נמחקה).' };
+  'no note': 'צריך לכתוב סיבה.', 'bad amount': 'הסכום לא תקין.', 'no name': 'כתוב את שם הלקוח.', 'unknown customer': 'הלקוח לא נמצא (אולי נמחק).', 'bad date': 'התאריך לא תקין. אפשר לבחור עד היום.', 'unknown line': 'הרישום כבר לא קיים (אולי נמחק).', 'unknown contact': 'הפנייה כבר לא קיימת (אולי נמחקה).' };
 /** A change of a customer; the answer (the customer again) shows at once, the list is read again. False when refused. */
 async function debtAct(op, body) {
   try {
@@ -3760,7 +3760,7 @@ function debtCustomerDialog(link, ex) {
 /** A follow-up deleted, after asking (owner, 2026-12-16); back to editing it on "ביטול". [done]: as in debtContactDialog. */
 function debtContactDelete(c, x, done) {
   ordDialog('למחוק את הפנייה?', h('div', { class: 'mn-form' }, h('div', {},
-    `"${x.note}", נרשמה על ידי ${x.name} · ${whenText(x.at)}. הפנייה תימחק מההיסטוריה.`)),
+    `"${x.note}", נרשמה על ידי ${x.name} · ${whenText(x.at)}. הפנייה תימחק מההיסטוריה${x.extends ? ', והארכת הזמן לתשלום שנרשמה בה תבוטל' : ''}.`)),
   [dlgButton('ביטול', () => debtContactDialog(c, x, done)), dlgButton('כן, מחק', async () => {
     const r = await debtAct('debtContactDelete', { id: c.id, contact: x.id });
     if (r) done?.(r.customer ?? c);
@@ -3784,11 +3784,16 @@ function debtCustomerDelete(link, c) {
 /** A purchase taken by the customer (the default) or kept in the store for them (owner, 2026-12-20). */
 const heldSeg = (now, pick) => segRow([[false, 'הלקוח לקח'], [true, 'נשמר לו בחנות']], now, pick);
 
+/** A time's day, YYYY-MM-DD. */
+const isoDay = (ms) => new Date(ms).toLocaleDateString('en-CA');
+/** The day an event happened, to put right (owner, 2027-01-01): up to today. */
+const debtDayInput = (x) => h('input', { class: 'search', type: 'date', value: isoDay(x.at), max: isoDay(Date.now()) });
 /**
  * Bought on credit, paid back, a correction (plus or minus, with its reason); or [ln], one written already,
  * edited. [done]: opened from the customer's details, which it goes back to (with the customer as now) after.
  */
 function debtEntryDialog(c, kind, ln, done) {
+  const dayIn = ln ? debtDayInput(ln) : null;
   let sign = ln && ln.amount < 0 ? -1 : 1;
   let held = !!ln?.held;
   const amountIn = amountInput(ln ? Math.abs(ln.amount) : null);
@@ -3802,10 +3807,11 @@ function debtEntryDialog(c, kind, ln, done) {
   const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
     const amount = num(amountIn.value);
     if (!(amount > 0)) { amountIn.focus(); alert('כתוב סכום.'); return; }
+    if (dayIn && !dayIn.value) { dayIn.focus(); alert('בחר תאריך.'); return; }
     if (kind === 'fix' && !noteIn.value.trim()) { noteIn.focus(); alert('כתוב מה תוקן ולמה.'); return; }
     if (kind === 'pay' && amount > base && !confirm(`הלקוח חייב רק ${money(base)}. לרשום תשלום של ${money(amount)}? היתרה תהיה זכות לטובתו.`)) return;
     const line = { amount: kind === 'fix' ? sign * amount : amount, note: noteIn.value.trim(), items: picker ? picker.items() : (ln?.items ?? []), ...(kind === 'buy' ? { held: picker.items().length ? picker.items().some((x) => x.held) : held } : {}) };
-    const r = await debtAct(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id } : { kind }), ...line });
+    const r = await debtAct(ln ? 'debtEntryEdit' : 'debtEntry', { id: c.id, ...(ln ? { entry: ln.id, date: dayIn.value } : { kind }), ...line });
     if (!r) return;
     e.target.closest('dialog').close();
     done?.(r.customer ?? c);
@@ -3816,6 +3822,7 @@ function debtEntryDialog(c, kind, ln, done) {
     picker ? field('פריטים שלקח', picker.el) : null,
     heldRow,
     field('סכום', amountIn),
+    dayIn ? field('תאריך', dayIn) : null,
     field(kind === 'fix' ? 'סיבה' : 'הערה', noteIn)), [ln ? dlgButton('מחק רישום', () => debtLineDelete(c, ln, done), 'text danger') : null, done ? dlgButton('ביטול', () => done(c)) : closeBtn(), save], 'debt-dialog');
   (picker && !ln ? picker.el.querySelector('input') : amountIn).focus();
 }
@@ -3838,17 +3845,19 @@ function debtLineDelete(c, ln, done) {
 function debtContactDialog(c, x, done) {
   const noteIn = h('textarea', { class: 'search', rows: 3, placeholder: 'למשל: התקשרתי, הבטיח לבוא לשלם ביום חמישי' });
   if (x) noteIn.value = x.note;
+  const dayIn = x ? debtDayInput(x) : null;
   const save = h('button', { class: 'text', type: 'button', onclick: async (e) => {
     const note = noteIn.value.trim();
     if (!note) { noteIn.focus(); return; }
-    const r = x && note === x.note ? { customer: c } : await debtAct(x ? 'debtContactEdit' : 'debtContact', { id: c.id, note, ...(x ? { contact: x.id } : {}) });
+    if (dayIn && !dayIn.value) { dayIn.focus(); alert('בחר תאריך.'); return; }
+    const r = x && note === x.note && dayIn.value === isoDay(x.at) ? { customer: c } : await debtAct(x ? 'debtContactEdit' : 'debtContact', { id: c.id, note, ...(x ? { contact: x.id, date: dayIn.value } : {}) });
     if (!r) return;
     e.target.closest('dialog').close();
     done?.(r.customer ?? c);
   } }, x ? 'שמור' : 'רשום');
   ordDialog(x ? 'עריכת פנייה' : `פנייה ל${c.name}`, h('div', { class: 'mn-form' },
     h('div', { class: 'mn-small muted' }, x ? `נרשמה על ידי ${x.name} · ${whenText(x.at)}. מה שהיה לפני העריכה נשמר.` : 'כך כולם יודעים מי דיבר איתו ומה סוכם.'),
-    field('מה היה', noteIn)),
+    field('מה היה', noteIn), dayIn ? field('תאריך', dayIn) : null),
   [x ? dlgButton('מחק פנייה', () => debtContactDelete(c, x, done), 'text danger') : null, done ? dlgButton('ביטול', () => done(c)) : closeBtn(), save]);
   noteIn.focus();
 }
@@ -3943,12 +3952,14 @@ function debtCustomerCard(link, id) {
       c.balance <= 0 ? btn(c.archived ? 'החזר לרשימה' : 'העבר לארכיון (שילם הכל)', () => debtAct('debtArchive', { id: c.id, archived: !c.archived })) : null),
     h('h3', {}, 'היסטוריה'),
     // A timeline (owner, 2026-12-16): the last event on top, down to where it started; what was owed after each line.
-    h('p', { class: 'mn-small muted' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). לחיצה על רישום או פנייה פותחת אותם לעריכה.' : 'אין עדיין רישומים.'),
+    h('p', { class: 'mn-small muted' }, lines.length ? 'מהאירוע האחרון (למעלה) ועד הפתיחה (למטה). העיפרון פותח אירוע לעריכה, ושם אפשר גם למחוק אותו.' : 'אין עדיין רישומים.'),
     h('div', { class: 'tl' },
       lines.map((x, i) => {
         const line = x.type !== 'contact';
-        // A line opens to edit it; a follow-up too, its words (owner, 2026-12-16).
-        return h('button', { class: `tl-ev ${x.type}${i === 0 ? ' last' : ''}`, type: 'button', onclick: () => (line ? debtEntryDialog(c, x.kind, x) : debtContactDialog(c, x)) },
+        // Each event has its own edit, a tap on it too; deleted only from inside it (owner, 2027-01-01).
+        const edit = () => (line ? debtEntryDialog(c, x.kind, x) : debtContactDialog(c, x));
+        const was = x.edited ? [line ? signedMoney(x.type, x.edited.was.amount) : null, x.edited.was.at && isoDay(x.edited.was.at) !== isoDay(x.at) ? whenText(x.edited.was.at) : null].filter(Boolean) : [];
+        return h('div', { class: `tl-ev opens ${x.type}${i === 0 ? ' last' : ''}`, onclick: edit },
           h('span', { class: 'tl-dot' }),
           h('div', { class: 'tl-body' },
             h('div', { class: 'tl-top' }, pill(DEBT_KIND[x.type][0], DEBT_KIND[x.type][1]),
@@ -3957,9 +3968,12 @@ function debtCustomerCard(link, id) {
               line ? h('b', { class: 'tl-amt' }, signedMoney(x.type, x.amount)) : null),
             x.note ? h('div', { class: 'tl-note' }, x.note) : null,
             line ? items(x.items) : null,
-            h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}`),
-            x.edited ? h('div', { class: 'mn-small muted' }, `נערך על ידי ${x.edited.name} · ${whenText(x.edited.at)}`, line ? [' (לפני העריכה: ', signedMoney(x.type, x.edited.was.amount), ')'] : null) : null,
-            line ? h('div', { class: 'mn-small muted' }, 'חוב אחרי זה: ', money(after[x.id])) : null));
+            h('div', { class: 'tl-foot' },
+              h('div', {},
+                h('div', { class: 'mn-small muted' }, `${x.name} · ${whenText(x.at)}`),
+                x.edited ? h('div', { class: 'mn-small muted' }, `נערך על ידי ${x.edited.name} · ${whenText(x.edited.at)}`, was.length ? [' (לפני העריכה: ', was.flatMap((w, j) => (j ? [', ', w] : [w])), ')'] : null) : null,
+                line ? h('div', { class: 'mn-small muted' }, 'חוב אחרי זה: ', money(after[x.id])) : null),
+              h('button', { class: 'tl-act', type: 'button', 'aria-label': 'עריכה', title: 'עריכה', onclick: (e) => { e.stopPropagation(); edit(); } }, oicon('edit', 20)))));
       }),
       h('div', { class: 'tl-ev start' }, h('span', { class: 'tl-dot' }),
         h('div', { class: 'tl-body' }, h('div', { class: 'tl-note' }, 'ההתחלה: הלקוח נפתח'),
@@ -4394,12 +4408,53 @@ function shiftDialog(dayIdx, slotKey) {
 // The customers' requests and the suggestions: one inbox of three. A request: what a customer asked for,
 // ordered for them, and when it arrives they get a WhatsApp message. A suggestion (a product, or a way to
 // work better): the employees add them, with "+1" each time; the owner comments and decides.
-const ORDER_STEPS = [['new', 'חדשה'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
+const ORDER_STEPS = [['new', 'חדשה'], ['ok', 'אפשר להביא'], ['ordered', 'הוזמנה מהספק'], ['arrived', 'הגיעה'], ['told', 'הלקוח עודכן'], ['collected', 'נאספה']];
+/** Closed without it: can't be brought, or cancelled. */
+const ORDER_ENDS = [['cant', 'אי אפשר להביא'], ['cancelled', 'בוטלה']];
 const IDEA_STEPS = [['open', 'פתוחה'], ['taken', 'הוכנס לחנות'], ['no', 'לא מתאים']];
 const IMPROVE_STEPS = [['open', 'פתוחה'], ['done', 'יושם'], ['no', 'לא מתאים']];
-const ORDER_NEXT = { new: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
-const REQ_TONE = { new: 'info', ordered: 'warning', arrived: 'danger', told: 'primary', collected: 'success', cancelled: 'neutral', open: 'info', taken: 'success', done: 'success', no: 'neutral' };
-const REQ_ERRORS = { 'no what': 'כתוב מה הבקשה.', 'no name': 'כתוב את שם הלקוח.', 'bad phone': 'מספר הטלפון לא תקין.', 'bad amount': 'הסכום לא תקין.',
+const ORDER_NEXT = { ok: ['ordered', 'הוזמן מהספק'], ordered: ['arrived', 'הסחורה הגיעה'], told: ['collected', 'הלקוח אסף'] };
+const REQ_TONE = { ok: 'success', cant: 'neutral', new: 'info', ordered: 'warning', arrived: 'danger', told: 'primary', collected: 'success', cancelled: 'neutral', open: 'info', taken: 'success', done: 'success', no: 'neutral' };
+// The two times of a request (owner, 2026-12-31), as on the employees' page: by when the customer gets an
+// answer, and, only once it can be brought, by when it is in the shop.
+const REQ_TERM = { answer: 'תשובה ללקוח', arrive: 'הגעה לחנות' };
+const REQ_TIMES = { answer: [['היום', 0], ['עד מחר', 1], ['תוך 3 ימים', 3], ['תוך שבוע', 7]], arrive: [['תוך 3 ימים', 3], ['תוך שבוע', 7], ['תוך שבועיים', 14], ['תוך חודש', 30]] };
+const REQ_TIME_OUT = { answer: 'תשובה עד ', arrive: 'צפוי להגיע עד ' };
+const isoIn = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const daysFrom = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+const nDays = (n) => (n === 1 ? 'יום אחד' : `${n} ימים`);
+/** "יום חמישי, 7.1", as in the messages to the customer. */
+const dayComma = (iso) => { const d = new Date(`${iso}T12:00:00`).getDay(); return `${d === 6 ? '' : 'יום '}${DAY_NAME[d]}, ${+iso.slice(8)}.${+iso.slice(5, 7)}`; };
+/** The bar of a request's time: the days gone out of those given, green, then orange near the end, red when late; [short] in the list. */
+function reqTermBar(t, short = false) {
+  if (!t) return null;
+  const today = isoIn(0), same = t.start === t.due, total = Math.max(1, daysFrom(t.start, t.due)), gone = Math.max(0, daysFrom(t.start, today)), left = daysFrom(today, t.due);
+  const late = left < 0 ? -left : 0;
+  const cls = late ? ' late' : left <= 2 || gone / total >= 0.75 ? ' warn' : '';
+  const when = late ? `באיחור ${nDays(late)}` : left === 0 ? 'היום האחרון' : left === 1 ? 'נשאר יום אחד' : `נשארו ${nDays(left)}`;
+  const words = short ? `${REQ_TERM[t.kind]}: ${same && !late ? '' : `${gone} מתוך ${total} ימים · `}${when}`
+    : `${same && !late ? '' : gone ? `עברו ${nDays(gone)} מתוך ${total} · ` : 'נקבע היום · '}${late ? `${when} (המועד היה ${dayComma(t.due)})` : left === 0 ? 'היום היום האחרון' : `${when}, עד ${dayComma(t.due)}`}`;
+  return h('div', { class: `rq-term${cls}` },
+    h('div', { class: 'rq-bar' }, h('i', { style: `width:${same && !late ? 100 : Math.min(100, Math.round((gone / total) * 100))}%` })), h('div', { class: 'txt' }, words));
+}
+/** Quick picks of a day for [kind] and any other day, starting at [by]; .value() the day. [onPick] gets each change. */
+function timePick(kind, by, onPick) {
+  const opts = h('div', { class: 'opts' }), out = h('div', { class: 'muted' });
+  const dateIn = h('input', { class: 'search', type: 'date', min: isoIn(0), max: isoIn(366), 'aria-label': 'תאריך אחר', onchange: () => { if (dateIn.value >= isoIn(0)) set(dateIn.value); } });
+  let other = !REQ_TIMES[kind].some(([, n]) => isoIn(n) === by);
+  const set = (d) => { by = d; draw(); onPick?.(by); };
+  const draw = () => {
+    opts.replaceChildren(...REQ_TIMES[kind].map(([t, n]) => { const d = isoIn(n), on = !other && d === by;
+      return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: () => { other = false; set(d); } }, t); }),
+    h('button', { type: 'button', class: other ? 'on' : '', 'aria-pressed': String(other), onclick: () => { other = true; draw(); try { dateIn.showPicker(); } catch { dateIn.focus(); } } }, 'תאריך אחר'));
+    dateIn.hidden = !other;
+    dateIn.value = by;
+    out.replaceChildren(REQ_TIME_OUT[kind], h('b', {}, dayComma(by)));
+  };
+  draw();
+  return { el: h('div', { class: 'rq-times' }, opts, dateIn, out), value: () => by };
+}
+const REQ_ERRORS = { 'bad date': 'התאריך לא תקין. בחר יום מהיום והלאה.', 'no time now': 'מצב הבקשה השתנה בינתיים. רענן את הדף.', 'no what': 'כתוב מה הבקשה.', 'no name': 'כתוב את שם הלקוח.', 'bad phone': 'מספר הטלפון לא תקין.', 'bad amount': 'הסכום לא תקין.',
   'no note': 'צריך לכתוב הערה.', 'unknown request': 'הבקשה לא נמצאה (אולי נמחקה).', 'unknown note': 'ההערה השתנתה בינתיים. רענן את הדף.',
   'bad image': 'התמונה לא תקינה. נסה תמונה אחרת.', 'unknown photo': 'התמונה כבר לא בבקשה. רענן את הדף.', 'bad photo': 'אחת התמונות לא תקינה. הסר אותה ונסה שוב.' };
 
@@ -4669,7 +4724,7 @@ function requestsTab(link) {
       picThumb(r.photos, r.photoTexts),
       h('div', { class: 'grow' }, h('div', { class: 'strong' }, r.name),
         h('div', { class: 'mn-small muted' }, [r.what, r.item?.kindText, r.deposit ? `מקדמה ${money(r.deposit)}` : null,
-          `${byWho(r.created)}, ${daysAgoText(r.created.at)}`].filter(Boolean).join(' · '))),
+          `${byWho(r.created)}, ${daysAgoText(r.created.at)}`].filter(Boolean).join(' · ')), reqTermBar(r.term, true)),
       pill(r.statusText, REQ_TONE[r.status] ?? 'neutral')),
     r.phone && !r.done ? reqReach(r) : null);
   return card(
@@ -4683,10 +4738,13 @@ function requestsTab(link) {
 }
 
 /** WhatsApp to the customer, its words by where the request stands (the server's "message"); that it arrived is written down as "the customer was told". */
-function tellCustomer(r) {
+function messageCustomer(r, message) {
   const digits = r.phone.replace(/\D/g, '');
   const intl = r.phone.startsWith('+') ? digits : digits.startsWith('0') ? '972' + digits.slice(1) : digits;
-  window.open(`https://wa.me/${intl}?text=${encodeURIComponent(r.message ?? '')}`, '_blank');
+  window.open(`https://wa.me/${intl}?text=${encodeURIComponent(message ?? '')}`, '_blank');
+}
+function tellCustomer(r) {
+  messageCustomer(r, r.message);
   if (r.status !== 'arrived') return;
   reqAct('requestStatus', { id: r.id, status: 'told', note: 'נשלחה הודעה בוואטסאפ' }).then((x) => { if (x) { toast('נרשם שהלקוח עודכן'); render(); } });
 }
@@ -4706,6 +4764,7 @@ function requestCard(link, id) {
   const at = steps.findIndex(([v]) => v === r.status);
   const step = async (status, note) => { if (await reqAct('requestStatus', { id: r.id, status, note })) { toast('נשמר'); render(); } };
   const next = order ? ORDER_NEXT[r.status] : null;
+  const waits = !order ? null : r.status === 'new' ? 'answer' : ['ok', 'ordered'].includes(r.status) ? 'arrive' : null;
   const notes = r.log.filter((x) => x.note);
   const btn = (label, onclick, cls = 'button outlined') => h('button', { class: cls, type: 'button', onclick }, label);
   const actions = order ? [
@@ -4724,7 +4783,13 @@ function requestCard(link, id) {
     order ? h('p', {}, 'מה ביקש: ', h('b', {}, r.what), r.item ? [' · ', pill(r.item.kindText, r.item.kind === 'unheld' ? 'info' : 'danger')] : null, r.deposit ? [' · מקדמה ששולמה: ', h('b', {}, money(r.deposit))] : null) : null,
     r.note ? h('p', { class: 'mn-small muted' }, r.note) : null,
     photoSaid(r.photos, r.photoTexts, r.deleted ? null : (i) => reqPhotoDialog(r, i)),
-    h('div', { class: 'rq-steps' }, (r.status === 'cancelled' ? [['cancelled', 'בוטלה']] : steps).map(([v, label], i) =>
+    waits ? h('div', { class: 'rq-ask' },
+      waits === 'answer' && !r.deleted ? h('h3', {}, 'אפשר להביא לו את זה?') : null,
+      h('div', { class: 'rq-ask-top' }, h('b', { class: 'grow' }, r.term ? REQ_TERM[waits] : waits === 'answer' ? 'לא נקבע מתי נחזיר תשובה' : 'לא נקבע מתי זה יגיע'),
+        r.deleted ? null : btn(r.term ? 'שינוי' : 'קביעת מועד', () => reqTimeDialog(r, waits), 'text')),
+      reqTermBar(r.term),
+      waits === 'answer' && !r.deleted ? h('div', { class: 'debt-actions' }, btn('אפשר להביא', () => reqAnswerDialog(r, true), 'button primary'), btn('אי אפשר', () => reqAnswerDialog(r, false))) : null) : null,
+    h('div', { class: 'rq-steps' }, (at < 0 ? ORDER_ENDS.filter(([v]) => v === r.status) : steps).map(([v, label], i) =>
       h('span', { class: 'rq-step' + (v === r.status ? ' on' : i < at && order ? ' past' : '') }, label))),
     h('div', { class: 'debt-actions' }, actions.filter(Boolean),
       btn('הוספת הערה', () => reqNoteDialog(r)),
@@ -4747,6 +4812,7 @@ function reqSaveDialog(link, type, ex) {
   const depositIn = amountInput(ex?.deposit, 'לא חובה');
   const noteIn = h('input', { class: 'search', value: ex?.note ?? '', placeholder: order ? 'לא חובה, למשל: מאיזה ספק' : 'לא חובה' });
   const pics = photoField(ex?.photos, undefined, ex?.photoTexts ?? []);
+  const answerIn = order && !ex ? timePick('answer', isoIn(1)) : null;
   const save = async (e) => {
     if (pics.busy()) { toast('רגע, התמונות עוד נשלחות'); return; }
     const what = whatIn.value.trim();
@@ -4756,7 +4822,7 @@ function reqSaveDialog(link, type, ex) {
     if (order && (Number.isNaN(deposit) || deposit < 0)) { depositIn.focus(); toast('הסכום לא תקין'); return; }
     if (order && !ex && !phoneIn.value.trim() && !confirm('בלי טלפון אי אפשר לשלוח ללקוח הודעה כשזה מגיע. להמשיך בכל זאת?')) return;
     const dlg = e.currentTarget.closest('dialog');
-    const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), photos: pics.photos(), photoTexts: pics.texts(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit } : {}) });
+    const x = await reqAct('requestSave', { id: ex?.id, type, what, note: noteIn.value.trim(), photos: pics.photos(), photoTexts: pics.texts(), ...(order ? { name: nameIn.value.trim(), phone: phoneIn.value.trim(), deposit, answerBy: answerIn?.value() } : {}) });
     if (!x) return;
     dlg.close();
     toast(ex ? 'נשמר' : x.merged ? 'ההצעה כבר קיימת' : order ? 'הבקשה נרשמה' : improve ? 'הצעת הייעול נוספה' : 'ההצעה נוספה');
@@ -4768,6 +4834,7 @@ function reqSaveDialog(link, type, ex) {
     order ? field('שם הלקוח', nameIn) : null,
     order ? field('טלפון', phoneIn) : null,
     field(order ? 'מה הוא מבקש' : improve ? 'מה ההצעה' : 'איזה מוצר', whatIn),
+    answerIn ? h('div', { class: 'form-row' }, h('span', { class: 'muted' }, 'תוך כמה זמן נחזיר לו תשובה'), answerIn.el) : null,
     order ? field('מקדמה', depositIn) : null,
     field('הערה', noteIn),
     pics.els),
@@ -4776,6 +4843,34 @@ function reqSaveDialog(link, type, ex) {
 }
 /** What to say after a note: whether the one who suggested the product got it on their phone. */
 const toldText = (x) => (!x.told ? 'נרשם' : x.told.phones ? `נרשם, ונשלחה התראה אל ${x.told.name}` : `נרשם. אצל ${x.told.name} ההתראות לא מופעלות בטלפון`);
+/** The answer to the customer (owner, 2026-12-31): it can be brought, with by when; or it can't, which closes the request. */
+function reqAnswerDialog(r, can) {
+  const say = h('div', { class: 'rq-say' });
+  const words = () => (!can ? r.answers?.cant : r.answers?.ok.replace('{day}', () => dayComma(pick.value())));
+  const pick = can ? timePick('arrive', isoIn(7), () => { say.textContent = words() ?? ''; }) : null;
+  say.textContent = words() ?? '';
+  const save = (send) => async (e) => {
+    if (reqs.busy) return;
+    const dlg = e.currentTarget.closest('dialog');
+    if (send) messageCustomer(r, words());
+    if (await reqAct('requestStatus', { id: r.id, status: can ? 'ok' : 'cant', arriveBy: pick?.value(), note: send ? 'נשלחה הודעה בוואטסאפ' : '' })) { dlg.close(); toast('נשמר'); render(); }
+  };
+  ordDialog(can ? 'אפשר להביא' : 'אי אפשר להביא', h('div', { class: 'mn-form' }, h('p', { class: 'mn-small muted' }, `${r.name}: ${r.what}${can ? '' : '. הבקשה תיסגר.'}`),
+    pick ? h('div', { class: 'form-row' }, h('span', { class: 'muted' }, 'תוך כמה זמן זה יגיע לחנות'), pick.el) : null,
+    r.answers ? h('div', { class: 'form-row' }, h('span', { class: 'muted' }, 'ההודעה ללקוח'), say) : null,
+    r.answers ? h('button', { class: 'button primary', type: 'button', onclick: save(true) }, debtIcon('whatsapp'), 'שמור ושלח בוואטסאפ') : null),
+  [closeBtn(), h('button', { class: r.answers ? 'button outlined' : 'button primary', type: 'button', onclick: save(false) }, r.answers ? 'שמור בלי לשלוח' : 'שמור')]);
+}
+/** The time a request waits for ([kind]), set or changed. */
+function reqTimeDialog(r, kind) {
+  const pick = timePick(kind, r.term && r.term.due >= isoIn(0) ? r.term.due : isoIn(kind === 'answer' ? 1 : 7));
+  const save = async (e) => {
+    const dlg = e.currentTarget.closest('dialog');
+    if (await reqAct('requestTime', { id: r.id, by: pick.value() })) { dlg.close(); toast('נשמר'); render(); }
+  };
+  ordDialog(kind === 'answer' ? 'תוך כמה זמן נחזיר לו תשובה' : 'תוך כמה זמן זה יגיע לחנות', h('div', { class: 'mn-form' }, h('p', { class: 'mn-small muted' }, `${r.name}: ${r.what}`), pick.el),
+    [closeBtn(), h('button', { class: 'button primary', type: 'button', onclick: save }, 'שמור')]);
+}
 /** What is written of one photo, from the photo itself (owner, 2026-12-31). */
 function reqPhotoDialog(r, i) {
   const textIn = h('textarea', { class: 'search', rows: 3, maxlength: 200, placeholder: 'למשל: הדגם, המידה, הצבע' });
@@ -4804,7 +4899,7 @@ function reqNoteDialog(r, old = null) {
   setTimeout(() => noteIn.focus(), 50);
 }
 function reqStatusDialog(r) {
-  const steps = r.type === 'order' ? [...ORDER_STEPS, ['cancelled', 'בוטלה']] : r.type === 'improve' ? IMPROVE_STEPS : IDEA_STEPS;
+  const steps = r.type === 'order' ? [...ORDER_STEPS, ...ORDER_ENDS] : r.type === 'improve' ? IMPROVE_STEPS : IDEA_STEPS;
   let pick = r.status;
   const noteIn = h('input', { class: 'search', placeholder: 'לא חובה, למשל: הלקוח ביטל' });
   const save = async (e) => {
@@ -6773,7 +6868,7 @@ function orderCard(order, s, fresh) {
   const lines = compact
     ? h('div', { class: 'ord-compact' }, order.lines.map((l) => h('button', { class: 'ord-crow', type: 'button', onclick: () => lineDialog(l) },
       linePhoto(l),
-      h('span', { class: 'grow' + (fresh.has(l.report.id) ? ' strong' : '') + (ticked(l.report.id) ? '' : ' off') }, l.title),
+      h('span', { class: 'grow' + (fresh.has(l.report.id) ? ' strong' : '') + (ticked(l.report.id) ? '' : ' off') }, l.title, l.report.noStock ? h('small', { class: 'ord-out' }, NO_STOCK) : null),
       h('span', { class: 'ord-cq' + (l.report.qty == null ? ' faint' : '') }, l.quantity != null ? `× ${S.quantity(l.quantity)}` : '?'))))
     : order.lines.map((l) => orderLine(l, order, s, fresh));
   const send = h('button', { class: 'button primary ord-send', type: 'button', disabled: !count || null, onclick: () => {
@@ -6800,7 +6895,7 @@ function orderLine(l, order, s, fresh) {
       h('div', { class: 'ord-line-head' }, h('span', { class: 'ord-line-title' }, l.title),
         colorTagView(p ? S.productColorTag(p) : S.colorTag(r.text)),
         h('span', { class: 'grow' }), otherSupplierMenu(r, order.supplier?.id ?? null, s)),
-      h('div', { class: 'ord-line-pills' }, isNew ? pill('חדש', 'primary') : null, levelPill(r.level), meta ? h('span', { class: 'muted ord-meta' }, meta) : null),
+      h('div', { class: 'ord-line-pills' }, isNew ? pill('חדש', 'primary') : null, levelPill(r.level), r.noStock ? pill(NO_STOCK, 'warning') : null, meta ? h('span', { class: 'muted ord-meta' }, meta) : null),
       r.note ? h('div', { class: 'muted ord-note' }, r.note) : null,
       p ? supplierSwitch(p, r, order.supplier?.id ?? null, s)
         : h('button', { class: 'text ord-switch', type: 'button', onclick: (e) => { e.stopPropagation(); lineDialog(l); } }, askOf(r, s) ? `הוצע: ${S.shown(askOf(r, s).product)} · לאישור` : 'שייך למוצר')),
@@ -6959,6 +7054,7 @@ function lineDialog(l) {
     segs,
     h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'נשארו על המדף'), left),
     h('label', { class: 'form-row' }, h('span', { class: 'muted' }, 'הערה'), note),
+    h('button', { class: 'text', type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); ordChange('noStock', { id: r.id, on: !r.noStock }); } }, r.noStock ? `הסר סיווג "${NO_STOCK}"` : `סווג: ${NO_STOCK}`),
     h('button', { class: 'text ord-remove', type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); ordChange('cancel', { id: r.id }); } }, oicon('delete'), 'הסר מההזמנה')),
   [dlgButton('ביטול'), dlgButton('שמור', () => {
     const v = level === 'out' ? 0 : typed.trim() === '' || !Number.isFinite(+typed) ? null : +typed;
@@ -7066,7 +7162,8 @@ function recentOrdersCard(s, order) {
 
 // --- goods receipt (receiving.js): of each order, what was ordered, what the invoice says and what came ---
 const dayText = (iso) => (iso ? `${+iso.slice(8, 10)}.${+iso.slice(5, 7)}` : '');
-const RCV_SETTLED = { cancelled: 'ויתרת', again: 'הוזמן שוב', arrived: 'סומן שהגיע' };
+const RCV_SETTLED = { cancelled: 'ויתרת', again: 'הוזמן שוב', arrived: 'סומן שהגיע', nostock: 'לא במלאי אצל הספק' };
+const NO_STOCK = 'לא במלאי אצל הספק';
 /** What a product's three numbers say, in words (receiving.js verdictOf). */
 const VERDICT = {
   waiting: () => null, ok: () => 'תקין', asOrdered: () => 'כמו ההזמנה',
@@ -7101,8 +7198,17 @@ function receivingTab(s) {
   return [h('div', { class: 'rcv' },
     deliveryView(d, r),
     h('aside', {}, h('h2', {}, 'משלוחים'), live.length ? live.map(item) : h('p', { class: 'muted' }, 'אין משלוחים פתוחים.'),
+      noStockList(r, open),
       done.length ? h('details', { open: ord.rcvDone || d.state === 'done' || null, ontoggle: (e) => { ord.rcvDone = e.target.open; } }, h('summary', {}, `הסתיימו (${done.length})`), done.map(item)) : null,
       comparedCard(s)))];
+}
+
+/** What the suppliers were out of, in all the deliveries (owner, 2027-01-01): each leads to its delivery, where it can be ordered again. */
+function noStockList(r, open) {
+  const list = r.deliveries.flatMap((d) => d.rows.filter((x) => x.settled === 'nostock').map((x) => ({ d, x })));
+  return list.length ? h('details', { open: ord.rcvOut || null, ontoggle: (e) => { ord.rcvOut = e.target.open; } }, h('summary', {}, `${NO_STOCK} (${list.length})`),
+    list.map(({ d, x }) => h('button', { type: 'button', class: 'rcv-item', onclick: () => open(d) },
+      h('span', { class: 'grow' }, h('b', {}, x.title), h('span', {}, `${d.supplier ?? ORD_NO_SUPPLIER}, הוזמן ${dayText(d.day)}`))))) : null;
 }
 
 const isBilled = (d) => d.invoices.length > 0;
@@ -7192,6 +7298,13 @@ async function giveUpRows(rows) {
   if (told) ordDialog('לא נשמר', h('p', {}, told), [dlgButton('הבנתי')]);
 }
 
+/** The supplier is out of these, or not any more. */
+async function markNoStock(rows, on) {
+  let told = null;
+  await settling(async () => { try { for (const x of rows) await ordCall('noStock', { id: x.key, on }); } catch (e) { told = e.message || String(e); } });
+  if (told) ordDialog('לא נשמר', h('p', {}, told), [dlgButton('הבנתי')]);
+}
+
 /**
  * Ordered again, how many more of each: added to what the open order has. One whose quantity there was changed
  * meanwhile is left as it is, to be looked at again; pressed twice, it is added once. Like the app's orderAgain.
@@ -7208,7 +7321,7 @@ async function orderAgain(d, rows) {
         const total = Math.round(((x.next?.quantity ?? 0) + more) * 100) / 100;
         if (x.next) await ordCall('qty', { id: x.next.id, qty: total });
         if (x.dropped) await ordCall('settle', { id: x.key, how: null });
-        if (!x.settled) await ordCall('settle', { id: x.key, how: 'again', qty: total });
+        if (!x.settled || x.settled === 'nostock') await ordCall('settle', { id: x.key, how: 'again', qty: total });
       }
     } catch (e) { told = e.message || String(e); }
   });
@@ -7254,10 +7367,11 @@ function deliveryTable(d) {
       h('button', { type: 'button', 'aria-label': `עוד ${x.title}`, onclick: by(1) }, '+'));
   };
   const image = (x) => { const src = ord.state.product(x.pid)?.image; return src ? h('img', { class: 'thumb', src, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }); };
-  const noteOf = (x) => [x.settled ? RCV_SETTLED[x.settled] : null,
+  // Out at the supplier is said by the label under the row; a closed delivery has none.
+  const noteOf = (x) => [x.settled && (x.settled !== 'nostock' || d.closed) ? RCV_SETTLED[x.settled] : x.wasOut ? `כשהוזמן: ${NO_STOCK}` : null,
     x.line ? null : x.billed ? (isNoted(d) ? 'רק בתעודה' : 'רק בחשבונית') : 'נוסף בספירה', x.handwritten ? 'נכתב ידנית' : null, x.unnamed && x.billed != null ? `הסוג לא כתוב ב${isNoted(d) ? 'תעודה' : 'חשבונית'}` : null].filter(Boolean).join(' · ');
   // Something to say or do about it: missing, or ordered again and still in the open order.
-  const isDue = (x) => (!x.settled || x.follow) && shortOf(x, gotNow(d, x)) > 0;
+  const isDue = (x) => x.out || (!x.settled || x.follow) && shortOf(x, gotNow(d, x)) > 0;
   const againStep = (x) => {
     const n = againNow(d, x), set = (v) => { againEdits()[x.key] = v; }, by = (k) => () => { set(Math.max(0, Math.round(((againNow(d, x) ?? 0) + k) * 100) / 100)); render(); };
     return h('div', { class: 'rcv-step' }, h('button', { type: 'button', 'aria-label': `פחות להזמין שוב: ${x.title}`, onclick: by(-1) }, '−'),
@@ -7266,16 +7380,19 @@ function deliveryTable(d) {
       h('button', { type: 'button', 'aria-label': `עוד להזמין שוב: ${x.title}`, onclick: by(1) }, '+'));
   };
   const acts = (rows, all = false) => {
-    const due = rows.filter(isDue), left = due.filter((x) => leftOf(x, gotNow(d, x)) > 0), one = due.length === 1 ? left[0] : null, n = sum(left.map((x) => againNow(d, x))), drop = due.filter((x) => !x.settled);
+    const due = rows.filter(isDue), left = due.filter((x) => leftOf(x, gotNow(d, x)) > 0), one = due.length === 1 ? left[0] : null, n = sum(left.map((x) => againNow(d, x))), drop = due.filter((x) => !x.settled), mark = due.filter((x) => !x.out), named = (t) => (due.length > 1 ? null : `${t}: ${due[0].title}`);
     return [left.length ? h('button', { class: 'primary rcv-again', type: 'button', disabled: !(n > 0) || null, 'aria-label': one ? `להזמין ${one.next ? 'עוד' : 'שוב'} ${S.quantity(n)}: ${one.title}` : null, onclick: () => orderAgain(d, left) },
       one ? (one.next ? 'להזמין עוד' : 'להזמין שוב') : all ? `להזמין שוב את כולם (${S.quantity(n)})` : `להזמין שוב ${S.quantity(n)}`) : null,
     one ? againStep(one) : null,
+    mark.length ? h('button', { class: 'text', type: 'button', 'aria-label': named(NO_STOCK), onclick: () => markNoStock(mark, true) }, NO_STOCK)
+      : due.length ? h('button', { class: 'text', type: 'button', 'aria-label': named('הסר סיווג'), onclick: () => markNoStock(due, false) }, 'הסר סיווג') : null,
     drop.length ? h('button', { class: 'text', type: 'button', 'aria-label': drop.length > 1 ? null : `לוותר: ${drop[0].title}`, onclick: () => giveUpRows(drop) }, 'לוותר') : null];
   };
   /** How many the open order has now: changed there, it changes here. */
   const inNext = (rows) => {
     const next = rows.filter(isDue).map((x) => x.next).filter(Boolean);
-    return next.length ? h('div', { class: 'rcv-next' }, pill(next.every((n) => n.quantity == null) ? 'בהזמנה הבאה, בלי כמות' : `בהזמנה הבאה: ${S.quantity(sum(next.map((n) => n.quantity)))}`, 'success')) : null;
+    const due = rows.filter(isDue), out = due.filter((x) => x.out).length;
+    return next.length || out ? h('div', { class: 'rcv-next' }, out ? pill(out === due.length ? NO_STOCK : `${NO_STOCK}: ${out} מתוך ${due.length} סוגים`, 'warning') : null, !next.length ? null : pill(next.every((n) => n.quantity == null) ? 'בהזמנה הבאה, בלי כמות' : `בהזמנה הבאה: ${S.quantity(sum(next.map((n) => n.quantity)))}`, 'success')) : null;
   };
   const more = (open, rows, says, page, pick) => h('tr', { class: open ? 'more on' : 'more' }, h('td', { colspan: cols }, says ? h('p', {}, says) : null, inNext(rows),
     h('div', { class: 'acts' }, acts(rows, open), pick ? h('button', { class: 'text', type: 'button', onclick: pick }, 'לבחור סוגים') : null, page ? h('button', { class: 'text', type: 'button', onclick: page }, 'לדף המוצר') : null)));

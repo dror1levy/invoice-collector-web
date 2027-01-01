@@ -7,7 +7,7 @@
 //
 // A delivery note whose invoice didn't come yet (data.js waitingNotes) stands for it (owner, 2026-12-28);
 // once the invoice is there, connected to the note, it answers the same order.
-import { normalize, root, shown, shortName } from './orders.js?v=198';
+import { normalize, root, shown, shortName } from './orders.js?v=201';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;
@@ -219,11 +219,11 @@ export function markOf(row) {
 
 const round2 = (x) => Math.round(x * 100) / 100;
 /** What the "came" column holds of [row] (owner, 2026-12-28): what was marked; before that what the invoice says, or without one the order. Null: not known. */
-export const gotOf = (row, came) => (came ? row.arrived : row.unsure ? null : row.billed ?? row.ordered);
+export const gotOf = (row, came) => (came ? row.arrived : row.absent ? (!row.unsure && row.billed < row.ordered ? row.billed : null) ?? 0 : row.unsure ? null : row.billed ?? row.ordered);
 /** How many to order again (owner, 2026-12-28): always what was ordered less what came ([got]). */
 export const shortOf = (row, got) => (row.line && row.ordered != null && got != null && got < row.ordered ? round2(row.ordered - got) : 0);
 /** How many of those are not in the open order yet (owner, 2026-12-29): what is offered to order again; 0 when it is settled. */
-export const leftOf = (row, got) => (!row.settled || row.follow ? round2(Math.max(0, shortOf(row, got) - (row.next?.quantity ?? 0))) : 0);
+export const leftOf = (row, got) => (!row.settled || row.follow || row.settled === 'nostock' ? round2(Math.max(0, shortOf(row, got) - (row.next?.quantity ?? 0))) : 0);
 
 /** A product's name without its version: "מעיל Aztec (שחור 3XL)", "מעיל Aztec · שחור"; null when it names none. */
 const modelOf = (title) => { const m = /^(.*\S)\s*(?:\([^()]*\)|·[^·]*)$/.exec(title); return m ? m[1] : null; };
@@ -273,8 +273,8 @@ function rowsOf(x, s, all, today) {
     const b = billed.get(d.id);
     const same = (r) => (d.product ? s.product(r.pid)?.id === d.product.id : !r.pid && r.text === d.report.text);
     const inOrder = s.reports.find((r) => !r.closed && same(r));
-    // Ordered again by hand; the order it went into was not sent since.
-    const since = d.settled === 'again' ? d.report.settledAt : null;
+    // Ordered again by hand, or out at the supplier; no order of it was sent since.
+    const by = d.settled === 'again', out = d.settled === 'nostock', since = by || out ? d.report.settledAt : null;
     const open = since != null && !s.reports.some((r) => r.closed && r.id !== d.id && (r.orderedAt ?? 0) >= since && same(r));
     const row = {
       key: d.id, line: true, title: d.title, ordered: d.qty,
@@ -283,13 +283,18 @@ function rowsOf(x, s, all, today) {
       billed: bill ? (b ? b.qty ?? d.qty ?? 0 : 0) : d.billed, unsure: bill ? !!b && b.qty == null : d.unsure,
       // Not among what was counted: not on the invoice and nobody said it came; ordered after the count: not known.
       arrived: !came ? null : arrived.has(d.id) ? arrived.get(d.id).qty : came.at >= d.at ? 0 : null,
-      unnamed: d.unnamed, handwritten: !d.product && !b && (d.unit ?? 'text:').startsWith('text:'), settled: (open && !inOrder ? null : d.settled) ?? (orderedAgain(d, all, today) ? 'again' : null),
+      unnamed: d.unnamed, handwritten: !d.product && !b && (d.unit ?? 'text:').startsWith('text:'), settled: (by && open && !inOrder ? (d.report.noStock ? 'nostock' : null) : out && !open ? 'again' : d.settled) ?? (orderedAgain(d, all, today) ? 'again' : null),
       again: !!inOrder,
       // Its line in the open order: [qty] as the owner set it, [quantity] as it shows there (else the last purchase's).
       next: inOrder ? { id: inOrder.id, qty: inOrder.qty ?? null, quantity: inOrder.qty ?? s.product(inOrder.pid)?.lastQty ?? null } : null,
       // Ordered again and still in the open order: a gap there shows. [dropped]: taken off it since, so missing as before (the server still has it settled).
-      follow: open && !!inOrder, dropped: open && !inOrder,
+      follow: by && open && !!inOrder, dropped: by && open && !inOrder,
     };
+    // The supplier is out of it (owner, 2027-01-01), also once it is in the open order; [wasOut]: so it was when this was ordered.
+    row.out = row.settled === 'nostock' || (row.follow && d.report.noStock);
+    // Settled as not there: nothing of it is taken as come.
+    row.absent = d.report.noStock && !!row.settled;
+    row.wasOut = d.report.noStock && !row.settled && !(row.arrived ?? row.billed);
     arrived.delete(d.id); billed.delete(d.id);
     return row;
   });

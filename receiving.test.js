@@ -187,6 +187,28 @@ test('only what the open order lacks is left to order again, as it changes there
   assert.equal(leftOf(a({ settled: 'cancelled', settledAt: later }), 0), 0);
 });
 
+test('out at the supplier: a label, dealt with, and still can be ordered again', () => {
+  const sup = supplier([['2026-12-22', { mango: 1 }]]), later = at('2026-12-23');
+  const d = (more, ...others) => run([ordered('a', '1:apple', 30, '2026-12-20', { noStock: true, settledAt: later, ...more }), ordered('m', '1:mango', 1, '2026-12-20'), ...others], sup).deliveries.find((x) => x.day === '2026-12-20');
+  const a = (...args) => d(...args).rows.find((x) => x.key === 'a');
+  const open = { id: 'n', pid: '1:apple', sid: '1', level: 'out', closed: false, at: NOW, qty: 29, noStock: true };
+  const says = (r) => [r.settled, r.out, r.problem, leftOf(r, gotOf(r, false))];
+  // Nothing to look at; the rest of the order is still waited for.
+  assert.equal(d({ settled: 'nostock' }).state, 'waiting');
+  assert.deepEqual(says(a({ settled: 'nostock' })), ['nostock', true, false, 30]);
+  // Before any invoice nothing of it is taken as come.
+  assert.equal(gotOf({ line: true, absent: true, ordered: 5, billed: null }, false), 0);
+  assert.equal(gotOf({ line: true, absent: true, ordered: 5, billed: 3 }, false), 3);
+  // In the open order, by hand or not, the label stays; taken off that order it is as before.
+  assert.deepEqual(says(a({ settled: 'nostock' }, open)), ['nostock', true, false, 1]);
+  assert.deepEqual(says(a({ settled: 'again' }, open)), ['again', true, false, 1]);
+  assert.deepEqual(says(a({ settled: 'again' })), ['nostock', true, false, 30]);
+  // Sent since: that order is the one waited for, and says how it was ordered.
+  const sent = ordered('n', '1:apple', 29, '2026-12-24', { noStock: true });
+  assert.deepEqual(says(a({ settled: 'nostock' }, sent)), ['again', false, false, 0]);
+  assert.equal(run([sent], sup).deliveries[0].rows[0].wasOut, true);
+});
+
 test('an invoice moved to another order: that one has it, and the server is told of both', () => {
   const reports = [ordered('a', '1:apple', 5, '2026-12-18'), ordered('b', '1:apple', 5, '2026-12-20')];
   const inv = supplier([['2026-12-22', { apple: 5 }]]);
