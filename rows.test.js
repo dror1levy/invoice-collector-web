@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { stateOf } from './orders.js?v=206';
+import { byHand, isSized, lineOf, markOf, rowsOf, siblings, sizeLines } from './rows.js?v=206';
+
+const attrTypes = [{ name: 'מידה', values: ['S', 'M', 'L', '3XL'] }, { name: 'צבע', values: ['שחור', 'זית'] }];
+const size = (id, s, x = {}) => ({ id, sid: '36', name: `GN ANGEL ${s}`, nick: 'מעיל ANGEL', series: 'מעיל ANGEL', cat: 'ציוד', attrs: { 'מידה': s, 'צבע': 'שחור' }, ...x });
+const state = (products, x = {}) => stateOf({ me: { owner: true }, suppliers: [{ id: '36', title: 'גו' }], categories: [], attrTypes, products, reports: [], ...x });
+const item = (p, totalQuantity = 0) => ({ shared: p, name: p.name, supplier: 'גו', groupId: 36, bought: totalQuantity ? { totalQuantity, purchaseCount: 1, lastDate: '2026-12-01' } : null });
+
+test('the sizes of a model are one row where the first of them stood', () => {
+  const s = state([{ id: 'a', sid: '36', name: 'כפפות' }, size('m', 'M'), { id: 'b', sid: '36', name: 'נעל' }, size('l', 'L')]);
+  const rows = rowsOf(s.products.map((p, i) => item(p, i)));
+  assert.deepEqual(rows.map((r) => r.name), ['כפפות', 'מעיל ANGEL', 'נעל']);
+  assert.equal(rows[1].main.shared.id, 'l');
+  assert.equal(rows[1].quantity, 4);
+});
+
+test('flavors stay a row each', () => {
+  const s = state(['Mango', 'Grape'].map((f) => ({ id: f, sid: '36', name: `Tesla (${f})`, series: 'Tesla' })));
+  assert.equal(rowsOf(s.products.map((p) => item(p))).length, 2);
+  assert.equal(isSized(s.products), false);
+  assert.equal(isSized(state([size('m', 'M'), size('l', 'L')]).products), true);
+});
+
+test('added by hand: sizes and products of their own, not the flavors of a product on the invoices', () => {
+  const s = state([{ id: '36:x', sid: '36', name: 'Tesla' }, { id: 'm:1', sid: '36', name: 'Tesla (Mango)' }, { id: 'm:2', sid: '36', name: 'פנס' }, size('m:3', '3XL')]);
+  assert.deepEqual(byHand(s, '36', new Set(['36:x'])).map((p) => p.id), ['m:2', 'm:3']);
+  assert.equal(byHand(s, '36', new Set(['36:x']), true).length, 3);
+});
+
+test('what is missing and what is on its way', () => {
+  const s = state([size('m', 'M'), size('l', 'L')], { reports: [{ id: 'r', pid: 'l', level: 'out' }], onWay: [{ pid: 'm', message: 'בדרך' }] });
+  const m = markOf(s, rowsOf(s.products.map((p) => item(p)))[0]);
+  assert.deepEqual(m.missing.map((x) => [x.p.id, x.out]), [['l', true]]);
+  assert.deepEqual(m.onWay.map((x) => x.p.id), ['m']);
+});
+
+test('the sizes of a product in order, a line for each color', () => {
+  const s = state([size('l', 'L'), size('s', 'S'), size('o', 'S', { attrs: { 'מידה': 'S', 'צבע': 'זית' } }), size('x', 'M', { hidden: true })]);
+  const list = siblings(s, s.product('l'));
+  assert.deepEqual(list.map((p) => p.id), ['s', 'o', 'l']);
+  assert.deepEqual(sizeLines(s.attrTypes, list).map((x) => [x.title, x.chips.map((c) => c.label)]), [['שחור', ['S', 'L']], ['זית', ['S']]]);
+  assert.equal(lineOf(s, s.product('l')).length, 3);
+});

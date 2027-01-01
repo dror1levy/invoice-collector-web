@@ -1,27 +1,31 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=205';
-import { Data } from './data.js?v=205';
-import { timeChart } from './charts.js?v=205';
-import * as M from './money.js?v=205';
-import { account, matchAll, merge, parseStatement } from './card.js?v=205';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=205';
-import * as S from './orders.js?v=205';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=205';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=205';
-import * as Pay from './pay.js?v=205';
-import * as R from './rises.js?v=205';
-import { drawOrder } from './orderpic.js?v=205';
+import { CONFIG } from './config.js?v=206';
+import { Data } from './data.js?v=206';
+import { timeChart } from './charts.js?v=206';
+import * as M from './money.js?v=206';
+import { account, matchAll, merge, parseStatement } from './card.js?v=206';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=206';
+import * as S from './orders.js?v=206';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=206';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=206';
+import * as Pay from './pay.js?v=206';
+import * as R from './rises.js?v=206';
+import { monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=206';
+import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=206';
+import { drawOrder } from './orderpic.js?v=206';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=205';
+} from './logic.js?v=206';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
 // needs its new sha384 here (and in index.html).
 const SQL_WASM = ['https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.wasm', 'sha384-kSm0AH9ho89napVfNFf/kCRTH6xBoCS3qf/ATGJeYFQFKiegBMLhQ3aUIZBlYLpa'];
 const XLSX_JS = ['https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT'];
+const PDF_JS = ['https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs', 'sha384-z/XbAtvhBXJoK+yvYimnFuTCF6/2wTCDSIFD09/HtIfwFtvDKOMdAe5Z3wOChkmW'];
+const PDF_WORKER = ['https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.worker.min.mjs', 'sha384-vbNBYP03jHFPlgtK4qSXtazEmGfmpTWlSsfq9OiU20MroW/Q9TbaEXiM7PpeWg+6'];
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
@@ -339,7 +343,7 @@ function topBar(active, alerts = null) {
   const fresh = state.backupTime ? `${state.source === 'dev' ? 'עותק בדיקה מקומי, ' : ''}נתונים מ-${new Date(state.backupTime).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${['drive', 'cache'].includes(state.source) && signInExpired() ? ' · לא מתעדכן עד שמתחברים' : ''}` : '';
   return h('header', { class: 'top' },
     h('div', { class: 'brand' }, h('a', { href: '#/' }, 'ניהול P&G'), snail(), h('span', { class: 'fresh' }, fresh)),
-    h('nav', {}, h('a', { href: '#/', class: active === 'invoices' ? 'on' : '' }, 'חשבוניות'), h('a', { href: '#/products', class: active === 'products' ? 'on' : '' }, 'ספקים ומוצרים'),
+    h('nav', {}, h('a', { href: '#/', class: active === 'invoices' ? 'on' : '' }, 'חשבוניות'), h('a', { href: '#/products', class: active === 'products' ? 'on' : '' }, 'מוצרים'),
       h('a', { href: '#/card', class: active === 'card' ? 'on' : '' }, 'כרטיס אשראי'),
       h('a', { href: '#/money', class: active === 'money' ? 'on' : '' }, 'כסף'),
       h('a', { href: '#/orders', class: 'ord-nav' + (active === 'orders' ? ' on' : '') }, 'הזמנות', ordNavBadge()),
@@ -452,6 +456,7 @@ const IICON = {
   info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
   list: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
   mail: 'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
+  receipt: 'M18 17H6v-2h12v2zm0-4H6v-2h12v2zm0-4H6V7h12v2zM3 22l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2l-1.5 1.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2 4.5 3.5 3 2v20z',
   add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
   edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
   star: 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
@@ -1218,12 +1223,56 @@ function barcodeMark(groupId, p) {
   return mark;
 }
 
-function productRow(s, p) {
-  return h('a', { class: 'row', href: `#/product/${s.groupId}/${encodeURIComponent(p.key)}` },
-    h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, nameOf(s.groupId, p), colorTagView(colorOf(s.groupId, p))),
-      h('div', { class: 'muted' }, `${p.purchaseCount} קניות · סה״כ ${qty(p.totalQuantity)} יח׳`), barcodeMark(s.groupId, p)),
-    h('div', { class: 'row-end' }, h('div', { class: 'amount' }, money(shown(p.lastPrice, p.lastDate))), changePill(p.lastChangePercent)));
+/** The shared list with the open orders, as it is now; read once for each drawing of the page. Null until it is here. */
+let shop;
+function shopState() {
+  if (shop !== undefined) return shop;
+  const raw = stock.list?.raw ?? ord.raw;
+  shop = raw ? S.stateOf({ ...raw, reports: ord.raw?.reports ?? [], onWay: ord.raw?.onWay ?? [] }) : null;
+  return shop;
 }
+
+/** One product of the lists (rows.js): [p] as the supplier [s]'s invoices know it, with what the shared list has of it. */
+const itemOf = (s, p) => ({ bought: p, shared: shopState()?.product(stockId(s.groupId, p.key)) ?? null, name: nameOf(s.groupId, p), supplier: s.title, groupId: s.groupId });
+/** The products of the shared list as items, each with what the invoices know of it. */
+function itemsOf(products) {
+  const bought = new Map();
+  for (const s of state.data ? shownCatalog() : []) for (const p of s.products) for (const k of [p.key, ...(p.formerKeys ?? [])]) bought.set(stockId(s.groupId, k), [s, p]);
+  const all = shopState();
+  return products.map((p) => {
+    const [s, b] = [p, ...all.linkedTo(p)].map((x) => bought.get(x.id)).find(Boolean) ?? [];
+    return { bought: b ?? null, shared: p, name: S.shown(p), supplier: all.supplier(p.sid)?.title ?? '', groupId: s?.groupId ?? +p.sid };
+  });
+}
+const itemHref = (it) => (it.bought ? `#/product/${it.groupId}/${encodeURIComponent(it.bought.key)}` : `#/item/${encodeURIComponent(it.shared.id)}`);
+
+/**
+ * A row of the products, the same in every list (owner, 2027-01-01): by supplier, by category and in the
+ * searches. Its picture, name, price to the customer, and whether it is missing or on its way; a model of
+ * several sizes or colors is one row. [ofSupplier]: on the supplier's own page, which needn't name it.
+ */
+function itemRow(r, ofSupplier = false) {
+  const it = r.main, all = shopState(), cost = r.latest.bought;
+  const mark = all ? markOf(all, r) : { missing: [], onWay: [] };
+  const size = (p, text) => (r.isModel ? `${p.attrVals.join(' ')}: ${text}` : text);
+  const prices = all && it.shared ? [...new Set((r.isModel ? lineOf(all, it.shared) : [it.shared]).map((p) => p.price).filter(Boolean))].sort((a, b) => a - b) : [];
+  const change = cost?.lastChangePercent;
+  return h('a', { class: 'row prod-row', href: itemHref(it) },
+    it.shared?.image ? h('img', { class: 'thumb', src: it.shared.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
+    h('div', { class: 'row-main grow' },
+      h('div', { class: 'row-title' }, r.name, r.isModel ? null : colorTagView(it.bought ? colorOf(it.groupId, it.bought) : S.productColorTag(it.shared))),
+      h('div', { class: 'muted' }, [ofSupplier ? null : r.suppliers.join(', '), r.isModel ? `${r.items.length} מידות וצבעים` : null,
+        r.purchases ? `${r.purchases} קניות · סה״כ ${qty(r.quantity)} יח׳` : null].filter(Boolean).join(' · ')),
+      mark.missing.length || mark.onWay.length ? h('div', { class: 'prod-marks' },
+        mark.missing.length ? pill(mark.missing.length > 1 ? `${mark.missing.length} מידות דווחו חסרות` : size(mark.missing[0].p, mark.missing[0].out ? 'נגמר' : 'לקראת סיום'), mark.missing[0].out ? 'danger' : 'warning') : null,
+        mark.onWay.length ? pill(mark.onWay.length > 1 ? `${mark.onWay.length} מידות בדרך` : size(mark.onWay[0].p, 'בדרך'), 'info') : null) : null,
+      !r.isModel && it.bought ? barcodeMark(it.groupId, it.bought) : null),
+    h('div', { class: 'row-end' },
+      prices.length ? h('div', { class: 'prod-price' }, prices.length > 1 ? `${money(prices[0])} עד ${money(prices.at(-1))}` : money(prices[0])) : null,
+      cost ? h('div', { class: prices.length ? 'muted' : 'amount' }, prices.length ? 'קנייה ' : null, money(shown(cost.lastPrice, cost.lastDate))) : null,
+      change != null && Math.abs(change) >= 0.01 ? changePill(change) : null));
+}
+const itemRows = (items, ofSupplier = false) => rowsOf(items).map((r) => itemRow(r, ofSupplier));
 
 // The kinds of the suppliers tab's tabs (SupplierKind), by the words of the list's categories.
 const SUPPLIER_KINDS = [
@@ -1281,8 +1330,8 @@ const openedKinds = new Map();
 /** The supplier's products by kind, each under a colored band, the kind with most units first, unsorted ones last. */
 function kindBands(s, items, searching, redraw) {
   const groups = new Map();
-  for (const p of items) { const k = kindOf(s.groupId, p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
-  const units = (list) => list.reduce((t, p) => t + p.totalQuantity, 0);
+  for (const p of items) { const k = p.shared ? p.shared.sub || p.shared.cat : kindOf(s.groupId, p.bought); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  const units = (list) => list.reduce((t, p) => t + (p.bought?.totalQuantity ?? 0), 0);
   const ordered = [...groups].sort((a, b) => (!a[0] - !b[0]) || units(b[1]) - units(a[1]));
   if (!openedKinds.has(s.groupId)) openedKinds.set(s.groupId, new Set());
   const opened = openedKinds.get(s.groupId);
@@ -1291,9 +1340,9 @@ function kindBands(s, items, searching, redraw) {
     return h('section', { class: 'kind-card' },
       h('button', { class: 'kind-band', type: 'button', style: pastelVars(kind), 'aria-expanded': open ? 'true' : 'false',
         onclick: () => { if (opened.has(kind)) opened.delete(kind); else opened.add(kind); redraw(); } },
-      h('span', { class: 'kind-mark' }), h('span', { class: 'kind-name' }, kind || 'שונות'), h('span', { class: 'kind-count' }, String(list.length)),
+      h('span', { class: 'kind-mark' }), h('span', { class: 'kind-name' }, kind || 'שונות'), h('span', { class: 'kind-count' }, String(rowsOf(list).length)),
       h('span', { class: 'kind-chev' }, open ? '▴' : '▾')),
-      open ? h('div', { class: 'kind-rows' }, list.map((p) => productRow(s, p))) : null);
+      open ? h('div', { class: 'kind-rows' }, itemRows(list, true)) : null);
   });
 }
 
@@ -1394,42 +1443,97 @@ function withVoice(input, hits) {
   return h('div', { class: 'search-row' }, input, btn);
 }
 
+/** The products in one place (owner, 2027-01-01): by supplier, as they were, or by category (moved here from the orders). */
+const productsBy = { tab: 0 };
+const PRODUCT_TABS = () => [[oicon('store'), 'לפי ספק'], [oicon('list'), 'לפי קטגוריה']];
+
+/** Every product a text finds, of the invoices and of the shared list alike, those bought most first. */
+function foundProducts(q) {
+  const all = shopState(), ids = new Set(), out = [];
+  for (const s of state.data ? shownCatalog() : []) for (const p of s.products) {
+    if (hiddenIn(s.groupId, p)) continue;
+    const it = itemOf(s, p), id = it.shared?.id;
+    if (!matches(p, q, it.name) && !(it.shared && S.matches(it.shared, q, s.title)) && !s.title.toLowerCase().includes(q.toLowerCase())) continue;
+    if (id && ids.has(id)) continue;
+    if (id) ids.add(id);
+    out.push(it);
+  }
+  if (all) out.push(...itemsOf(S.oneEach(all.products.filter((p) => !p.hidden && !p.byVariants && !ids.has(p.id) && S.matches(p, q, all.supplier(p.sid)?.title ?? '')))));
+  return out.sort((a, b) => (b.bought?.totalQuantity ?? 0) - (a.bought?.totalQuantity ?? 0));
+}
+
+/**
+ * The search over all the products and what is under it: the results, or what [rest] gives. [keep]: what
+ * is typed, kept in the page's address. The same in both views, and when adding a product to an order.
+ */
+function productSearch(query, keep, rest) {
+  const results = h('div', { class: 'stack' });
+  const draw = (q) => {
+    q = q.trim();
+    if (q.length < 2) { results.replaceChildren(...[rest()].flat(9).filter(Boolean)); return; }
+    const rows = rowsOf(foundProducts(q));
+    results.replaceChildren(card(`תוצאות (${rows.length})`, rows.length ? rows.slice(0, 80).map((r) => itemRow(r)) : h('p', { class: 'muted' }, 'לא נמצא מוצר')));
+  };
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש לפי שם, ספק או ברקוד', value: query, oninput: (e) => { keep(e.target.value); draw(e.target.value); } });
+  const voiced = withVoice(search, (t) => foundProducts(t).length);
+  const row = voiced === search ? h('div', { class: 'search-row' }, search) : voiced;
+  if (shopState()) row.append(h('button', { type: 'button', class: 'mic ord-scan', title: 'סרוק ברקוד', 'aria-label': 'סרוק ברקוד', onclick: () => ordScan(shopState()) }, oicon('barcode', 22)));
+  draw(query);
+  return [pendingCodeCard(), row, results];
+}
+
+/** A scanned barcode no product has: the next product opened can take it. */
+const pendingCodeCard = () => (ord.pendingCode ? sectionCard({ tone: 'info' },
+  h('p', {}, 'ברקוד ', ltr(ord.pendingCode), ' עוד לא מוכר. בחר את המוצר (בחיפוש או ברשימה) כדי לקשר אליו.'),
+  h('div', {}, h('button', { class: 'text', type: 'button', onclick: () => { ord.pendingCode = null; render(); } }, 'ביטול'))) : null);
+
+/** The products by category, or why they are not here yet. */
+function byCategory() {
+  const s = shopState();
+  if (s) return h('div', { class: 'ord stack' }, ordBrowse(s));
+  return card(null, h('p', { class: 'muted' }, stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : ordConfigured() ? 'רשימת המוצרים נטענת…' : 'כדי לראות את המוצרים לפי קטגוריה, התחבר עם Google.'));
+}
+
+/** The suppliers by what they sell, as tabs (owner, 2026-12-05): all, tactical, smoking, ... */
+const supplierKindTabs = () => h('nav', { class: 'text-tabs', role: 'tablist' }, SUPPLIER_KINDS.map(([label], i) => h('button', {
+  class: 'text-tab' + (i === productsKind.tab ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': i === productsKind.tab ? 'true' : 'false',
+  onclick: () => { productsKind.tab = i; render(); },
+}, label)));
+
 function productsView(query = '') {
   loadStock();
   const suppliers = shownCatalog();
-  const hitsOf = (t) => suppliers.flatMap((s) => s.products.filter((p) => matches(p, t, nameOf(s.groupId, p))).map((p) => [s, p]));
-  const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ברקוד', value: query, oninput: (e) => { history.replaceState(null, '', `#/products?q=${encodeURIComponent(e.target.value)}`); renderResults(e.target.value); } });
-  const results = h('div', { class: 'stack' });
-  const renderResults = (q) => {
-    q = q.trim();
-    if (q) {
-      const hits = hitsOf(q).sort((a, b) => b[1].purchaseCount - a[1].purchaseCount);
-      results.replaceChildren(card(`תוצאות (${hits.length})`, hits.map(([s, p]) => [h('div', { class: 'supplier-tag' }, s.title), productRow(s, p)])));
-    } else {
-      results.replaceChildren(supplierTiles(suppliers));
-    }
-  };
-  renderResults(query);
-  // The suppliers by what they sell, as tabs at the top (owner, 2026-12-05): all, tactical, smoking, ...
-  const kinds = h('nav', { class: 'text-tabs', role: 'tablist' }, SUPPLIER_KINDS.map(([label], i) => h('button', {
-    class: 'text-tab' + (i === productsKind.tab ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': i === productsKind.tab ? 'true' : 'false',
-    onclick: () => { productsKind.tab = i; render(); },
-  }, label)));
-  // As on the phone: the search at the top, then the four numbers, then the suppliers (two to a row).
-  return page('products', 'ספקים ומוצרים', null, kinds,
-    withVoice(search, (t) => hitsOf(t).length),
-    h('section', { class: 'card hero' }, kpis([
-      ['ספקים', String(suppliers.length)], ['מוצרים', String(suppliers.reduce((s, x) => s + x.products.length, 0))],
-      ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
-      ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
-    newProductsCard(null),
-    pricingCard(),
-    attrKindsCard(),
-    results,
+  const tabs = tabRow(PRODUCT_TABS(), productsBy.tab, (i) => { productsBy.tab = i; render(); window.scrollTo(0, 0); });
+  const keep = (q) => history.replaceState(null, '', `#/products${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  if (productsBy.tab === 1) return page('products', 'מוצרים', null, tabs, productSearch(query, keep, byCategory), vatSwitch());
+  // The search at the top, then the four numbers, then the suppliers (two to a row), as on the phone.
+  return page('products', 'מוצרים', null, tabs,
+    productSearch(query, keep, () => [
+      h('section', { class: 'card hero' }, kpis([
+        ['ספקים', String(suppliers.length)], ['מוצרים', String(suppliers.reduce((s, x) => s + x.products.length, 0))],
+        ['סה״כ רכישות מאז ומעולם', money(suppliers.reduce((s, x) => s + (state.vat ? x.totalWithVat : x.totalBeforeVat), 0))],
+        ['חשבוניות', String(suppliers.reduce((s, x) => s + x.invoices.length, 0))]])),
+      newProductsCard(null),
+      pricingCard(),
+      attrKindsCard(),
+      supplierKindTabs(),
+      supplierTiles(suppliers),
+    ]),
     supplierCategoriesCard(),
     h('div', { class: 'toolbar' },
       h('button', { class: 'button tonal', onclick: () => exportCatalog(suppliers) }, '⬇ ייצוא ספקים ומוצרים ל-Excel')),
     vatSwitch());
+}
+
+/** A product to add to an order (owner, 2027-01-01): the same lists, opened from the open orders. Without the invoices' copy, by category only. */
+function orderPickView(query = '') {
+  loadStock();
+  const bySupplier = productsBy.tab === 0 && !!state.data;
+  return page('orders', 'הוספת מוצר להזמנה', null,
+    state.data ? tabRow(PRODUCT_TABS(), productsBy.tab, (i) => { productsBy.tab = i; render(); window.scrollTo(0, 0); }) : null,
+    h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/orders' }, '→ הזמנות')),
+    productSearch(query, (q) => history.replaceState(null, '', `#/orders/add${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+      () => (bySupplier ? [supplierKindTabs(), supplierTiles(shownCatalog())] : byCategory())));
 }
 
 /**
@@ -1563,7 +1667,7 @@ function attrsView() {
       n ? h('p', { class: 'muted small' }, `${n} מוצרים עם ${t.name}`) : null));
   };
   return page('products', 'תכונות מוצרים', 'לכל סוג: הערכים שלו לפי הסדר, מה מחזיקים בדרך כלל, ובאילו קטגוריות הוא מוצע בעריכת מוצר.', null,
-    h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/products', onclick: () => { attrsEdit.kinds = null; } }, '→ ספקים ומוצרים')),
+    h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/products', onclick: () => { attrsEdit.kinds = null; } }, '→ מוצרים')),
     suggestionsCard(list),
     kinds.map(kindCard),
     h('div', { class: 'toolbar' },
@@ -1660,7 +1764,7 @@ function recentIncreases(s) {
   return h('details', { class: 'card section' },
     h('summary', {}, h('span', {}, 'התייקרויות אחרונות'), pill(String(ups.length), 'danger')),
     h('p', { class: 'note' }, 'מוצרים שהמחיר האחרון שלהם עלה לעומת הקנייה הקודמת (כל עלייה), ונקנו ב-90 הימים האחרונים.'),
-    ups.map(([, p]) => productRow(s, p)));
+    ups.map(([, p]) => itemRow(rowsOf([itemOf(s, p)])[0], true)));
 }
 
 // The supplier screen's tab: 0 the products (the default), 1 the purchases, 2 the orders (as on the phone; kept while the app is open).
@@ -1695,15 +1799,20 @@ function supplierView(groupId, order = null) {
   if (order) return pastOrderView(whole, order);
   const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ברקוד' });
   const list = h('div', { class: 'stack' });
-  const found = (q) => s.products.filter((p) => matches(p, q, nameOf(groupId, p)));
+  // Those added by hand too: they are on no invoice (owner, 2027-01-01: as by category).
+  const ids = new Set(whole.products.flatMap((p) => [p.key, ...(p.formerKeys ?? [])]).map((k) => stockId(groupId, k)));
+  const mine = s.products.map((p) => itemOf(s, p));
+  const hand = (all) => (shopState() ? itemsOf(byHand(shopState(), String(groupId), ids, all)) : []);
+  const found = (q) => [...mine.filter((it) => matches(it.bought, q, it.name)), ...hand(true).filter((it) => S.matches(it.shared, q))];
   // The products, whatever the time picked; most units bought first (as on the phone), by kind
   // when the shared list is here.
   const renderList = (q) => {
     q = q.trim();
-    const items = (q ? found(q) : s.products).slice().sort((a, b) => b.totalQuantity - a.totalQuantity);
-    if (!s.products.length) list.replaceChildren(card(null, h('p', { class: 'muted' }, 'אין פירוט מוצרים: החשבוניות של הספק לא מפרטות פריטים.')));
-    else if (stock.list) list.replaceChildren(h('div', { class: 'list-title' }, `המוצרים של הספק (${items.length})`), ...kindBands(s, items, !!q, () => renderList(search.value)));
-    else list.replaceChildren(card(`המוצרים של הספק (${items.length})`, items.map((p) => productRow(s, p))));
+    const items = (q ? found(q) : [...mine, ...hand(false)]).sort((a, b) => (b.bought?.totalQuantity ?? 0) - (a.bought?.totalQuantity ?? 0));
+    const title = `המוצרים של הספק (${rowsOf(items).length})`;
+    if (!items.length) list.replaceChildren(card(null, h('p', { class: 'muted' }, q ? 'לא נמצא מוצר' : 'אין פירוט מוצרים: החשבוניות של הספק לא מפרטות פריטים.')));
+    else if (stock.list) list.replaceChildren(h('div', { class: 'list-title' }, title), ...kindBands(s, items, !!q, () => renderList(search.value)));
+    else list.replaceChildren(card(title, itemRows(items, true)));
   };
   search.addEventListener('input', (e) => renderList(e.target.value));
   renderList('');
@@ -1711,7 +1820,7 @@ function supplierView(groupId, order = null) {
   // As on the phone: the supplier's name (a menu of the others), then the tabs, then the products'
   // search, all staying at the top while the list scrolls.
   const sticky = h('div', { class: 'stack' }, supplierMenu(s), tabs,
-    supplierTab.tab === 0 && s.products.length ? withVoice(search, (t) => found(t).length) : null);
+    supplierTab.tab === 0 && (s.products.length || hand(false).length) ? withVoice(search, (t) => found(t).length) : null);
   return page('products', null, null, sticky, ...(supplierTab.tab === 0 ? [newProductsCard(groupId), recentIncreases(s), list] : supplierTab.tab === 1 ? purchasesTab(whole) : ordersTab(whole)),
     supplierTab.tab === 2 ? null : vatSwitch());
 }
@@ -2201,10 +2310,73 @@ function productView(groupId, key) {
   return page('products', null, null, sticky, ...productData(s, whole), vatSwitch());
 }
 
-/** The spec tab (ProductSpecCard, versions, suppliers, merged names), from the shared list; read only here. */
-function specTab(s, whole) {
-  const sp = stockOf(s.groupId, whole);
-  const merges = state.data.mergesInto(s.groupId, whole.key);
+/** The page of a product that is on no invoice (added by hand), or of any when the invoices' copy is not here. */
+function itemView(pid) {
+  loadStock();
+  const sp = stock.list?.product(pid);
+  if (!sp) return page('products', stock.list ? 'המוצר לא נמצא' : null, null, null, stock.list ? null : card(null, h('p', { class: 'muted' }, stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : 'רשימת המוצרים נטענת…')));
+  const title = stock.list.suppliers.find((x) => x.id === sp.sid)?.title ?? '';
+  return page('products', null, null, h('div', { class: 'title sticky-title' }, h('h1', {}, stockShown(sp)), h('p', {}, title)), ...specTab({ groupId: +sp.sid, title }, null, sp));
+}
+
+/** The address of [p]'s one page (a product of the shared list): among its supplier's, or its own. */
+const pageOf = (p) => itemHref(itemsOf([p])[0]);
+
+/**
+ * The top of a product's page, as on the phone (ProductTop; owner, 2027-01-01): edit, its picture, the
+ * other sizes and colors, its price and the whole line's, and adding it to the order.
+ */
+function productTop(sp) {
+  const s = shopState(), p = s?.product(sp.id);
+  if (!p) return null;
+  const sizes = siblings(s, p), line = lineOf(s, p), code = ord.pendingCode;
+  const prices = [...new Set(line.map((x) => x.price))];
+  const report = openReport(s, p), way = s.onWay(p);
+  return card(null, h('div', { class: 'stack tight' },
+    // The product's edit mode (owner, 2026-12-18): its price to the customer is changed there.
+    s.owner ? h('div', { class: 'spec-edit-row' }, h('button', { class: 'button primary', type: 'button', onclick: () => productEditDialog(sp) }, oicon('edit'), 'עריכה')) : null,
+    sp.image ? h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' }) : null,
+    sizes.length ? h('div', { class: 'prod-sizes' }, sizeLines(s.attrTypes, sizes).map((l) => h('div', { class: 'prod-size-line' }, l.title ? h('span', { class: 'muted small' }, l.title) : null,
+      h('div', { class: 'chips' }, l.chips.map(({ p: x, label }) => { const r = openReport(s, x);
+        return h('button', { type: 'button', class: ['chip', x.id === p.id ? 'on' : '', r ? r.level : ''].filter(Boolean).join(' '), 'aria-pressed': x.id === p.id ? 'true' : 'false',
+          // Another size takes this one's place, so "back" leads to the list.
+          onclick: () => { if (x.id !== p.id) location.replace(pageOf(x)); } }, label, r ? h('small', {}, r.level === 'out' ? 'נגמר' : 'לקראת סיום') : null); }))))) : null,
+    consumerPrice(sp),
+    line.length > 1 ? h('div', { class: 'consumer-price' }, h('span', { class: 'cp-label' }, `מחיר לכל הקו · ${line.length} מוצרים`),
+      h('span', {}, prices.length > 1 ? 'מחירים שונים' : prices[0] ? money(prices[0]) : 'אין עדיין'),
+      s.owner ? h('button', { class: 'button outlined', type: 'button', onclick: () => linePriceDialog(line, S.seriesLabel(p.series)) }, 'קבע לכולם') : null) : null,
+    code ? h('button', { class: 'button primary', type: 'button', onclick: async () => { ord.pendingCode = null; await ordChange('link', { pid: p.id, code }); } }, ['קשר את ברקוד ', ltr(code), ' למוצר הזה']) : null,
+    // Ordered by its versions only, or hidden: nothing to order here. Ordered and on its way: not again (owner, 2026-12-28).
+    p.hidden || p.byVariants ? null : report ? h('div', { class: 'ord-in-order' }, 'כבר בהזמנה הפתוחה')
+      : way ? h('div', { class: 'ord-in-order' }, way.message)
+      : h('button', { class: 'button primary ord-add', type: 'button', onclick: (e) => { e.currentTarget.disabled = true; ordChange('report', { pid: p.id, level: 'low', qty: p.lastQty }); } }, oicon('cart', 22), 'הוסף להזמנה'),
+    ord.error ? h('p', { class: 'error small' }, ord.error) : null));
+}
+
+/** One price to the customer for a whole line, set at once (cloud/stock/catalog.js linePrice). */
+function linePriceDialog(products, label) {
+  const same = new Set(products.map((p) => p.price)).size === 1 && products[0].price;
+  const input = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', placeholder: '₪', value: same ? String(same) : '' });
+  const error = h('p', { class: 'error small' });
+  const save = async () => {
+    const v = priceTyped(input.value);
+    if (!v) { error.textContent = 'מחיר לא תקין'; return; }
+    try {
+      await ordCall('priceAsk', { pids: products.map((p) => p.id), price: v, line: label });
+      for (const p of products) { const raw = stock.list?.byId.get(p.id); if (raw) Object.assign(raw, { price: v, ask: null }); }
+      dlg.close(); render(); ordLoad(true);
+    } catch (e) { error.textContent = `לא נשמר: ${e.message || e}`; }
+  };
+  const dlg = ordDialog(`מחיר לכל הקו · ${label}`, h('div', { class: 'stack tight' },
+    h('label', { class: 'field-label' }, `מחיר לצרכן (כולל מע״מ) ל-${products.length} מוצרים`), input, error),
+  [dlgButton('ביטול'), h('button', { class: 'text', type: 'button', onclick: save }, 'קבע לכולם')]);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  input.focus();
+}
+
+/** The spec tab (ProductSpecCard, versions, suppliers, merged names), from the shared list; [whole]: as the invoices know it, if they do. */
+function specTab(s, whole, sp = stockOf(s.groupId, whole)) {
+  const merges = whole ? state.data.mergesInto(s.groupId, whole.key) : [];
   const mergesCard = merges.length ? card(`מוצרים שאוחדו לתוכו (${merges.length})`, merges.map((m) => h('div', { class: 'row' },
     h('div', { class: 'row-main' }, h('div', {}, m.name),
       h('div', { class: 'muted' }, m.mergedAt ? `אוחד ב-${new Date(m.mergedAt).toLocaleDateString('en-GB')}` : 'אוחד לפני שנשמרו תאריכים'))))) : null;
@@ -2227,25 +2399,21 @@ function specTab(s, whole) {
     .filter((x, i, all) => all.findIndex((y) => y.sid === x.sid) === i);
   const auto = [sp, ...linked].filter((x) => x.last).sort((a, b) => b.last.localeCompare(a.last))[0]?.sid ?? sp.sid;
   return [
+    productTop(sp),
     card(null, h('div', { class: 'stack tight' },
-      // The product's edit mode (owner, 2026-12-18): its price to the customer is changed there.
-      list.owner ? h('div', { class: 'spec-edit-row' }, h('button', { class: 'button outlined', type: 'button', onclick: () => productEditDialog(sp) }, oicon('edit'), 'עריכה')) : null,
-      sp.image ? h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' }) : null,
       // Its price per unit, the latest.
-      whole.lastPrice != null ? h('div', { class: 'unit-price' },
+      whole?.lastPrice != null ? h('div', { class: 'unit-price' },
         h('div', { class: 'hero-label' }, state.vat ? 'מחיר אחרון ליחידה (כולל מע״מ)' : 'מחיר אחרון ליחידה (לפני מע״מ)'),
         h('div', { class: 'big' }, money(shown(whole.lastPrice, whole.lastDate)), ' ', changePill(whole.lastChangePercent)),
         // Sold as the pack it comes in (owner, 2026-12-18), as on the phone.
         whole.packAsked && whole.packNow === 1 ? h('span', { class: 'pill neutral' }, whole.packNamed ? `נמכר כאריזה (${whole.packNamed} יח׳)` : 'נמכר כאריזה') : null) : null,
-      // Its price to the customer (owner, 2026-12-18): the one price the employees see; the owner sets it here.
-      consumerPrice(sp),
       skuRows(sources.map((x) => ({ sid: x.sid, product: x.p })), list.suppliers),
-      h('p', { class: 'muted small' }, [`בחשבונית: ${sp.name}`, supplierTitle(sp.sid)].filter(Boolean).join(' · ')),
+      h('p', { class: 'muted small' }, [sp.manual || String(sp.id).startsWith('m:') ? null : `בחשבונית: ${sp.name}`, supplierTitle(sp.sid)].filter(Boolean).join(' · ')),
       sp.facts?.items?.length ? factsPanel(`מפרט · ${sp.facts.title}`, sp.facts.items.map((f) => [f.k, f.v])) : null,
       sp.spec ? ownSpec(sp.spec) : null,
       sp.aliases?.length ? h('p', { class: 'muted small' }, `נמצא גם לפי: ${sp.aliases.join(', ')}`) : null,
       sp.codes?.length ? [h('div', { class: 'field-label' }, 'ברקודים שנלמדו בסריקה'), sp.codes.map((c) => h('div', {}, ltr(c)))] : null)),
-    versions.length ? card(`גרסאות (${versions.length})`, versions.map((v) => h('button', { class: 'row version-row', type: 'button', onclick: () => versionDialog(v, supplierTitle(v.sid)) },
+    versions.length ? card(`גרסאות (${versions.length})`, versions.map((v) => h('button', { class: 'row version-row', type: 'button', onclick: () => { location.hash = `#/item/${encodeURIComponent(v.id)}`; } },
       v.image ? h('img', { class: 'thumb', src: v.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
       h('div', { class: 'row-main' }, stockShown(v)), h('span', { class: 'chev' }, '›'))),
     sp.byVariants ? h('p', { class: 'muted small' }, 'בהזמנות מוצעות רק הגרסאות.') : null) : null,
@@ -2392,7 +2560,7 @@ function pricingView() {
   draw();
   const search = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש מוצר או ספק', value: pricing.query, oninput: (e) => { pricing.query = e.target.value; draw(); } });
   return page('products', 'תמחור מהיר', 'מחיר לצרכן, כולל מע״מ. נשמר כשעוברים הלאה; Tab או Enter עוברים למוצר הבא.', null,
-    h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/products' }, '→ ספקים ומוצרים')),
+    h('div', { class: 'toolbar' }, h('a', { class: 'button text', href: '#/products' }, '→ מוצרים')),
     card(null, modes(['הכול', 'בלי מחיר'], pricing.filter, (i) => { pricing.filter = i; render(); }), search, h('p', { class: 'muted small' }, count)),
     // The columns' names stay at the top while the list scrolls (owner, 2026-12-18), under the page's own head.
     card(null, h('div', { class: 'pricing-head' }, h('span', { class: 'grow' }), h('span', { class: 'pricing-mark' }),
@@ -2455,25 +2623,6 @@ function pricingRow(p, invoice, onSaved) {
     input,
     // The markup: the price to the customer is how many times what it was bought at (owner, 2026-12-18), as it is typed.
     markup);
-}
-
-/** One version: its picture and spec (the phone's version screen, read only). */
-function versionDialog(v, supplierTitle) {
-  const dlg = h('dialog', { class: 'alerts version-dialog' },
-    h('h2', {}, stockShown(v)),
-    v.image ? h('img', { class: 'spec-picture', src: v.image, alt: '' }) : null,
-    h('p', { class: 'muted small' }, [`בחשבונית: ${v.name}`, supplierTitle].join(' · ')),
-    v.facts?.items?.length ? factsPanel(`מפרט · ${v.facts.title}`, v.facts.items.map((f) => [f.k, f.v])) : null,
-    consumerPrice(v),
-    v.spec ? ownSpec(v.spec) : null,
-    h('div', { class: 'actions' },
-      stock.list?.owner ? h('button', { class: 'text', onclick: () => { dlg.close(); productEditDialog(v); } }, 'עריכה') : null,
-      h('span', { class: 'grow' }),
-      h('button', { class: 'text', onclick: () => dlg.close() }, 'סגור')));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
 }
 
 /** The purchases tab: the time choice, the last price and numbers, the charts and every purchase. */
@@ -4678,14 +4827,17 @@ const REQ_ERRORS = { 'bad date': 'התאריך לא תקין. בחר יום מה
 const MAX_PHOTOS = 6;
 const PHOTO_ICON = '<svg viewBox="0 0 24 24"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></svg>';
 const GALLERY_ICON = '<svg viewBox="0 0 24 24"><path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/></svg>';
+/** A picked picture, opened. */
+async function openPicture(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('התמונה לא נפתחה')); i.src = URL.createObjectURL(file); });
+  }
+}
 /** A picked picture as a small JPEG, base64. */
 async function shrinkPhoto(file) {
   const MAX = 1600;
-  let img;
-  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch {
-    img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('התמונה לא נפתחה')); i.src = URL.createObjectURL(file); });
-  }
+  const img = await openPicture(file);
   const k = Math.min(1, MAX / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -6810,6 +6962,8 @@ function oicon(name, size = 18, cls = '') {
 const ordKey = () => localGet('stock-key');
 const ordConfigured = () => !!(ord.dev || ordKey() || savedToken());
 const onOrders = () => /^#\/orders/.test(location.hash);
+/** The products' own pages: what is missing and on its way is shown there too. */
+const onProducts = (hash = location.hash) => /^#\/(products|supplier|product|item)\b/.test(hash);
 
 /** The server's refusals, in words. */
 const ORD_ERRORS = {
@@ -6829,7 +6983,7 @@ async function ordCall(op, body = {}) {
 /** Draws the screen again; a minute's reading waits while something is typed or a dialog is open. */
 function ordRedraw(quiet) {
   ordBadgeUpdate();
-  if (!onOrders() && !empPath(location.hash)) return;
+  if (!onOrders() && !empPath(location.hash) && !onProducts()) return;
   if (quiet && (document.querySelector('dialog[open], .reader') || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName))) return;
   render();
 }
@@ -6846,6 +7000,9 @@ function ordLoad(quiet = true) {
     try {
       const raw = await ordCall('init', { days: RECEIVING_DAYS });
       ord.state = S.stateOf(raw);
+      ord.raw = raw;
+      // The products' pages show the same list, as new.
+      stock.list = indexStock(raw); stock.error = null;
       ordReceipts(raw);
       if (!ord.dev) localSet(ORD_CACHE, JSON.stringify(raw));
       const team = await ordCall('employees');
@@ -6878,7 +7035,7 @@ async function ordChange(op, body) {
 /** The screen is opened: what was new then stays marked while it is open; read again each minute. */
 function ordEnter() {
   Object.assign(ord, { entered: true, since: null, page: null, skipped: new Set(), query: '', pendingCode: null });
-  if (!ord.state && !ord.dev) { try { const c = JSON.parse(localGet(ORD_CACHE) ?? 'null'); if (c?.products) { ord.state = S.stateOf(c); ordReceipts(c); } } catch { /* none kept */ } }
+  if (!ord.state && !ord.dev) { try { const c = JSON.parse(localGet(ORD_CACHE) ?? 'null'); if (c?.products) { ord.raw = c; ord.state = S.stateOf(c); ordReceipts(c); } } catch { /* none kept */ } }
   ordLoad(false);
   if (!ord.timer) ord.timer = setInterval(() => { if (onOrders()) ordLoad(true); else { clearInterval(ord.timer); ord.timer = null; } }, 60000);
 }
@@ -6994,9 +7151,8 @@ function ordersView() {
   if (s) pageAlerts = ordersBell(s, fresh);
   const tabs = tabRow([
     [oicon('store'), 'פתוחות', fresh.size ? h('span', { class: 'tab-badge' }, String(fresh.size)) : null],
-    [oicon('list'), 'מוצרים'],
     [oicon('cart'), 'קבלת סחורה'],
-  ], Math.min(ord.tab, 2), (i) => { ord.tab = i; render(); window.scrollTo(0, 0); });
+  ], ord.tab, (i) => { ord.tab = i; render(); window.scrollTo(0, 0); });
   const body = [];
   const signInButton = () => h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => signIn() }, signInExpired() ? 'התחבר מחדש' : 'התחבר עם Google'));
   if (!ordConfigured()) {
@@ -7007,8 +7163,7 @@ function ordersView() {
     if (ord.error) body.push(sectionCard({ tone: 'danger' }, h('p', {}, `לא הצלחתי להתחבר לרשימה המשותפת: ${ord.error}`), signInExpired() ? signInButton() : null));
     if (!s) { if (ord.loading) body.push(h('div', { class: 'ord-loading' }, h('div', { class: 'spinner' }))); }
     else if (ord.tab === 0) body.push(...openOrdersTab(s, fresh));
-    else if (ord.tab === 2) body.push(...receivingTab(s));
-    else body.push(...ordProductsTab(s));
+    else body.push(...receivingTab(s));
   }
   return page('orders', 'הזמנות', ord.loadedAt ? `עודכן ${whenText(ord.loadedAt)}` : null, tabs, h('div', { class: 'ord stack' }, body));
 }
@@ -7042,8 +7197,9 @@ function ordersBell(s, fresh) {
 function openOrdersTab(s, fresh) {
   const orders = S.openOrders(s);
   const out = [];
+  // Products are put in an order on the employees' page or from a product's page, not typed.
+  out.push(h('a', { class: 'button outlined ord-pick', href: '#/orders/add' }, '+ הוספת מוצר להזמנה'));
   if (s.codeAsks.length) out.push(codeAsksCard(s));
-  // Products are put in an order on the employees' page or from a product here, not typed.
   if (!orders.length) {
     out.push(sectionCard({ tone: 'success' }, h('p', { class: 'ord-empty' }, 'אין כרגע מוצרים שדווחו'),
       h('p', {}, 'מוצרים שהעובדים מסמנים כ"לקראת סיום" או "נגמר" יופיעו כאן, מחולקים לפי ספק.')));
@@ -7523,7 +7679,7 @@ function productOpener(pid) {
     if ([p.key, ...(p.formerKeys ?? [])].some((k) => ids.includes(`${sup.groupId}:${k.slice(0, 100)}`))) return () => { location.hash = `#/product/${sup.groupId}/${encodeURIComponent(p.key)}`; };
   }
   const p = s.product(pid);
-  return p ? () => productDialog(p, s) : null;
+  return p ? () => { location.hash = `#/item/${encodeURIComponent(p.id)}`; } : null;
 }
 
 /** The numbers changed in a delivery's "came" column and not saved yet: {row's key: how many}. */
@@ -7783,36 +7939,6 @@ function comparedCard(s) {
 // --- the products ---
 const ORD_OTHER = 'לא מסווג', ORD_HIDDEN = 'מוסתרים מהעובדים', ORD_ALL = 'הכל', ORD_NO_SUB = 'בלי תת-קטגוריה';
 
-/** The shared product list by category and sub-category, to look at, order and link a scanned barcode to. */
-function ordProductsTab(s) {
-  const out = [];
-  if (ord.pendingCode) out.push(sectionCard({ tone: 'info' },
-    h('p', {}, 'ברקוד ', ltr(ord.pendingCode), ' עוד לא מוכר. בחר את המוצר (בחיפוש או בקטגוריות) כדי לקשר אליו.'),
-    h('div', {}, h('button', { class: 'text', type: 'button', onclick: () => { ord.pendingCode = null; render(); } }, 'ביטול'))));
-  const results = h('div', { class: 'stack' });
-  const draw = () => results.replaceChildren(...ordProductResults(s));
-  const input = h('input', { type: 'search', class: 'search', placeholder: 'חיפוש לפי שם, ספק או ברקוד', value: ord.query,
-    oninput: (e) => { ord.query = e.target.value; clear.hidden = !ord.query; draw(); } });
-  const clear = h('button', { type: 'button', class: 'mic', title: 'נקה', 'aria-label': 'נקה', hidden: !ord.query || null,
-    onclick: () => { input.value = ''; ord.query = ''; clear.hidden = true; draw(); input.focus(); } }, '✕');
-  const voiced = withVoice(input, (t) => s.products.filter((p) => S.matches(p, t, s.supplier(p.sid)?.title ?? '')).length);
-  const row = voiced === input ? h('div', { class: 'search-row' }, input) : voiced;
-  input.after(clear);
-  row.append(h('button', { type: 'button', class: 'mic ord-scan', title: 'סרוק ברקוד', 'aria-label': 'סרוק ברקוד', onclick: () => ordScan(s) }, oicon('barcode', 22)));
-  draw();
-  out.push(row, results);
-  return out;
-}
-
-function ordProductResults(s) {
-  const q = ord.query.trim();
-  if (q.length >= 2) {
-    const found = S.oneEach(s.products.filter((p) => !p.byVariants && S.matches(p, q, s.supplier(p.sid)?.title ?? ''))).sort((a, b) => b.count - a.count).slice(0, 60);
-    return [card(null, found.length ? found.map((p) => productLine(p, s)) : h('p', { class: 'muted' }, 'לא נמצא מוצר'))];
-  }
-  return ordBrowse(s);
-}
-
 /** Like the employees' page: category → sub-category → family → model (series) → the products. */
 function ordBrowse(s) {
   const groupOf = (p) => (p.hidden || p.byVariants ? ORD_HIDDEN : !p.cat ? ORD_OTHER : p.cat);
@@ -7838,11 +7964,14 @@ function ordBrowse(s) {
   // The family's own series ("Nexlim" under Nexlim) reads "Nexlim Pod" beside Nexlim Go and Nexlim 2 Mini.
   const raw = list ? S.models(list) : [];
   const models = raw.map((m) => (!m.label.includes(' ') && raw.some((x) => x !== m && x.label.startsWith(m.label + ' ') && !x.label.startsWith(m.label + S.FAMILY)) ? { ...m, label: m.label + ' Pod' } : m));
+  // A model's sizes and colors are one row, not a folder (owner, 2027-01-01).
+  const sized = models.filter((m) => isSized(m.products));
+  const series1 = models.filter((m) => !sized.includes(m));
   const model = ord.model != null ? models.find((m) => m.label === ord.model) ?? null : null;
   // Families: the maker's name the series start with ("Xlim Go", "Xlim Pro" → Xlim), or one named by hand before " / ".
   const familyOf = (label) => (label.includes(S.FAMILY) ? label.slice(0, label.indexOf(S.FAMILY)) : /[a-z]/i.test(label.split(' ')[0]) ? label.split(' ')[0] : label);
   const byFamily = new Map();
-  for (const m of models) { const f = familyOf(m.label); if (!byFamily.has(f)) byFamily.set(f, []); byFamily.get(f).push(m); }
+  for (const m of series1) { const f = familyOf(m.label); if (!byFamily.has(f)) byFamily.set(f, []); byFamily.get(f).push(m); }
   const families = new Map();
   for (const series of byFamily.values()) {
     let key;
@@ -7873,29 +8002,30 @@ function ordBrowse(s) {
     }));
     // Products with no sub-category show right here, beside the sub-categories.
     const loose = inCat.filter((p) => !p.sub);
-    if (loose.length) out.push(seriesProducts(loose, s));
+    if (loose.length) out.push(seriesProducts(loose));
   } else if (model) {
-    out.push(seriesProducts(model.products, s));
+    out.push(seriesProducts(model.products));
   } else if (family) {
     // Products whose series is the family's own name sit loose under its folders.
     const folders = family[1].filter((m) => m.label !== family[0]);
     const own = family[1].filter((m) => m.label === family[0]).flatMap((m) => m.products);
     const of = (l) => folders.find((m) => m.label === l).products;
     out.push(ordTiles(folders.map((m) => m.label), (l) => S.oneEach(of(l)).length, { label: S.seriesLabel, image: (l) => S.folderImage(of(l)), onPick: (l) => go({ model: l }) }));
-    if (own.length) out.push(seriesProducts(own, s));
+    if (own.length) out.push(seriesProducts(own));
   } else if (families.size >= 2 && [...families.values()].some((v) => v.length > 1)) {
     out.push(ordTiles(familyKeys, (f) => S.oneEach(families.get(f).flatMap((m) => m.products)).length, {
       // A family of one series opens its products at once.
       onPick: (f) => { const series = families.get(f); if (series.length > 1) go({ family: f }); else go({ model: series[0].label }); },
     }));
-  } else if (models.filter((m) => m.products.length > 1).length >= 2) {
-    const multi = models.filter((m) => m.products.length > 1);
+    if (sized.length) out.push(seriesProducts(sized.flatMap((m) => m.products)));
+  } else if (series1.filter((m) => m.products.length > 1).length >= 2) {
+    const multi = series1.filter((m) => m.products.length > 1);
     const of = (l) => multi.find((m) => m.label === l).products;
     out.push(ordTiles(multi.map((m) => m.label), (l) => of(l).length, { label: S.seriesLabel, image: (l) => S.folderImage(of(l)), onPick: (l) => go({ model: l }) }));
-    const singles = models.filter((m) => m.products.length === 1).flatMap((m) => m.products);
-    if (singles.length) out.push(seriesProducts(singles, s));
+    const singles = models.filter((m) => m.products.length === 1 || sized.includes(m)).flatMap((m) => m.products);
+    if (singles.length) out.push(seriesProducts(singles));
   } else {
-    out.push(seriesProducts(list, s));
+    out.push(seriesProducts(list));
   }
   return out;
 }
@@ -7912,48 +8042,9 @@ function ordTiles(keys, count, { label = (k) => k, image = () => '', onLong = nu
 }
 
 /** Products by name, one per name shown, the sizes from small to big. */
-function seriesProducts(products, s) {
+function seriesProducts(products) {
   const list = S.oneEach(products).sort((a, b) => (S.sizeRank(S.shown(a)) - S.sizeRank(S.shown(b))) || (S.shown(a).toLowerCase() < S.shown(b).toLowerCase() ? -1 : S.shown(a).toLowerCase() > S.shown(b).toLowerCase() ? 1 : 0));
-  return card(null, list.map((p) => productLine(p, s)));
-}
-
-function productLine(p, s, folderImg = '') {
-  const image = p.image !== folderImg ? p.image : '';
-  return h('button', { class: 'row ord-pline', type: 'button', onclick: () => productDialog(p, s) },
-    image ? h('img', { class: 'thumb', src: image, alt: '', loading: 'lazy' }) : null,
-    h('div', { class: 'row-main grow' },
-      h('div', { class: 'ord-line-head' }, h('span', { class: 'strong ord-pname' }, S.shown(p)), colorTagView(S.productColorTag(p))),
-      h('div', { class: 'muted cc-ellipsis' }, [s.supplier(p.sid)?.title, p.nick ? p.name : null].filter(Boolean).join(' · '))),
-    p.codes.length ? h('span', { class: 'ord-has-code', title: 'ברקודים שנלמדו בסריקה' }, oicon('barcode', 20)) : null);
-}
-
-/** A product to look at and order: its picture, the order button, its suppliers, specs and barcodes. */
-function productDialog(p, s) {
-  p = s.product(p.id) ?? p;
-  const inOrder = s.reports.some((r) => !r.closed && r.pid === p.id);
-  const sources = s.sources(p), auto = s.orderSupplier(p);
-  const code = ord.pendingCode;
-  ordDialog(S.shown(p), h('div', { class: 'stack tight' },
-    p.image ? h('img', { class: 'spec-picture', src: p.image, alt: S.shown(p) }) : null,
-    consumerPrice(p),
-    skuRows(sources, s.suppliers),
-    // Right under the picture, standing out: add it to the order.
-    inOrder ? h('div', { class: 'ord-in-order' }, 'כבר בהזמנה הפתוחה')
-      // Ordered and on its way: not again (owner, 2026-12-28).
-      : s.onWay(p) ? h('div', { class: 'ord-in-order' }, s.onWay(p).message)
-      : dlgButton([oicon('cart', 22), 'הוסף להזמנה'], () => ordChange('report', { pid: p.id, level: 'low', qty: p.lastQty }), 'button primary ord-add'),
-    h('p', { class: 'muted small' }, [`בחשבונית: ${p.name}`, s.supplier(p.sid)?.title].filter(Boolean).join(' · ')),
-    sources.length > 1 ? [h('div', { class: 'field-label' }, 'ספקים'), sources.map((src) => h('div', { class: 'row' },
-      h('div', { class: 'row-main' }, h('div', { class: src.sid === auto ? 'strong' : null }, s.supplier(src.sid)?.title ?? src.sid),
-        h('div', { class: 'muted' }, [src.product?.last ? `נקנה ${src.product.last}` : 'עוד לא נקנה ממנו',
-          src.product?.lastQty != null ? `× ${S.quantity(src.product.lastQty)}` : null, src.sid === auto ? 'ההזמנה הולכת לכאן' : null].filter(Boolean).join(' · ')))))] : null,
-    p.facts ? factsPanel(`מפרט · ${p.facts.title}`, p.facts.items) : null,
-    p.spec ? ownSpec(p.spec) : null,
-    code ? dlgButton(['קשר את ברקוד ', ltr(code), ' למוצר הזה'], () => { ord.pendingCode = null; ordChange('link', { pid: p.id, code }); }, 'button primary') : null,
-    p.aliases.length ? h('p', { class: 'muted small' }, `נמצא גם לפי: ${p.aliases.join(', ')}`) : null,
-    p.codes.length ? [h('div', { class: 'field-label' }, 'ברקודים שנלמדו בסריקה'), p.codes.map((c) => h('div', {}, ltr(c)))] : null,
-    h('p', { class: 'muted small ord-edit-note' }, 'עריכת המוצר: ספקים ← הספק ← המוצר ← מפרט')),
-  [dlgButton('סגור')], 'ord-product');
+  return card(null, itemRows(itemsOf(list)));
 }
 
 /** A category's or sub-category's new name; an empty one can be removed. */
@@ -8005,7 +8096,7 @@ async function ordScan(s) {
     if (!code) return;
     const c = code.replace(/\D/g, '') || code;
     const p = S.byCode(s, c);
-    if (p) { ord.pendingCode = null; productDialog(p, s); } else { ord.pendingCode = c; render(); }
+    if (p) { ord.pendingCode = null; location.hash = pageOf(p); } else { ord.pendingCode = c; render(); }
   }
   try {
     await ordLoadScanner();
@@ -8031,12 +8122,12 @@ const ACC_PERIOD = '{חודשי דיווח}', ACC_Z = '{Z}', ACC_Z_WORDS = '\n�
 const ACC_FIRST = `היי ליאור, חודש דיווח ${ACC_PERIOD}:\n• מצורף סיכום שכר לאלמוג${ACC_Z}\n• קישור לתיקיית החשבוניות בדרייב:`;
 const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 const ACC_VIA = { whatsapp: 'וואטסאפ', mail: 'מייל', copy: 'קישור הועתק', drive: 'שיתוף ב-Drive' };
-const acc = { me: undefined, shared: undefined, fileId: null, error: null, access: {}, pays: {}, z: {}, zRead: {}, words: {}, busy: false };
+const acc = { me: undefined, shared: undefined, fileId: null, error: null, access: {}, pays: {}, z: {}, zRead: {}, receipts: {}, words: {}, busy: false };
 
 const accLabel = (folder) => { const p = parsePeriod(folder); return p ? `${p.label}/${p.year}` : folder; };
 const accClean = (s) => String(s ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
-/** The words for the report [label], from the template as last sent: the months filled in, the Z named only [withZ]. */
-const accWords = (label, withZ) => (acc.shared?.template2?.replace('הדיווח לחודשים', 'חודש דיווח') ?? ACC_FIRST).replaceAll(ACC_PERIOD, label).replaceAll(ACC_Z, withZ ? ACC_Z_WORDS : '');
+/** The words for the report [label], from the template as last sent: the months filled in, the Z named only [withZ], and the proofs of payment of [proofs] (months). */
+const accWords = (label, withZ, proofs = []) => withReceipt((acc.shared?.template2?.replace('הדיווח לחודשים', 'חודש דיווח') ?? ACC_FIRST).replaceAll(ACC_PERIOD, label).replaceAll(ACC_Z, withZ ? ACC_Z_WORDS : ''), proofs);
 
 /** The shared details from Drive (once per visit; again after each change). */
 async function accLoad() {
@@ -8073,8 +8164,9 @@ async function accSave(change) {
   acc.shared = data;
 }
 
-/** Keeps the words as sent as the template (as on the phone): its months, and the Z's words when the Z went with it. */
-function accTemplate(data, text, label, withZ) {
+/** Keeps the words as sent as the template (as on the phone): its months, and the Z's words when the Z went with it. The proofs' line is never kept: it is written anew for each report. */
+function accTemplate(data, sentText, label, withZ) {
+  const text = withoutReceipt(sentText);
   if (!withZ && text === accWords(label, false)) return;
   let t = text.replaceAll(label, ACC_PERIOD);
   if (withZ) t = t.replaceAll(ACC_Z_WORDS, ACC_Z);
@@ -8125,6 +8217,13 @@ async function accCheckAccess(folder) {
   if (accPath()) render();
 }
 
+/** The report's months until now ("2026-12"). */
+function accMonths(folder) {
+  const p = parsePeriod(folder), months = [];
+  for (let m = p?.start; p && m <= p.end; m++) months.push(`${p.year}-${String(m).padStart(2, '0')}`);
+  return months.filter((ym) => ym <= M.todayIso().slice(0, 7));
+}
+
 /**
  * The pay of each of the report's months, a picture each. The accountant gets it every month (owner,
  * 2026-12-29), sent from this screen only; the report itself takes the last one (owner, 2026-12-21),
@@ -8133,10 +8232,8 @@ async function accCheckAccess(folder) {
 async function accLoadPay(folder) {
   if (acc.pays[folder] !== undefined) return;
   acc.pays[folder] = null;
-  const pays = acc.pays, p = parsePeriod(folder), thisMonth = M.todayIso().slice(0, 7);
-  const months = [];
-  for (let m = p?.start; p && m <= p.end; m++) months.push(`${p.year}-${String(m).padStart(2, '0')}`);
-  pays[folder] = await Promise.all(months.filter((ym) => ym <= thisMonth).map(async (ym) => {
+  const pays = acc.pays, thisMonth = M.todayIso().slice(0, 7);
+  pays[folder] = await Promise.all(accMonths(folder).map(async (ym) => {
     try {
       // The hours as they are in Nayax now, also when the pay tab was not opened since; failing, as kept.
       const fresh = await cashCall('payFresh', { month: ym }).catch(() => null);
@@ -8204,6 +8301,134 @@ async function accReadZ(folder) {
   acc.zRead[folder] = how;
   if (accPath()) render();
 }
+// The proof of each month's bank transfer to the accountant for his services (owner, 2027-01-01): a
+// screenshot or a PDF the owner adds, kept in Drive (חשבוניות/גיבוי/רואה חשבון; role=accountant-receipt,
+// month=YYYY-MM), shared with the phone. It goes by itself with that month's pay and with the report,
+// named in the words; a month without one only says so, and sends without it.
+const ACC_RECEIPT_ROLE = 'accountant-receipt';
+const accReceiptQuery = (ym) => `appProperties has { key='role' and value='${ACC_RECEIPT_ROLE}' }${ym ? ` and appProperties has { key='month' and value='${ym}' }` : ''} and trashed=false`;
+let pdfLoading = null;
+/** The reader of PDFs, brought once, its content checked as the rest's. */
+function loadPdf() {
+  const local = async ([url, integrity]) => URL.createObjectURL(new Blob([await (await fetch(url, { integrity })).arrayBuffer()], { type: 'text/javascript' }));
+  pdfLoading ??= (async () => {
+    const [main, worker] = await Promise.all([local(PDF_JS), local(PDF_WORKER)]);
+    const lib = await import(main);
+    lib.GlobalWorkerOptions.workerSrc = worker;
+    return lib;
+  })().catch((e) => { pdfLoading = null; console.warn('pdf', e); throw new Error('לא הצלחתי לטעון את רכיב ה-PDF'); });
+  return pdfLoading;
+}
+/** A PDF's pages as JPEG pictures. */
+async function pdfPictures(blob) {
+  const lib = await loadPdf();
+  let doc;
+  try { doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise; }
+  catch (e) { throw new Error(e.name === 'PasswordException' ? 'ה-PDF נעול בסיסמה. אפשר להעלות צילום מסך שלו' : 'ה-PDF לא נפתח'); }
+  try {
+    if (doc.numPages > 5) throw new Error(`ב-PDF יש ${doc.numPages} עמודים. אפשר להעלות עד 5`);
+    const out = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const pg = await doc.getPage(n), size = pg.getViewport({ scale: 1 }), viewport = pg.getViewport({ scale: 1800 / Math.max(size.width, size.height) });
+      const c = document.createElement('canvas');
+      c.width = Math.round(viewport.width); c.height = Math.round(viewport.height);
+      await pg.render({ canvasContext: c.getContext('2d'), viewport, background: '#fff' }).promise;
+      out.push(await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9)));
+    }
+    return out;
+  } finally { doc.destroy(); }
+}
+const isPdf = async (blob) => new TextDecoder('latin1').decode(await blob.slice(0, 1024).arrayBuffer()).includes('%PDF-');
+/** acc.receipts[month]: undefined not read yet, null none, {failed}, or {blob: the file itself, pdf, pictures: of its pages, url: of the first}. */
+async function accLoadReceipts(folder) {
+  const all = acc.receipts, months = accMonths(folder).filter((ym) => !(ym in all));
+  if (!months.length) return;
+  months.forEach((ym) => { all[ym] = undefined; });
+  let files = null;
+  try { files = await driveList(accReceiptQuery(), 'id,appProperties'); } catch (e) { console.warn('receipts', e); }
+  await Promise.all(months.map(async (ym) => {
+    let got = { failed: true };
+    try {
+      const f = files?.find((x) => x.appProperties?.month === ym);
+      if (files) got = f ? await accReceipt(await (await drive(`${DRIVE}/${f.id}?alt=media`)).blob()) : null;
+    } catch (e) { console.warn('receipt', ym, e); }
+    if (all[ym] === undefined) all[ym] = got; // Not over one added meanwhile.
+  }));
+  if (accPath()) render();
+}
+async function accReceipt(file) {
+  const pdf = await isPdf(file), blob = new Blob([file], { type: pdf ? 'application/pdf' : 'image/jpeg' });
+  const pictures = pdf ? await pdfPictures(blob) : [blob];
+  return { blob, pdf, pictures, url: URL.createObjectURL(pictures[0]) };
+}
+/** The proof as it goes by email: the file itself. */
+const accReceiptFile = (ym) => { const r = acc.receipts[ym]; return { name: `אסמכתא ${monthName(ym)}.${r.pdf ? 'pdf' : 'jpg'}`, type: r.blob.type, blob: r.blob }; };
+/** A picked picture as it is kept: large enough to read, a JPEG. */
+async function accJpeg(file) {
+  const img = await openPicture(file), k = Math.min(1, 2400 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
+}
+/** Puts [file], a picture or a PDF (kept as it is), as the proof of the month [ym], in place of the one before. */
+async function accSetReceipt(ym, file) {
+  const receipt = await accReceipt(await isPdf(file) ? file : await accJpeg(file));
+  const olds = await driveList(accReceiptQuery(ym), 'id');
+  const parent = await folder('רואה חשבון', await folder('גיבוי', await folder('חשבוניות', 'root')));
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify({ name: `אסמכתת תשלום ${ym}.${receipt.pdf ? 'pdf' : 'jpg'}`, parents: [parent], appProperties: { role: ACC_RECEIPT_ROLE, month: ym } })], { type: 'application/json' }));
+  form.append('file', receipt.blob);
+  const r = await fetch(`${UPLOAD_API}?uploadType=multipart&fields=id`, { method: 'POST', headers: { Authorization: 'Bearer ' + state.token }, body: form });
+  if (!r.ok) throw new Error(`Drive ${r.status}`);
+  acc.receipts[ym] = receipt;
+  for (const old of olds) await accTrash(old.id);
+}
+async function accRemoveReceipt(ym) {
+  for (const old of await driveList(accReceiptQuery(ym), 'id')) { const r = await accTrash(old.id); if (!r.ok) throw new Error(`Drive ${r.status}`); }
+  acc.receipts[ym] = null;
+}
+/** Does [act] on the proofs with the screen's buttons off, then shows the screen again. */
+async function accReceiptDo(act, after) {
+  acc.busy = true; render();
+  let ok = true;
+  try { await act(); } catch (e) { ok = false; toast(e.message); }
+  acc.busy = false;
+  if (accPath()) { render(); if (ok) after?.(); }
+}
+/** Picks the month's proof from the device's pictures and files. */
+function accPickReceipt(ym, after) {
+  const input = h('input', { type: 'file', accept: 'image/*,application/pdf', hidden: true, onchange: () => { const f = input.files[0]; input.remove(); if (f) accReceiptDo(() => accSetReceipt(ym, f), after); } });
+  document.body.append(input);
+  input.click();
+}
+function accReceiptDialog(ym) {
+  ordDialog(`אסמכתת תשלום · ${monthName(ym)}`, h('div', { class: 'stack' }, acc.receipts[ym].pictures.map((p) => h('img', { class: 'acc-pay-big', src: URL.createObjectURL(p), alt: '' }))),
+    [acc.receipts[ym].pdf ? dlgButton('פתח PDF', () => window.open(URL.createObjectURL(acc.receipts[ym].blob), '_blank')) : null, dlgButton('הסר', () => accReceiptDo(() => accRemoveReceipt(ym))), dlgButton('החלף', () => accPickReceipt(ym)), dlgButton('סגור', null, 'text strong')].filter(Boolean), 'acc-pay-dialog');
+}
+/** "No proof of payment for this month", with a button to add it. */
+const accMissing = (ym, after, close) => h('div', { class: 'acc-missing' },
+  h('span', {}, 'חסרה אסמכתת תשלום לחודש ', ltr(monthShort(ym)), '. אפשר לשלוח גם בלעדיה.'),
+  h('button', { class: 'button outlined small acc-act', type: 'button', disabled: acc.busy || null, onclick: (e) => { if (close) e.currentTarget.closest('dialog').close(); accPickReceipt(ym, after); } }, 'הוסף אסמכתא'));
+/**
+ * The pay picture [pay] (or null) and the proofs of [months] side by side, as one picture: WhatsApp takes
+ * one with the words under it, and the clipboard holds one. A PDF is in it as pictures of its pages. → a PNG; one alone stays as it is.
+ */
+async function accPicture(pay, months) {
+  if (!months.length) return pay?.blob ?? null;
+  const imgs = await Promise.all([...(pay ? [pay.blob] : []), ...months.flatMap((ym) => acc.receipts[ym].pictures)].map((b) => createImageBitmap(b)));
+  const gap = 24, size = imgs.map((i) => { const k = Math.min(1, 1600 / i.height, 1600 / i.width); return [Math.round(i.width * k), Math.round(i.height * k)]; });
+  const c = document.createElement('canvas');
+  c.width = size.reduce((w, [x]) => w + x + gap, gap); c.height = Math.max(...size.map(([, y]) => y)) + gap * 2;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  let right = c.width - gap;
+  imgs.forEach((img, i) => { const [w, y] = size[i]; g.drawImage(img, right - w, gap, w, y); right -= w + gap; });
+  return new Promise((ok) => c.toBlob(ok, 'image/png'));
+}
+
 const accTrash = (id) => fetch(`${DRIVE}/${id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
 /** Puts [file] as the report's Z summary; [made]: the marks of one that came by itself. Over the same kind the file stays the same one, so its link does too. */
 async function accSetZ(folder, file, made = null) {
@@ -8254,33 +8479,38 @@ function accPayDialog(pay) {
     [dlgButton('סגור')], 'acc-pay-dialog');
 }
 
-/** A month's pay by itself to the accountant: the picture as it will go, and how. */
-function accPaySend(pay) {
-  const title = accPayTitle(pay.ym), f = accPayFile(pay), email = accClean(acc.shared.email);
-  const record = (via) => accSave((d) => accRecord(d, accPayKey(pay.ym), via, title)).then(() => accPath() && render(), (e) => toast(e.message));
+/** A month's pay by itself to the accountant, with the month's proof of payment when there is one: the picture as it will go, and how. */
+async function accPaySend(pay) {
+  const title = accPayTitle(pay.ym), email = accClean(acc.shared.email), receipt = acc.receipts[pay.ym];
+  const months = receipt?.blob ? [pay.ym] : [], body = withReceipt(title, months), what = months.length ? 'תמונת השכר והאסמכתא' : 'תמונת השכר';
+  const f = { ...accPayFile(pay), blob: await accPicture(pay, months) };
+  const record = (via) => accSave((d) => accRecord(d, accPayKey(pay.ym), via, body)).then(() => accPath() && render(), (e) => toast(e.message));
   const whatsapp = () => {
     const file = new File([f.blob], f.name, { type: f.type });
     // A phone's own sharing takes the picture itself; kept as sent only when it went on.
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-      navigator.share({ files: [file], title }).then(() => record('whatsapp'), () => {});
+      navigator.share({ files: [file], title, ...(months.length ? { text: body } : {}) }).then(() => record('whatsapp'), () => {});
       return;
     }
     const copied = navigator.clipboard?.write ? navigator.clipboard.write([new ClipboardItem({ 'image/png': f.blob })]).then(() => true, () => false) : Promise.resolve(false);
-    openWhatsApp(S.whatsappNumber(acc.shared.phone), title);
+    openWhatsApp(S.whatsappNumber(acc.shared.phone), body);
     record('whatsapp');
-    copied.then((ok) => ordDialog('נפתח וואטסאפ', h('p', {}, ok ? 'תמונת השכר הועתקה: בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.' : 'את תמונת השכר הדפדפן לא העתיק: צרף אותה מהמחשב.'), [dlgButton('הבנתי', null, 'text strong')]));
+    copied.then((ok) => ordDialog('נפתח וואטסאפ', h('p', {}, ok ? `התמונה הועתקה (${what}): בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.` : `את התמונה (${what}) הדפדפן לא העתיק: צרף אותה מהמחשב.`), [dlgButton('הבנתי', null, 'text strong')]));
   };
   const mail = () => {
-    const go = () => ordDialog('לשלוח במייל?', h('p', {}, 'המייל יישלח מהחשבון שלך ב-Google אל ', ltr(email), `, בצירוף השכר של ${monthName(pay.ym)}.`),
+    const go = () => ordDialog('לשלוח במייל?', h('p', {}, 'המייל יישלח מהחשבון שלך ב-Google אל ', ltr(email), `, בצירוף השכר${months.length ? ' ואסמכתת התשלום' : ''} של ${monthName(pay.ym)}.`),
       [dlgButton('ביטול'), dlgButton('שלח', async () => {
-        try { await accMail(email, title, title, [f]); } catch (e) { toast(e.message); return; }
+        try { await accMail(email, title, body, [accPayFile(pay), ...months.map(accReceiptFile)]); } catch (e) { toast(e.message); return; }
         toast('המייל נשלח לרואה החשבון');
         record('mail');
       }, 'text strong')]);
     if ((state.scopes ?? '').includes(GMAIL_SEND)) go();
     else { state.afterSignIn = go; signIn(GMAIL_SEND); }
   };
-  ordDialog(`לשלוח ל${acc.shared.name ?? 'רואה החשבון'}?`, h('img', { class: 'acc-pay-big', src: pay.url, alt: title }),
+  ordDialog(`לשלוח ל${acc.shared.name ?? 'רואה החשבון'}?`, h('div', { class: 'stack' },
+    receipt === null ? accMissing(pay.ym, () => accPaySend(pay), true) : receipt?.failed ? h('p', { class: 'pay-warn' }, 'אסמכתת התשלום לא נקראה, ולא תצורף. רענן את הדף.') : null,
+    h('img', { class: 'acc-pay-big', src: months.length ? URL.createObjectURL(f.blob) : pay.url, alt: body }),
+    months.length ? h('p', { class: 'note' }, receiptLine(months).slice(2)) : null),
     [dlgButton('ביטול'), email ? dlgButton('מייל', mail, 'text strong') : null, dlgButton('וואטסאפ', whatsapp, 'text strong')].filter(Boolean), 'acc-pay-dialog');
 }
 
@@ -8323,15 +8553,22 @@ function accountantView(folder) {
   accCheckAccess(folder);
   accLoadPay(folder);
   accLoadZ(folder);
+  accLoadReceipts(folder);
 
   const s = acc.shared;
   const label = accLabel(folder);
   const z = acc.z[folder] ?? null;
   const withZ = !!z;
   // The words: as written on this screen, else from the template; the Z added or removed, they follow unless edited.
+  // The line of the proofs of payment follows them always.
+  const months = accMonths(folder), proofs = months.filter((ym) => acc.receipts[ym]?.blob), lacking = months.filter((ym) => acc.receipts[ym] === null);
+  const reading = months.some((ym) => acc.receipts[ym] === undefined);
   const w = acc.words[folder];
-  if (!w || (w.withZ !== withZ && w.text === accWords(label, w.withZ))) acc.words[folder] = { text: accWords(label, withZ), withZ };
-  else acc.words[folder].withZ = withZ;
+  if (!w || (w.withZ !== withZ && w.text === accWords(label, w.withZ, w.proofs))) acc.words[folder] = { text: accWords(label, withZ, proofs), withZ, proofs };
+  else {
+    if (`${w.proofs}` !== `${proofs}`) w.text = withReceipt(w.text, proofs);
+    Object.assign(w, { withZ, proofs });
+  }
   const count = p.documents.filter((d) => !['not_invoice', 'duplicate'].includes(d.status)).length;
   const access = acc.access[folder];
   const email = accClean(s.email);
@@ -8353,26 +8590,27 @@ function accountantView(folder) {
     busy(false);
     render();
   };
-  // Only the pay picture goes with the words; the Z is in the folder (owner, 2026-12-21).
+  // The pay picture and the proofs of payment go with the words; the Z is in the folder (owner, 2026-12-21, 2027-01-01).
   const pays = acc.pays[folder], pay = pays?.findLast((x) => x.blob) ?? null;
-  const files = () => (pay ? [accPayFile(pay)] : []);
+  const files = () => [...(pay ? [accPayFile(pay)] : []), ...proofs.map(accReceiptFile)];
+  const attached = [pay ? 'השכר' : null, proofs.length ? 'אסמכתת התשלום' : null].filter(Boolean).join(' ו');
 
   /**
    * Straight to the accountant's chat in WhatsApp (owner, 2026-12-21: no list of contacts to pick
-   * from), the words written there. A link to a chat takes no files, so the pay picture goes on the
-   * clipboard, to paste with Ctrl+V. Both on the click itself (the browser allows them only then);
+   * from), the words written there. A link to a chat takes no files, so the picture (the pay, and the
+   * proofs of payment beside it) goes on the clipboard, to paste with Ctrl+V. Both on the click itself (the browser allows them only then);
    * the folder is shared with the accountant meanwhile.
    */
   const whatsapp = () => {
     if (!email) { accDetailsDialog(); return; }
     const text = acc.words[folder].text.trim();
     const body = text ? `${text}\n${accFolderUrl(folder)}` : accFolderUrl(folder);
-    const copied = pay && navigator.clipboard?.write
-      ? navigator.clipboard.write([new ClipboardItem({ 'image/png': pay.blob })]).then(() => true, () => false) : Promise.resolve(false);
+    const copied = attached && navigator.clipboard?.write
+      ? navigator.clipboard.write([new ClipboardItem({ 'image/png': proofs.length ? accPicture(pay, proofs) : pay.blob })]).then(() => true, () => false) : Promise.resolve(false);
     openWhatsApp(intl, body);
     send('whatsapp', async () => {
-      const note = (await copied) ? 'תמונת השכר הועתקה: בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.'
-        : pay ? 'את תמונת השכר הדפדפן לא העתיק: צרף אותה מהמחשב.' : '';
+      const note = (await copied) ? `התמונה הועתקה (${attached}): בשיחה שנפתחה הדבק אותה עם Ctrl+V ושלח.`
+        : attached ? `את התמונה (${attached}) הדפדפן לא העתיק: צרף אותה מהמחשב.` : '';
       ordDialog('נפתח וואטסאפ', h('p', {}, 'רואה החשבון קיבל הרשאת צפייה בתיקייה. ', note), [dlgButton('הבנתי', null, 'text strong')]);
     });
   };
@@ -8425,7 +8663,19 @@ function accountantView(folder) {
       !pays ? h('span', { class: 'spinner small' }) : !pay ? pill('לא נמצא', 'neutral')
         : h('span', { class: 'acc-pay-link' }, h('span', { class: 'acc-month' }, monthName(pay.ym)), h('img', { class: 'acc-thumb', src: pay.url, alt: '' })),
       pay ? () => accPayDialog(pay) : null),
+    pkgRow(iicon('receipt', 20), 'אסמכתת תשלום לרואה החשבון',
+      reading ? h('span', { class: 'spinner small' }) : proofs.length ? proofs.map((ym) => pill([ltr(monthShort(ym)), ' ✓'], 'success')) : lacking.length ? pill('חסרה', 'warning') : pill('לא נקראה', 'neutral')),
     zInput);
+
+  // The proof of each month's transfer to the accountant (owner, 2027-01-01): added here, it goes by itself.
+  const receipts = card('אסמכתת תשלום לרואה החשבון', months.map((ym) => {
+    const r = acc.receipts[ym];
+    return pkgRow(iicon('receipt', 20), [r?.blob ? h('button', { class: 'text acc-month acc-pay-name', type: 'button', onclick: () => accReceiptDialog(ym) }, monthName(ym)) : monthName(ym),
+      r === null ? h('div', { class: 'mn-small pay-warn' }, 'חסרה. אולי כדאי להוסיף לפני השליחה') : r?.failed ? h('div', { class: 'mn-small pay-warn' }, 'לא נקרא, רענן את הדף') : null],
+    r === undefined ? h('span', { class: 'spinner small' })
+      : r?.blob ? h('img', { class: 'acc-thumb tappable', src: r.url, alt: '', onclick: () => accReceiptDialog(ym) })
+      : r === null ? h('button', { class: 'button outlined small acc-act', type: 'button', disabled: acc.busy || null, onclick: () => accPickReceipt(ym) }, 'הוסף אסמכתא') : null, null);
+  }), h('p', { class: 'note' }, 'צילום מסך או PDF של ההעברה הבנקאית של החודש. מצטרף לבד לשכר החודשי ולדיווח, עם שורה בהודעה'));
 
   // Each month's pay goes by itself when the month ends (owner, 2026-12-29).
   const monthly = card('שכר חודשי', !pays ? h('span', { class: 'spinner small' }) : pays.map((x) => {
@@ -8441,9 +8691,10 @@ function accountantView(folder) {
   const act = (cls, content, onclick, disabled) => h('button', { class: `${cls} acc-act`, type: 'button', disabled: acc.busy || disabled || null, onclick }, content);
   const message = card('ההודעה', words,
     h('p', { class: 'note' }, 'חודשי הדיווח מתעדכנים לבד בכל דיווח'),
+    lacking.map((ym) => accMissing(ym)),
     h('div', { class: 'acc-actions' },
-      act('primary', [debtIcon('whatsapp'), 'וואטסאפ'], whatsapp),
-      act('primary', [iicon('mail', 18), 'מייל'], mail)),
+      act('primary', [debtIcon('whatsapp'), 'וואטסאפ'], whatsapp, reading),
+      act('primary', [iicon('mail', 18), 'מייל'], mail, reading)),
     h('div', { class: 'acc-actions' },
       act('button outlined', [oicon('content_copy'), 'העתק קישור'], copy),
       act('button outlined', [oicon('share'), 'רק שתף ב-Drive'], driveOnly)));
@@ -8462,13 +8713,14 @@ function accountantView(folder) {
     h('div', { class: 'stack acc' }, h('div', { class: 'title acc-title' }, h('div', {}, h('h1', {}, 'דיווח לרואה החשבון'), h('p', {}, [label, s.name ?? email].filter(Boolean).join(' · '))),
       h('button', { class: 'text', type: 'button', onclick: () => accDetailsDialog() }, iicon('edit', 18), 'ערוך פרטים')),
     acc.error ? card(null, h('p', { class: 'error' }, acc.error)) : null,
-      monthly, what, message, status));
+      monthly, receipts, what, message, status));
 }
 
 // --- router ---------------------------------------------------------------------------------
 function render() {
   // The orders need only the shared list's key, not the backup (as on the phone).
-  if (!state.data && !((onOrders() || empPath(location.hash)) && ordConfigured())) { show(welcome()); return; }
+  shop = undefined;
+  if (!state.data && !((onOrders() || empPath(location.hash) || /^#\/item\//.test(location.hash)) && ordConfigured())) { show(welcome()); return; }
   const [path, query] = location.hash.replace(/^#/, '').split('?');
   const parts = path.split('/').filter(Boolean);
   let view;
@@ -8494,7 +8746,8 @@ function render() {
     }
     else if (parts[0] === 'money') view = moneyView(new URLSearchParams(query ?? ''));
     else if (parts[0] === 'balances') view = balancesView();
-    else if (parts[0] === 'orders') view = ordersView();
+    else if (parts[0] === 'orders') view = parts[1] === 'add' ? orderPickView(new URLSearchParams(query ?? '').get('q') ?? '') : ordersView();
+    else if (parts[0] === 'item') view = itemView(decodeURIComponent(parts.slice(1).join('/')));
     else if (parts[0] === 'employees') view = employeesView(new URLSearchParams(query ?? ''));
     else if (parts[0] === 'product') view = productView(+parts[1], decodeURIComponent(parts.slice(2).join('/')));
     else view = homeView();
@@ -8525,9 +8778,10 @@ window.addEventListener('hashchange', (e) => {
   if (moneyPath(location.hash) && !moneyPath(new URL(e.oldURL).hash)) cashRefresh(); // the employees may have written meanwhile
   if (moneyPath(location.hash) && !moneyPath(new URL(e.oldURL).hash) && state.money?.book && !state.money.dev && !state.money.saving) loadMoney();
   if (!onOrders()) ord.entered = false;
+  if (onProducts() && !onProducts(new URL(e.oldURL).hash) && ord.loadedAt && Date.now() - ord.loadedAt > 120e3) ordLoad(true);
   if (empPath(location.hash) && !empPath(new URL(e.oldURL).hash)) empEnter();
   // The accountant's screen reads the shared details and the access again (the phone may have changed them).
-  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pays = {}; acc.z = {}; acc.zRead = {}; }
+  if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pays = {}; acc.z = {}; acc.zRead = {}; acc.receipts = {}; }
   render(); window.scrollTo(0, 0);
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
