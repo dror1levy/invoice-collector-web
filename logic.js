@@ -227,6 +227,26 @@ export function perUnit(purchases, packs) {
 }
 
 /**
+ * Purchases as invoiced, by the unit of the owner's pack of [n]; [named]: the count the product's name
+ * gives, if any. A pack the invoices never say is one (owner, 2027-01-01): each line counted packs, also
+ * 20 of a pack of 10, unless its price is about a unit's beside the dearest line. As on the phone.
+ */
+function splitPacks(purchases, n, named) {
+  if (named != null) return perUnit(purchases, purchases.map(() => n));
+  const whole = Math.max(0, ...purchases.map((b) => b.unitPrice ?? 0));
+  return purchases.map((b) => (b.unitPrice != null && b.unitPrice > 0 && b.unitPrice <= (whole / n) * 1.3 ? b
+    : { ...b, quantity: b.quantity == null ? null : b.quantity * n, unitPrice: b.unitPrice == null ? null : b.unitPrice / n, pack: n }));
+}
+
+/** What a product's latest pack and unit cost (before VAT) with the owner's choice [pack] (1: not a pack), before it is saved (Product.soldAs). */
+export function costsAs(product, pack) {
+  const raw = product.purchases.map((b) => ((b.pack ?? 1) === 1 ? b
+    : { ...b, quantity: b.quantity == null ? null : b.quantity / b.pack, unitPrice: b.unitPrice == null ? null : b.unitPrice * b.pack, pack: 1 }));
+  const unit = (pack > 1 ? splitPacks(raw, pack, product.packNamed) : raw).filter((b) => b.unitPrice != null).at(-1)?.unitPrice ?? null;
+  return { unit, pack: unit == null ? null : unit * pack };
+}
+
+/**
  * Suppliers (product groups) with their products and invoices.
  * rows: product lines {groupId, groupTitle, documentId, invoiceDate, invoiceNumber, description, sku, quantity, unitPrice, lineTotal}
  * invoices: {groupId, groupTitle, documentId, date, number, amountBeforeVat, total}
@@ -251,11 +271,12 @@ export function buildCatalog(rows, invoices, packs = new Map()) {
     // The owner's choice (owner, 2026-12-18): 1 = the pack whole, N = a pack of N by the unit; else guessed.
     const chosen = packs.get(last.groupId);
     const set = [k.split('\u0000')[1], ...former].map((x) => chosen?.get(x)).find((x) => x != null) ?? null;
-    const purchases = perUnit(list.map((r) => ({
+    const named = [...list].reverse().map((r) => packSize(r.description)).find((x) => x != null) ?? null;
+    const invoiced = list.map((r) => ({
       date: r.invoiceDate, quantity: r.quantity, unitPrice: r.unitPrice, documentId: r.documentId, invoiceNumber: r.invoiceNumber, orderNumber: r.orderNumber ?? null,
       amount: r.lineTotal ?? (r.quantity != null && r.unitPrice != null ? round2(r.quantity * r.unitPrice) : null),
-    })), set == null ? guessPacks(list) : list.map(() => (set === 1 ? null : set)));
-    const named = [...list].reverse().map((r) => packSize(r.description)).find((x) => x != null) ?? null;
+    }));
+    const purchases = set == null ? perUnit(invoiced, guessPacks(list)) : set === 1 ? invoiced : splitPacks(invoiced, set, named);
     const priced = purchases.filter((p) => p.unitPrice != null);
     const before = priced.length >= 2 ? priced[priced.length - 2].unitPrice : null;
     const lastPrice = priced.length ? priced[priced.length - 1].unitPrice : null;

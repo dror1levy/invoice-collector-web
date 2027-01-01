@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=212';
-import { Data } from './data.js?v=212';
-import { timeChart } from './charts.js?v=212';
-import * as M from './money.js?v=212';
-import { account, matchAll, merge, parseStatement } from './card.js?v=212';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=212';
-import * as S from './orders.js?v=212';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=212';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=212';
-import * as Pay from './pay.js?v=212';
-import * as R from './rises.js?v=212';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=212';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=212';
-import { drawOrder } from './orderpic.js?v=212';
+import { CONFIG } from './config.js?v=213';
+import { Data } from './data.js?v=213';
+import { timeChart } from './charts.js?v=213';
+import * as M from './money.js?v=213';
+import { account, matchAll, merge, parseStatement } from './card.js?v=213';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=213';
+import * as S from './orders.js?v=213';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=213';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=213';
+import * as Pay from './pay.js?v=213';
+import * as R from './rises.js?v=213';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=213';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines } from './rows.js?v=213';
+import { drawOrder } from './orderpic.js?v=213';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
-  groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=212';
+  groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs,
+} from './logic.js?v=213';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -697,7 +697,7 @@ function storedExtraction(d) {
 // --- approving from the web page: requests left in Drive, applied by the phone ---------------
 state.commands = new Map(); // drive file id -> {id, action}
 const ACTION_LABEL = { confirm: 'אושרה', not_invoice: 'סומנה כלא חשבונית מס', duplicate: 'סומנה ככפולה',
-  product_approve: 'אושר כמוצר חדש', product_ignore: 'סומן להתעלמות', product_merge: 'צורף למוצר קיים' };
+  product_approve: 'אושר כמוצר חדש', product_ignore: 'סומן להתעלמות', product_merge: 'צורף למוצר קיים', product_pack: 'האריזה עודכנה' };
 
 function commandPill(fileId) {
   const c = state.commands.get(fileId);
@@ -2185,11 +2185,56 @@ function newProductsTogether(s, signedIn) {
     open.length > 1 ? h('button', { class: 'button tonal', type: 'button', disabled: off, onclick: ignoreAll }, 'התעלם מכולם') : null);
 }
 
+// --- a product bought in packs (owner, 2027-01-01) --------------------------------------------
+// Any product can be defined a pack of N, as the invoices do not always say so: what the pack and a
+// unit of it cost is then shown, and its price to the customer is a unit's. As PackChoice on the phone.
+const packCommandId = (groupId, key) => productCommandId(groupId, key).replace('product-', 'pack-');
+/** A product's pack as defined: here, still waiting for the phone, or already there. */
+const packOf = (groupId, p) => state.commands.get(packCommandId(groupId, p.key))?.pack ?? p.packNow;
+/** What is typed of a pack, until it is saved. */
+const packDraft = (p, pack) => ({ on: pack > 1, count: String(pack > 1 ? pack : p.packNamed ?? ''), price: '' });
+/** 1: not a pack (or sold whole); N: a pack of N; null: a pack whose count is missing. */
+function packTyped(d) {
+  if (!d.on) return 1;
+  const n = /^\d+$/.test(d.count.trim()) ? +d.count : NaN;
+  return n >= 2 && n <= 1000 ? n : null;
+}
+
+/** What the latest pack and a unit of it cost, side by side; null when it is no pack or has no price. */
+function packCosts(p, pack) {
+  const c = pack > 1 ? costsAs(p, pack) : null;
+  if (c?.unit == null) return null;
+  const one = (label, v) => h('div', {}, h('div', { class: 'hero-label' }, label), h('div', { class: 'big' }, money(shown(v, p.lastDate))));
+  return h('div', { class: 'unit-price' }, h('div', { class: 'pack-costs' }, one(`עלות לאריזה (${pack} יח׳)`, c.pack), one('עלות ליחידה', c.unit)),
+    h('div', { class: 'pack-from' }, `מהקנייה האחרונה, ${state.vat ? 'כולל' : 'לפני'} מע״מ `, changePill(p.lastChangePercent)));
+}
+
+/** Choosing whether [p] is a pack and of how many, into the draft [d]; the costs follow as it is typed. [withPrice]: a unit's price too. */
+function packFields(p, d, withPrice, onChange) {
+  const box = h('div', { class: 'stack tight' }), costs = h('div', {});
+  const named = p.packNamed != null;
+  const count = h('input', { class: 'search np-pack-count', type: 'number', min: '2', max: '1000', value: d.count, 'aria-label': 'יחידות באריזה',
+    oninput: (e) => { d.count = e.target.value; follow(); } });
+  const price = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', placeholder: '₪', value: d.price, 'aria-label': 'מחיר לצרכן ליחידה', oninput: (e) => { d.price = e.target.value; } });
+  const follow = () => { costs.replaceChildren(...[packCosts(p, packTyped(d) ?? 1)].filter(Boolean)); onChange?.(); };
+  const pick = (on) => { d.on = on; draw(); if (on) count.focus(); };
+  const button = (on, label) => h('button', { class: 'button' + (d.on === on ? ' primary' : ' tonal'), type: 'button', 'aria-pressed': d.on === on ? 'true' : 'false', onclick: () => pick(on) }, label);
+  const draw = () => {
+    box.replaceChildren(...[h('div', { class: 'field-label' }, named ? 'איך נמכר' : 'איך זה מגיע מהספק'),
+      h('div', { class: 'toolbar np-pack' }, button(false, named ? 'אריזה שלמה' : 'יחידה בודדת'), button(true, named ? 'מפורק ליחידות' : 'אריזה'),
+        d.on ? [count, h('span', { class: 'muted small' }, 'יחידות באריזה')] : null),
+      named && !d.on ? h('div', { class: 'muted small' }, 'המחיר והכמות לאריזה, כמו בחשבונית.') : null,
+      costs, withPrice && d.on ? [h('label', { class: 'field-label' }, 'מחיר לצרכן ליחידה (כולל מע״מ)'), price] : null].flat().filter(Boolean));
+    follow();
+  };
+  draw();
+  return box;
+}
+
 function pendingProductCard(s, p, signedIn) {
   const id = productCommandId(s.groupId, p.key);
   const sent = state.commands.get(id);
   const name = newProducts.drafts.get(id) ?? sent?.nick ?? p.name;
-  const facts = [p.lastDate ? displayDate(p.lastDate) : null, `סה״כ ${qty(p.totalQuantity)} יח׳`, p.lastPrice != null ? `${money(shown(p.lastPrice, p.lastDate))} ליחידה` : null].filter(Boolean).join(' · ');
   const send = (action, extra) => sendCommand(id, action, undefined, s.groupId, { key: p.key, ...extra })
     .catch((e) => alert(`לא הצלחתי לשמור את ההחלטה: ${e.message}`));
   const box = h('section', { class: 'card new-product' });
@@ -2210,12 +2255,19 @@ function pendingProductCard(s, p, signedIn) {
       h('div', { class: 'toolbar' }, commandPill(id), signedIn ? h('button', { class: 'text', type: 'button', onclick: () => cancelCommand(id) }, 'בטל') : null));
     return box;
   }
+  if (!newProducts.packs.has(id)) newProducts.packs.set(id, packDraft(p, p.packNow));
+  const draft = newProducts.packs.get(id);
   // Its name, edited before it is approved: kept as the short name the orders and this page show.
   const nameInput = h('input', { class: 'search', type: 'text', value: name, 'aria-label': 'שם המוצר',
     oninput: (e) => { newProducts.drafts.set(id, e.target.value); invoiceName.hidden = e.target.value.trim() === p.name.trim() || !e.target.value.trim(); } });
+  // Of a pack, its cost and a unit's are shown apart, as typed.
+  const factLine = h('div', { class: 'muted small' });
+  const packsBought = p.purchases.reduce((t, x) => t + (x.quantity ?? 0) / (x.pack ?? 1), 0);
+  const showPrice = () => { factLine.textContent = [p.lastDate ? displayDate(p.lastDate) : null, draft.on ? `סה״כ ${qty(packsBought)} אריזות` : `סה״כ ${qty(packsBought)} יח׳`,
+    !draft.on && p.lastPrice != null ? `${money(shown(costsAs(p, 1).unit, p.lastDate))} ליחידה` : null].filter(Boolean).join(' · '); };
   const invoiceName = h('div', { class: 'muted small' }, `בחשבונית: ${p.name}`);
   invoiceName.hidden = name.trim() === p.name.trim() || !name.trim();
-  add(h('label', { class: 'field-label' }, 'שם המוצר (אפשר לשנות לפני האישור)'), nameInput, invoiceName, h('div', { class: 'muted small' }, facts));
+  add(h('label', { class: 'field-label' }, 'שם המוצר (אפשר לשנות לפני האישור)'), nameInput, invoiceName, factLine);
   const picked = newProducts.picked.get(id);
   const thumb = (o) => { const img = stockOf(s.groupId, o)?.image; return img ? h('img', { class: 'np-thumb', src: img, alt: '', loading: 'lazy' }) : h('span', { class: 'np-thumb' }); };
   const line = (o) => [o.lastDate ? displayDate(o.lastDate) : null, o.lastPrice != null ? money(shown(o.lastPrice, o.lastDate)) : null].filter(Boolean).join(' · ');
@@ -2239,7 +2291,7 @@ function pendingProductCard(s, p, signedIn) {
       h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, S.shown(hand)), h('span', { class: 'muted small' }, ownLine(hand))),
       h('button', { class: 'text', type: 'button', 'aria-label': 'בטל את הבחירה', onclick: () => { newProducts.picked.delete(id); render(); } }, '✕')),
     // Approved, and the phone puts it in the place of the one added by hand.
-    h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => send('product_approve', { nick: '', inPlaceOf: hand.id, ...(newProducts.packs.has(id) ? { pack: newProducts.packs.get(id) } : {}) }) }, 'צרף למוצר הזה')));
+    h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => send('product_approve', { nick: '', inPlaceOf: hand.id, ...((packTyped(draft) ?? p.packNow) !== p.packNow ? { pack: packTyped(draft) } : {}) }) }, 'צרף למוצר הזה')));
     return box;
   }
   const similar = similarProducts(p, s.products, (o) => nameOf(s.groupId, o)), mayBe = list ? similarByHand(list, p.name, own) : [];
@@ -2261,25 +2313,15 @@ function pendingProductCard(s, p, signedIn) {
       find(q0);
     }
   }
-  // Sold whole or by the unit (owner, 2026-12-18): sent with the approval, as on the phone.
-  if (p.packAsked) {
-    const pack = newProducts.packs.get(id) ?? p.packNow;
-    const units = pack > 1;
-    const count = h('input', { class: 'search np-pack-count', type: 'number', min: '2', max: '1000', value: String(units ? pack : p.packNamed ?? 2), 'aria-label': 'יחידות באריזה',
-      oninput: (e) => { const n = parseInt(e.target.value, 10); if (n >= 2 && n <= 1000) newProducts.packs.set(id, n); } });
-    const choose = (n) => { newProducts.packs.set(id, n); render(); };
-    add(h('div', { class: 'field-label' }, 'איך נמכר'),
-      h('div', { class: 'toolbar np-pack' },
-        h('button', { class: 'button' + (units ? ' tonal' : ' primary'), type: 'button', onclick: () => choose(1) }, 'אריזה שלמה'),
-        h('button', { class: 'button' + (units ? ' primary' : ' tonal'), type: 'button', onclick: () => choose(units ? pack : p.packNamed ?? 2) }, 'מפורק ליחידות'),
-        units ? count : null),
-      h('div', { class: 'muted small' }, units ? `המחיר ליחידה: מחיר האריזה חלקי ${pack}.` : 'המחיר והכמות לאריזה, כמו בחשבונית.'));
-  }
+  // A pack or not, of how many, and a unit's price (owner, 2027-01-01): sent with the approval, as on the phone.
+  add(packFields(p, draft, true, showPrice));
   add(h('div', { class: 'actions np-actions' },
     h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => {
       const n = (newProducts.drafts.get(id) ?? p.name).trim();
-      const pack = newProducts.packs.get(id);
-      send('product_approve', { nick: n && n !== p.name.trim() ? n : '', ...(pack != null ? { pack } : {}) });
+      const pack = packTyped(draft), price = pack > 1 ? priceTyped(draft.price) : null;
+      if (pack == null) { alert('חסר כמה יחידות יש באריזה (2 עד 1000).'); return; }
+      if (Number.isNaN(price)) { alert('המחיר לצרכן לא תקין.'); return; }
+      send('product_approve', { nick: n && n !== p.name.trim() ? n : '', ...(pack !== p.packNow ? { pack } : {}), ...(price ? { price } : {}) });
     } }, 'אשר כמוצר חדש'),
     h('button', { class: 'button tonal', type: 'button', disabled: !signedIn || null, onclick: () => {
       if (confirm(`להתעלם מ"${p.name}"? הוא לא יופיע במוצרים של הספק, בהזמנות ובאתר. הרכישות שלו עדיין נספרות.`)) send('product_ignore', {});
@@ -2432,7 +2474,7 @@ function productTop(sp) {
         return h('button', { type: 'button', class: ['chip', x.id === p.id ? 'on' : '', r ? r.level : ''].filter(Boolean).join(' '), 'aria-pressed': x.id === p.id ? 'true' : 'false',
           // Another size takes this one's place, so "back" leads to the list.
           onclick: () => { if (x.id !== p.id) location.replace(pageOf(x)); } }, label, r ? h('small', {}, r.level === 'out' ? 'נגמר' : 'לקראת סיום') : null); }))))) : null,
-    consumerPrice(sp),
+    consumerPrice(sp, packOfStock(sp) > 1),
     line.length > 1 ? h('div', { class: 'consumer-price' }, h('span', { class: 'cp-label' }, `מחיר לכל הקו · ${line.length} מוצרים`),
       h('span', {}, prices.length > 1 ? 'מחירים שונים' : prices[0] ? money(prices[0]) : 'אין עדיין'),
       s.owner ? h('button', { class: 'button outlined', type: 'button', onclick: () => linePriceDialog(line, S.seriesLabel(p.series)) }, 'קבע לכולם') : null) : null,
@@ -2514,11 +2556,13 @@ function specTab(s, whole, sp = stockOf(s.groupId, whole)) {
     productTop(sp),
     card(null, h('div', { class: 'stack tight' },
       // Its price per unit, the latest.
-      whole?.lastPrice != null ? h('div', { class: 'unit-price' },
+      whole && packOf(s.groupId, whole) > 1 && whole.lastPrice != null ? packCosts(whole, packOf(s.groupId, whole))
+        : whole?.lastPrice != null ? h('div', { class: 'unit-price' },
         h('div', { class: 'hero-label' }, state.vat ? 'מחיר אחרון ליחידה (כולל מע״מ)' : 'מחיר אחרון ליחידה (לפני מע״מ)'),
         h('div', { class: 'big' }, money(shown(whole.lastPrice, whole.lastDate)), ' ', changePill(whole.lastChangePercent)),
         // Sold as the pack it comes in (owner, 2026-12-18), as on the phone.
         whole.packAsked && whole.packNow === 1 ? h('span', { class: 'pill neutral' }, whole.packNamed ? `נמכר כאריזה (${whole.packNamed} יח׳)` : 'נמכר כאריזה') : null) : null,
+      whole && state.commands.has(packCommandId(s.groupId, whole.key)) ? h('div', {}, commandPill(packCommandId(s.groupId, whole.key))) : null,
       skuRows(sources.map((x) => ({ sid: x.sid, product: x.p })), list.suppliers),
       h('p', { class: 'muted small' }, [sp.manual || String(sp.id).startsWith('m:') ? null : `בחשבונית: ${sp.name}`, supplierTitle(sp.sid)].filter(Boolean).join(' · ')),
       sp.facts?.items?.length ? factsPanel(`מפרט · ${sp.facts.title}`, sp.facts.items.map((f) => [f.k, f.v])) : null,
@@ -2565,10 +2609,21 @@ function skuRows(sources, suppliers) {
 }
 
 /** A product's price to the customer, with VAT (owner, 2026-12-18): the one price the employees see. Shown when set. */
-function consumerPrice(p) {
+function consumerPrice(p, perUnit = false) {
   if (!(p.price > 0)) return null;
-  return h('div', { class: 'consumer-price' }, h('span', { class: 'cp-label' }, 'מחיר לצרכן'), h('span', { class: 'cp-value' }, money(p.price)));
+  return h('div', { class: 'consumer-price' }, h('span', { class: 'cp-label' }, perUnit ? 'מחיר לצרכן ליחידה' : 'מחיר לצרכן'), h('span', { class: 'cp-value' }, money(p.price)));
 }
+
+/** The product of the shared list [sp] as the invoices know it: {s, p}, or null for one added by hand. */
+function invoicedAs(sp) {
+  for (const s of state.data?.catalog() ?? []) {
+    if (String(s.groupId) !== String(sp.sid)) continue;
+    const p = [...s.products, ...(s.pending ?? [])].find((x) => [x.key, ...(x.formerKeys ?? [])].some((k) => stockId(s.groupId, k) === sp.id));
+    if (p) return { s, p };
+  }
+  return null;
+}
+const packOfStock = (sp) => { const x = invoicedAs(sp); return x ? packOf(x.s.groupId, x.p) : 1; };
 
 /** A price as typed: a number ("49.9", "₪1,200"), null for blank; NaN when it is not one. */
 function priceTyped(t) {
@@ -2606,20 +2661,30 @@ function savePrice(p, v) {
 function productEditDialog(p) {
   const input = h('input', { class: 'search', inputmode: 'decimal', dir: 'ltr', placeholder: '₪', value: p.price > 0 ? String(p.price) : '' });
   const error = h('p', { class: 'error small' });
+  const label = h('label', { class: 'field-label' });
+  // Bought in packs (owner, 2027-01-01): left for the phone to keep, as the new products' decisions.
+  const on = invoicedAs(p), packWas = on ? packOf(on.s.groupId, on.p) : 1;
+  const draft = on && state.token ? packDraft(on.p, packWas) : null;
+  const perUnit = () => { label.textContent = (draft ? packTyped(draft) !== 1 : packWas > 1) ? 'מחיר לצרכן ליחידה (כולל מע״מ)' : 'מחיר לצרכן (כולל מע״מ)'; };
+  const packs = draft ? packFields(on.p, draft, false, perUnit) : null;
+  perUnit();
   // Its size, color, resistance… (owner, 2026-12-20), saved with the price.
   const picker = attrPicker(p);
   const same = (a, b) => JSON.stringify(Object.entries(a ?? {}).sort()) === JSON.stringify(Object.entries(b ?? {}).sort());
   const save = async () => {
     const v = priceTyped(input.value);
     if (Number.isNaN(v)) { error.textContent = 'מחיר לא תקין'; return; }
+    const pack = draft ? packTyped(draft) : packWas;
+    if (pack == null) { error.textContent = 'חסר כמה יחידות יש באריזה (2 עד 1000)'; return; }
     try {
+      if (pack !== packWas) await sendCommand(packCommandId(on.s.groupId, on.p.key), 'product_pack', undefined, on.s.groupId, { key: on.p.key, pack });
       if (v !== (p.price > 0 ? p.price : null)) await savePrice(p, v);
       if (!same(picker.get(), p.attrs)) await saveAttrs(p, picker.get());
       dlg.close(); render();
     } catch (e) { error.textContent = `לא נשמר: ${e.message || e}`; }
   };
   const dlg = ordDialog(`עריכת מוצר · ${stockShown(p)}`, h('div', { class: 'stack tight' },
-    h('label', { class: 'field-label' }, 'מחיר לצרכן (כולל מע״מ)'), input,
+    packs, draft ? h('p', { class: 'muted small' }, 'שינוי באריזה נשמר בטלפון כשהאפליקציה תיפתח.') : null, label, input,
     h('p', { class: 'muted small' }, 'העובדים רואים רק את המחיר הזה. ריק: בלי מחיר.'), picker.el, error),
   [dlgButton('ביטול'), h('button', { class: 'text', type: 'button', onclick: save }, 'שמור')]);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
@@ -2774,6 +2839,8 @@ function productData(s, whole) {
         ['סה״כ הוזמנו', qty(totalQty), months ? ever(qty(whole.totalQuantity)) : null],
         ['קניות', String(count), months ? ever(String(whole.purchaseCount)) : null],
         whole.lastDate && ['קנייה אחרונה', displayDate(whole.lastDate)],
+        // What is bought is the pack (owner, 2027-01-01).
+        whole.packNow > 1 && whole.lastPrice != null && [`עלות לאריזה (${whole.packNow} יח׳)`, money(shown(whole.lastPrice * whole.packNow, whole.lastDate))],
       ]),
       whole.sku ? h('p', { class: 'muted' }, 'ברקוד / מק״ט: ', ltr(whole.sku)) : null,
       barcodeMark(groupId, whole)),
@@ -2790,7 +2857,8 @@ function historyCard(p, notesOf = new Map()) {
     ? [...p.purchases].reverse().map((b) => {
       const sub = [b.orderNumber ? `הזמנה #${b.orderNumber} · בלי חשבונית` : (b.invoiceNumber ? '#' + b.invoiceNumber : null),
         b.quantity == null ? null : `${qty(b.quantity)} יח׳`,
-        b.unitPrice == null ? null : `מחיר ליח׳ ${money(shown(b.unitPrice, b.date))}`].filter(Boolean).join(' · ');
+        b.unitPrice == null ? null : `מחיר ליח׳ ${money(shown(b.unitPrice, b.date))}`,
+        b.unitPrice == null || !(b.pack > 1) ? null : `${money(shown(b.unitPrice * b.pack, b.date))} לאריזה`].filter(Boolean).join(' · ');
       return [h(b.orderNumber ? 'div' : 'a', { class: 'row', href: b.orderNumber ? null : `#/doc/${b.documentId}` },
         h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, displayDate(b.date) ?? '—'), h('div', { class: 'muted' }, sub)),
         h('div', { class: 'amount' }, money(shown(b.amount, b.date)))),
@@ -3348,7 +3416,7 @@ async function loadPending() {
     const commands = await driveList("appProperties has { key='role' and value='command' } and trashed=false", 'id,appProperties');
     state.commands = new Map();
     await Promise.all(commands.map(async (c) => {
-      try { const o = await (await drive(`${DRIVE}/${c.id}?alt=media`)).json(); state.commands.set(o.file, { id: c.id, action: o.action, nick: o.nick, target: o.target, inPlaceOf: o.inPlaceOf }); } catch { /* skip */ }
+      try { const o = await (await drive(`${DRIVE}/${c.id}?alt=media`)).json(); state.commands.set(o.file, { id: c.id, action: o.action, nick: o.nick, target: o.target, inPlaceOf: o.inPlaceOf, pack: o.pack }); } catch { /* skip */ }
     }));
     render();
   } catch (e) {

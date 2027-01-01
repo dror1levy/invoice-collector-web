@@ -1423,3 +1423,6 @@ select.op-who.none { background: none; border-bottom: 1px dashed #9AA0AE; } .op-
 .past-repeat { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .past-repeat:disabled { cursor: default; color: inherit; opacity: 1; }
 .past-short { color: var(--danger, #8C1D18); font-weight: 600; white-space: nowrap; }
 .past-back { display: inline-block; padding: 6px 0; font-size: 15px; } .past-say { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; } .past-say .pill { font-size: 16px; }
+/* What a pack and a unit of it cost, side by side (owner, 2027-01-01). */
+.pack-costs { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.pack-from { font-size: 12px; display: flex; align-items: center; gap: 8px; }

@@ -1,7 +1,7 @@
 // A supplier's orders, all of them (owner, 2027-01-01), as the phone's core/OrderHistory.kt: what was
 // ordered, what came of it and what goes missing. Pure functions over the goods receipt (receiving.js).
-import { dayOf, gotOf, receiving } from './receiving.js?v=212';
-import { normalize } from './orders.js?v=212';
+import { dayOf, gotOf, receiving } from './receiving.js?v=213';
+import { normalize } from './orders.js?v=213';
 
 /** An order is on its way this long; one nobody marked since is not known to have come. */
 const ON_WAY_DAYS = 14;
