@@ -1,23 +1,23 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=210';
-import { Data } from './data.js?v=210';
-import { timeChart } from './charts.js?v=210';
-import * as M from './money.js?v=210';
-import { account, matchAll, merge, parseStatement } from './card.js?v=210';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=210';
-import * as S from './orders.js?v=210';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=210';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=210';
-import * as Pay from './pay.js?v=210';
-import * as R from './rises.js?v=210';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=210';
-import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=210';
-import { drawOrder } from './orderpic.js?v=210';
+import { CONFIG } from './config.js?v=211';
+import { Data } from './data.js?v=211';
+import { timeChart } from './charts.js?v=211';
+import * as M from './money.js?v=211';
+import { account, matchAll, merge, parseStatement } from './card.js?v=211';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=211';
+import * as S from './orders.js?v=211';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=211';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=211';
+import * as Pay from './pay.js?v=211';
+import * as R from './rises.js?v=211';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=211';
+import { byHand, isSized, lineOf, markOf, openReport, rowsOf, siblings, sizeLines } from './rows.js?v=211';
+import { drawOrder } from './orderpic.js?v=211';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat,
-} from './logic.js?v=210';
+} from './logic.js?v=211';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -2403,7 +2403,9 @@ function productTop(sp) {
   return card(null, h('div', { class: 'stack tight' },
     // The product's edit mode (owner, 2026-12-18): its price to the customer is changed there.
     s.owner ? h('div', { class: 'spec-edit-row' }, h('button', { class: 'button primary', type: 'button', onclick: () => productEditDialog(sp) }, oicon('edit'), 'עריכה')) : null,
-    sp.image ? h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' }) : null,
+    // A click opens it larger (owner, 2027-01-01).
+    sp.image ? h('button', { class: 'spec-zoom', type: 'button', 'aria-label': 'הגדלת התמונה', onclick: () => showProductPicture(sp.image, stockShown(sp)) },
+      h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' })) : null,
     sizes.length ? h('div', { class: 'prod-sizes' }, sizeLines(s.attrTypes, sizes).map((l) => h('div', { class: 'prod-size-line' }, l.title ? h('span', { class: 'muted small' }, l.title) : null,
       h('div', { class: 'chips' }, l.chips.map(({ p: x, label }) => { const r = openReport(s, x);
         return h('button', { type: 'button', class: ['chip', x.id === p.id ? 'on' : '', r ? r.level : ''].filter(Boolean).join(' '), 'aria-pressed': x.id === p.id ? 'true' : 'false',
@@ -2419,6 +2421,27 @@ function productTop(sp) {
       : way ? h('div', { class: 'ord-in-order' }, way.message)
       : h('button', { class: 'button primary ord-add', type: 'button', onclick: (e) => { e.currentTarget.disabled = true; ordChange('report', { pid: p.id, level: 'low', qty: p.lastQty }); } }, oicon('cart', 22), 'הוסף להזמנה'),
     ord.error ? h('p', { class: 'error small' }, ord.error) : null));
+}
+
+/**
+ * A product's picture large, on a white card over the dimmed page, with its name. Dragging it up, a click
+ * outside it, the X, Escape or "back" return to the page (owner, 2027-01-01).
+ */
+function showProductPicture(src, name) {
+  const close = () => dlg.close();
+  const img = h('img', { src, alt: name, draggable: 'false' });
+  const dlg = h('dialog', { class: 'picture-large', 'aria-label': name, onclick: (e) => { if (e.target !== img) close(); } },
+    img, h('p', {}, name), h('button', { class: 'close', type: 'button', 'aria-label': 'סגור' }, '✕'));
+  let from = null, by = 0;
+  img.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; from = e.clientY; by = 0; img.setPointerCapture(e.pointerId); img.style.transition = 'none'; });
+  img.addEventListener('pointermove', (e) => { if (from == null || !e.isPrimary) return; by = e.clientY - from; img.style.transform = `translateY(${by < 0 ? by : by / 4}px)`; });
+  // Let go too early, it slides back; a second finger (a pinch) takes the drag over.
+  const drop = (e) => { if (from == null) return; from = null; if (e.type === 'pointerup' && by < -64) return close(); img.style.transition = ''; img.style.transform = ''; };
+  for (const t of ['pointerup', 'pointercancel']) img.addEventListener(t, drop);
+  dlg.addEventListener('close', () => { dlg.remove(); removeEventListener('hashchange', close); });
+  addEventListener('hashchange', close);
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 /** One price to the customer for a whole line, set at once (cloud/stock/catalog.js linePrice). */
