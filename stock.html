@@ -2871,7 +2871,7 @@
       const editing = !!p && s.cardEdit === p.id;
       // The owner edits every product: its attributes are set there (owner, 2026-12-20).
       const canEdit = !!p && (ownPhoto(p.image) || hasCode(p) || p.price > 0 || !!p.ask || !!s.data.me.owner);
-      const grid = sibs.length ? attrGrid(sibs, p, (x) => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level, form: o.form }; render(); } }) : null;
+      const grid = sibs.length ? attrGrid(sibs, p, (x) => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level, form: o.form }; sheetRedraw(); } }) : null;
       const swatch = (x) => x.swatches?.[0] ?? colorsOf(`${x.name} ${x.nick ?? ''}`)[0]?.[0];
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
@@ -2928,7 +2928,7 @@
           // With attributes, the series as a grid of them instead (owner, 2026-12-20).
           grid ?? (sibs.length ? h('div', { class: 'vars' }, sibs.map((x) => {
             const c = swatch(x);
-            return h('button', { class: 'var' + (x.id === p.id ? ' on' : ''), onclick: () => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level, form: o.form }; render(); } } },
+            return h('button', { class: 'var' + (x.id === p.id ? ' on' : ''), onclick: () => { if (x.id !== p.id) { s.open = { pid: x.id, level: o.level, form: o.form }; sheetRedraw(); } } },
               c ? h('i', { class: c === 'camo' ? 'camo' : null, style: c === 'camo' ? null : `background:${c}` }) : null, variantOf(x),
               openReport(x.id) ? h('span', { class: 'r', title: 'כבר דווח' }) : null);
           })) : null),
@@ -5924,8 +5924,8 @@
             t.state ? h('i', { class: `tstate ${t.status}`, style: 'font-style:normal' }, taskState(t.status)) : null,
             t.notes?.length ? (t.notes.length === 1 ? 'הערה אחת' : `${t.notes.length} הערות`) : null) : null), picThumb(t.photos));
     }
-    /** Draws the open task again where it was scrolled to. */
-    function taskRedraw() {
+    /** Draws the open sheet again where it was scrolled to. */
+    function sheetRedraw() {
       const at = document.querySelector('.sheet')?.scrollTop ?? 0;
       render();
       requestAnimationFrame(() => { const el = document.querySelector('.sheet'); if (el) el.scrollTop = at; });
@@ -5947,7 +5947,7 @@
           photoStrip(t.photos),
           stateButtons(t.status, async (v) => {
             if (t.status !== v && await taskCall('taskStatus', { id: t.id, status: v })) toast(`הסטטוס: ${taskState(v)}`);
-            taskRedraw();
+            sheetRedraw();
           }),
           h('div', { class: 'log' },
             t.state ? h('div', {}, h('b', {}, `${taskState(t.status)}: `), `${who(t.state)}, ${whenText(t.state.at)}`) : null,
@@ -5964,7 +5964,7 @@
           h('button', { class: 'primary', onclick: async () => {
             const text = noteIn.value.trim();
             if (!text) { noteIn.focus(); toast('כתוב הערה'); return; }
-            if (await taskCall('taskNote', { id: t.id, text })) { ts.text = ''; toast('ההערה נוספה'); taskRedraw(); }
+            if (await taskCall('taskNote', { id: t.id, text })) { ts.text = ''; toast('ההערה נוספה'); sheetRedraw(); }
           } }, 'הוסף הערה'),
           t.canEdit ? h('button', { class: 'ghost', onclick: () => { s.ts = { kind: 'save', id: t.id, was: ts.text }; render(); } }, 'עריכה') : null,
           t.canEdit ? h('button', { class: 'ghost danger', onclick: async () => {

@@ -1,24 +1,24 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=221';
-import { Data } from './data.js?v=221';
-import { timeChart } from './charts.js?v=221';
-import * as M from './money.js?v=221';
-import { account, matchAll, merge, parseStatement } from './card.js?v=221';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=221';
-import * as S from './orders.js?v=221';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=221';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=221';
-import * as Pay from './pay.js?v=221';
-import * as R from './rises.js?v=221';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=221';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=221';
-import { drawOrder } from './orderpic.js?v=221';
-import { cardMarks, rowMarks } from './marks.js?v=221';
+import { CONFIG } from './config.js?v=222';
+import { Data } from './data.js?v=222';
+import { timeChart } from './charts.js?v=222';
+import * as M from './money.js?v=222';
+import { account, matchAll, merge, parseStatement } from './card.js?v=222';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=222';
+import * as S from './orders.js?v=222';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=222';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=222';
+import * as Pay from './pay.js?v=222';
+import * as R from './rises.js?v=222';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=222';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=222';
+import { drawOrder } from './orderpic.js?v=222';
+import { cardMarks, rowMarks } from './marks.js?v=222';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs, packPriceOf, packRule, packsOf,
-} from './logic.js?v=221';
+} from './logic.js?v=222';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -2507,12 +2507,13 @@ function itemView(pid) {
 const pageOf = (p) => itemHref(itemsOf([p])[0]);
 
 /** The sizes, colors or flavors of [p]'s line to click: a table as on the employees' page (owner, 2027-01-01), or buttons for one kind. */
+let sizeSwitch = false;
 function sizePicker(s, p, sizes) {
   const lines = sizeLines(s.attrTypes, sizes), table = sizeTable(s.attrTypes, lines);
   const button = (x, label, says = '') => { const r = openReport(s, x);
     return h('button', { type: 'button', class: ['chip', x.id === p.id ? 'on' : '', r ? r.level : ''].filter(Boolean).join(' '), 'aria-pressed': x.id === p.id ? 'true' : 'false', 'aria-label': says || null,
-      // Another size takes this one's place, so "back" leads to the list.
-      onclick: () => { if (x.id !== p.id) location.replace(pageOf(x)); } }, label ?? (r ? (r.level === 'out' ? 'נגמר' : 'מעט') : '✓'),
+      // Another size takes this one's place, so "back" leads to the list, and the page stays where it is scrolled (owner, 2027-01-02).
+      onclick: () => { if (x.id !== p.id) { sizeSwitch = true; location.replace(pageOf(x)); } } }, label ?? (r ? (r.level === 'out' ? 'נגמר' : 'מעט') : '✓'),
       label && r ? h('small', {}, r.level === 'out' ? 'נגמר' : 'לקראת סיום') : null); };
   if (table) return h('div', { class: 'prod-sizes' }, h('table', { class: 'prod-size-table' },
     h('tr', {}, h('th', {}), table.columns.map((c) => h('th', { scope: 'col' }, ltr(c)))),
@@ -2536,7 +2537,7 @@ function productTop(sp, on = null) {
     s.owner ? h('div', { class: 'spec-edit-row' }, h('button', { class: 'button primary', type: 'button', onclick: () => productEditDialog(sp, on ?? undefined) }, oicon('edit'), 'עריכה')) : null,
     // A click opens it larger (owner, 2027-01-01).
     sp.image ? h('button', { class: 'spec-zoom', type: 'button', 'aria-label': 'הגדלת התמונה', onclick: () => showProductPicture(sp.image, stockShown(sp)) },
-      h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' })) : null,
+      h('img', { class: sizes.length ? 'spec-picture steady' : 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' })) : null,
     cardMarks(p),
     sizes.length ? sizePicker(s, p, sizes) : null,
     consumerPrice(sp, soldByUnit(packOfStock(sp))),
@@ -9171,7 +9172,9 @@ window.addEventListener('hashchange', (e) => {
   if (empPath(location.hash) && !empPath(new URL(e.oldURL).hash)) empEnter();
   // The accountant's screen reads the shared details and the access again (the phone may have changed them).
   if (accPath() && !/^#\/accountant\//.test(new URL(e.oldURL).hash)) { acc.shared = undefined; acc.access = {}; acc.pays = {}; acc.z = {}; acc.zRead = {}; acc.receipts = {}; }
-  render(); window.scrollTo(0, 0);
+  const y = sizeSwitch ? window.scrollY : 0;
+  sizeSwitch = false;
+  render(); window.scrollTo(0, y);
 });
 // Local testing only: http://localhost:<port>/?dev opens a copy of the database next to the page.
 if (['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('dev')) {
