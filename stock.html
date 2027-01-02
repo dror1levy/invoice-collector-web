@@ -206,6 +206,17 @@
       border: 1px solid var(--outline); border-radius: 99px; font-size: 12px; font-weight: 400; color: var(--ink-2); white-space: nowrap; max-width: 14em; overflow: hidden; }
     .ctag span { margin-inline-start: 2px; overflow: hidden; text-overflow: ellipsis; }
     .ctag i { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 1px solid var(--outline); display: inline-block; }
+    /* Made in USA and the lifetime guarantee of a Zippo lighter (owner, 2027-01-02), from marks.js. */
+    .mk-row { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 6px; vertical-align: -2px; white-space: nowrap; }
+    .mk-flag { display: block; flex: none; width: 23px; aspect-ratio: 247 / 130; border-radius: 2px; outline: 1px solid rgba(28,24,36,.18); }
+    .mk-shield { display: block; flex: none; width: 16px; height: 16px; color: #2E7D32; }
+    .mk-card { display: flex; flex-direction: column; gap: 6px; }
+    .mk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mk { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px; border-radius: 14px; background: var(--surface-2); }
+    .mk > div { min-width: 0; display: flex; flex-direction: column; }
+    .mk b { font-size: 14px; line-height: 1.25; } .mk b[dir] { text-align: right; } .mk span { font-size: 12px; line-height: 1.3; color: var(--ink-2); }
+    .mk .mk-flag { width: 46px; border-radius: 3px; } .mk .mk-shield { width: 32px; height: 32px; }
+    .mk-card p { margin: 0 4px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
     /* The price to the customer (owner, 2026-12-18): the only price the employees see. */
     .cprice { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-2, #f4f1ea); border-radius: 14px; padding: 10px 14px; }
     .cprice span { font-weight: 600; font-size: 14px; }
@@ -1131,6 +1142,7 @@
   <script type="module">
     import { PAY_ROWS, cellText } from './pay.js?v=79';
     import { SURE, indexOf as similarIndex, similar } from './similar.js?v=1';
+    import { cardMarks, rowMarks } from './marks.js?v=1';
     // The employees' page (owner, 2026-12-14: no longer only stock): the day's register,
     // reporting a product running low or out, and one's own advances and wages. Each employee opens it with their
     // personal link (#k=...), so every report carries their name. Talks to the "stock" cloud function.
@@ -1318,6 +1330,8 @@
         { id: 'd9', sid: 's1', name: 'Sweet Boost New תפוח אפרסק', nick: 'Sweet 100K (תפוח אפרסק)', codes: ['9780201321067'], cat: 'אידוי', sub: '' },
         { id: 'd10', sid: 's1', name: 'Sweet Boost 60 תות קיווי', nick: 'Sweet 60K (תות קיווי)', codes: ['9780201321043'], cat: 'אידוי', sub: '' },
         { id: 'd11', sid: 's1', name: 'Sweet Boost New תות קיווי', nick: 'Sweet 100K (תות קיווי)', codes: [], cat: 'אידוי', sub: '' },
+        { id: 'd12', sid: 's2', name: 'מצית זיפו שלדים מחובקים', codes: [], cat: 'מוצרי עישון', sub: 'מצתים', price: 249, spec: 'מצית עמיד ברוח עם הדפס שלדים.\nדגם: 49464' },
+        { id: 'd13', sid: 's2', name: 'דלק זיפו 125 מ"ל', codes: [], cat: 'מוצרי עישון', sub: 'מצתים', price: 25 },
       ];
       // A shirt in sizes and colors, and pods by resistance (attributes, owner 2026-12-20).
       for (const [i, [size, color]] of [['S', 'שחור'], ['M', 'שחור'], ['L', 'שחור'], ['XL', 'שחור'], ['M', 'זית'], ['L', 'זית'], ['3XL', 'שחור']].entries())
@@ -2315,7 +2329,7 @@
       // barcode waits for its product: then a tap on the row ties it.
       return h('div', { class: 'item', role: 'button', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
         img ? h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy' }) : null,
-        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : p.ask ? [h('span', { class: 'cp na' }, `${shekels(p.ask.price)} לא אושר`), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
+        h('div', { class: 't' }, h('div', { class: 'name' }, shown(p), colorTagView(p), rowMarks(p), codeMark(p)), h('div', { class: 'meta' }, p.price > 0 ? [h('span', { class: 'cp' }, shekels(p.price)), ' · '] : p.ask ? [h('span', { class: 'cp na' }, `${shekels(p.ask.price)} לא אושר`), ' · '] : null, [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · '))),
         r ? h('span', { class: `pill ${r.level}` }, levelText(r.level)) : s.linking ? null : onWay(p) ? h('span', { class: 'pill ord' }, 'הוזמן') : quickLevels(p));
     }
 
@@ -2862,6 +2876,7 @@
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
         productPhoto(p),
+        cardMarks(p),
         editing && s.data.me.owner ? attrEditor(p) : null,
         // Its price to the customer, set by the owner (owner, 2026-12-18): the one price shown here.
         priceBox(p),

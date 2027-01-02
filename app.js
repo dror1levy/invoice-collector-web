@@ -1,23 +1,24 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=218';
-import { Data } from './data.js?v=218';
-import { timeChart } from './charts.js?v=218';
-import * as M from './money.js?v=218';
-import { account, matchAll, merge, parseStatement } from './card.js?v=218';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=218';
-import * as S from './orders.js?v=218';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=218';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=218';
-import * as Pay from './pay.js?v=218';
-import * as R from './rises.js?v=218';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=218';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=218';
-import { drawOrder } from './orderpic.js?v=218';
+import { CONFIG } from './config.js?v=219';
+import { Data } from './data.js?v=219';
+import { timeChart } from './charts.js?v=219';
+import * as M from './money.js?v=219';
+import { account, matchAll, merge, parseStatement } from './card.js?v=219';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=219';
+import * as S from './orders.js?v=219';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=219';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=219';
+import * as Pay from './pay.js?v=219';
+import * as R from './rises.js?v=219';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=219';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=219';
+import { drawOrder } from './orderpic.js?v=219';
+import { cardMarks, rowMarks } from './marks.js?v=219';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs, packPriceOf, packRule, packsOf,
-} from './logic.js?v=218';
+} from './logic.js?v=219';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -1263,7 +1264,7 @@ function itemRow(r, ofSupplier = false) {
   return h('a', { class: 'row prod-row', href: itemHref(it) },
     it.shared?.image ? h('img', { class: 'thumb', src: it.shared.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
     h('div', { class: 'row-main grow' },
-      h('div', { class: 'row-title' }, r.name, r.isModel ? null : colorTagView(it.bought ? colorOf(it.groupId, it.bought) : S.productColorTag(it.shared))),
+      h('div', { class: 'row-title' }, r.name, r.isModel ? null : colorTagView(it.bought ? colorOf(it.groupId, it.bought) : S.productColorTag(it.shared)), r.isModel ? null : rowMarks(it.shared ?? it.bought)),
       h('div', { class: 'muted' }, [ofSupplier ? null : r.suppliers.join(', '), r.isModel ? `${r.items.length} מידות וצבעים` : null,
         r.purchases ? `${r.purchases} קניות · סה״כ ${qty(r.quantity)} יח׳` : null].filter(Boolean).join(' · ')),
       mark.missing.length || mark.onWay.length ? h('div', { class: 'prod-marks' },
@@ -2536,6 +2537,7 @@ function productTop(sp, on = null) {
     // A click opens it larger (owner, 2027-01-01).
     sp.image ? h('button', { class: 'spec-zoom', type: 'button', 'aria-label': 'הגדלת התמונה', onclick: () => showProductPicture(sp.image, stockShown(sp)) },
       h('img', { class: 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' })) : null,
+    cardMarks(p),
     sizes.length ? sizePicker(s, p, sizes) : null,
     consumerPrice(sp, soldByUnit(packOfStock(sp))),
     line.length > 1 ? h('div', { class: 'consumer-price' }, h('span', { class: 'cp-label' }, `מחיר לכל הקו · ${line.length} מוצרים`),

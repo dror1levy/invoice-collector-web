@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf } from './orders.js?v=218';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=218';
+import { stateOf } from './orders.js?v=219';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=219';
 
 const attrTypes = [{ name: 'מידה', values: ['S', 'M', 'L', '3XL'] }, { name: 'צבע', values: ['שחור', 'זית'] }];
 const size = (id, s, x = {}) => ({ id, sid: '36', name: `GN ANGEL ${s}`, nick: 'מעיל ANGEL', series: 'מעיל ANGEL', cat: 'ציוד', attrs: { 'מידה': s, 'צבע': 'שחור' }, ...x });
