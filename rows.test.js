@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf } from './orders.js?v=222';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=222';
+import { stateOf } from './orders.js?v=223';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=223';
 
 const attrTypes = [{ name: 'מידה', values: ['S', 'M', 'L', '3XL'] }, { name: 'צבע', values: ['שחור', 'זית'] }];
 const size = (id, s, x = {}) => ({ id, sid: '36', name: `GN ANGEL ${s}`, nick: 'מעיל ANGEL', series: 'מעיל ANGEL', cat: 'ציוד', attrs: { 'מידה': s, 'צבע': 'שחור' }, ...x });
@@ -70,5 +70,9 @@ test('a size added by hand is offered for the invoice\'s product that says it, a
   assert.deepEqual(similarByHand(s, 'GN ANGEL XXXL - 87088 שחור', c).map((p) => p.id), ['m:3']);
   assert.deepEqual(similarByHand(s, 'GN ANGEL XXXL - 87088 זית', c), []);
   assert.deepEqual(similarByHand(s, 'פנס ראש נטען USB', c).map((p) => p.id), ['m:f']);
+  // The invoice's very barcode, whatever its name.
+  const coded = { ...c[2], codes: ['7350115295857'] };
+  assert.deepEqual(similarByHand(s, 'WHITE ALL Hit', [c[0], coded], 3, '7350115295857').map((p) => p.id), ['m:f']);
+  assert.deepEqual(similarByHand(s, 'WHITE ALL Hit', [c[0], coded], 3, '12'), []);
   assert.deepEqual(c.filter((p) => foundByHand(s, p, 'חורף 3xl')).map((p) => p.id), ['m:3']);
 });

@@ -11,8 +11,8 @@
 // An invoice that answers no order opens a delivery by itself (owner, 2027-01-01: ordered by phone or on
 // WhatsApp): it is counted by the invoice, and what was ordered stays empty until the owner fills it in. A supplier
 // that is switched off has no goods receipt, but for those the owner opens by hand.
-import { packsOf, unitsOf } from './logic.js?v=222';
-import { normalize, root, shown, shortName } from './orders.js?v=222';
+import { packsOf, unitsOf } from './logic.js?v=223';
+import { normalize, root, shown, shortName } from './orders.js?v=223';
 
 /** How far back the orders are read and compared. */
 export const RECEIVING_DAYS = 90;

@@ -148,10 +148,17 @@ export function productKey(description, sku) {
   return code.length >= 3 ? 'sku:' + code : 'name:' + normalizeProduct(description);
 }
 
+/** A maker's barcode of 12 to 14 digits, its last one (the check digit) right: not a supplier's own number, nor one misread. As on the phone. */
+export const isBarcode = (code) => /^\d{12,14}$/.test(code) && [...code].reverse().reduce((t, c, i) => t + c * (i % 2 ? 3 : 1), 0) % 10 === 0;
+/** Whether [code] is the barcode [real] with one digit misread. */
+const misread = (code, real) => code.length === real.length && isBarcode(real) && !isBarcode(code) && [...code].filter((c, i) => c !== real[i]).length === 1;
+
 /**
  * Products a supplier renumbered (as ProductCatalog.mergeRenumbered on the phone): the same name
  * under an old catalog number and then a new one are one product when they never share an invoice
- * and one stopped before the other started. [lines]: "group\0key" → rows. Returns
+ * and one stopped before the other started. Two real barcodes ([isBarcode]) stay apart: צפניה ברזילי
+ * prints "WHITE ALL Hit" for every flavor (owner, 2027-01-02); one read with a wrong digit joins the
+ * one it was meant to be. [lines]: "group\0key" → rows. Returns
  * "group\0newest key" → {list, former: older keys}.
  */
 function mergeRenumbered(lines) {
@@ -168,10 +175,18 @@ function mergeRenumbered(lines) {
     let merged = same;
     if (same.length > 1 && same.every((x) => x.keys[0].startsWith('sku:'))) {
       merged = [];
+      // Each number's barcode, one digit misread put right by another of the name; null: no barcode.
+      const numbers = same.map((x) => x.keys[0].slice(4));
+      const barcode = new Map(numbers.map((n) => [n, (isBarcode(n) ? n : numbers.find((r) => misread(n, r)))?.replace(/^0+/, '') ?? null]));
+      const codes = (x) => x.keys.map((k) => barcode.get(k.slice(4))).filter(Boolean);
       for (const x of [...same].sort((a, b) => a.first.localeCompare(b.first))) {
-        const prev = merged.at(-1);
-        if (prev && prev.last <= x.first && ![...x.docs].some((d) => prev.docs.has(d))) {
-          merged[merged.length - 1] = { ...x, keys: [...x.keys, ...prev.keys], rows: [...prev.rows, ...x.rows], first: prev.first, docs: new Set([...prev.docs, ...x.docs]) };
+        const [code] = codes(x);
+        const fits = (y) => y.last <= x.first && ![...x.docs].some((d) => y.docs.has(d)) && (!code || codes(y).every((c) => c === code));
+        let at = code ? merged.findLastIndex((y) => codes(y).includes(code) && fits(y)) : -1;
+        if (at < 0 && merged.length && fits(merged.at(-1))) at = merged.length - 1;
+        if (at >= 0) {
+          const prev = merged[at];
+          merged[at] = { ...x, keys: [...x.keys, ...prev.keys], rows: [...prev.rows, ...x.rows], first: prev.first, docs: new Set([...prev.docs, ...x.docs]) };
         } else merged.push(x);
       }
     }

@@ -1,24 +1,24 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=222';
-import { Data } from './data.js?v=222';
-import { timeChart } from './charts.js?v=222';
-import * as M from './money.js?v=222';
-import { account, matchAll, merge, parseStatement } from './card.js?v=222';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=222';
-import * as S from './orders.js?v=222';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=222';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=222';
-import * as Pay from './pay.js?v=222';
-import * as R from './rises.js?v=222';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=222';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=222';
-import { drawOrder } from './orderpic.js?v=222';
-import { cardMarks, rowMarks } from './marks.js?v=222';
+import { CONFIG } from './config.js?v=223';
+import { Data } from './data.js?v=223';
+import { timeChart } from './charts.js?v=223';
+import * as M from './money.js?v=223';
+import { account, matchAll, merge, parseStatement } from './card.js?v=223';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=223';
+import * as S from './orders.js?v=223';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=223';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=223';
+import * as Pay from './pay.js?v=223';
+import * as R from './rises.js?v=223';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=223';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=223';
+import { drawOrder } from './orderpic.js?v=223';
+import { cardMarks, rowMarks } from './marks.js?v=223';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs, packPriceOf, packRule, packsOf,
-} from './logic.js?v=222';
+} from './logic.js?v=223';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -2347,7 +2347,7 @@ function pendingProductCard(s, p, signedIn) {
     h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'button', disabled: !signedIn || null, onclick: () => send('product_approve', { nick: '', inPlaceOf: hand.id, ...packSent() }) }, 'צרף למוצר הזה')));
     return box;
   }
-  const similar = similarProducts(p, s.products, (o) => nameOf(s.groupId, o)), mayBe = list ? similarByHand(list, p.name, own) : [];
+  const similar = similarProducts(p, s.products, (o) => nameOf(s.groupId, o)), mayBe = list ? similarByHand(list, p.name, own, 3, p.sku) : [];
   if (similar.length || mayBe.length) add(h('div', { class: 'field-label' }, 'אולי זה אחד מהמוצרים הקיימים:'), mayBe.map(ownCandidate), similar.map(candidate));
   if (s.products.length || own.length) {
     const results = h('div', {});

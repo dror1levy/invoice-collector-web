@@ -4,8 +4,8 @@
 //
 // An item is one product: {bought: as the invoices know it, shared: as the shared list does (a product
 // of S.stateOf), name, supplier, groupId}; one of the two may be null. One added by hand is on no invoice.
-import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=222';
-import { matcherScore, matcherWords } from './logic.js?v=222';
+import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=223';
+import { matcherScore, matcherWords } from './logic.js?v=223';
 
 /** The model [p] is a size or color of; null for a product with none: flavors stay a row each. */
 const modelOf = (p) => (p?.attrVals?.length && p.series ? `${p.series}|${p.cat}` : null);
@@ -125,9 +125,13 @@ export const handMade = (s, sid) => byHand(s, String(sid), new Set(), true);
 /**
  * Those of [candidates] the invoice's [name] may be, the likeliest first. A size or a color only when
  * the name says it, by the words of its whole line: the invoice writes "HALF ZIPPER 38", the size
- * added is "חולצת מיקרופליס (38)", and its other sizes know both.
+ * added is "חולצת מיקרופליס (38)", and its other sizes know both. One with the invoice's very barcode
+ * ([code]) is it, whatever its name (owner, 2027-01-02: "WHITE ALL Hit" is every flavor).
  */
-export function similarByHand(s, name, candidates, limit = 3) {
+export function similarByHand(s, name, candidates, limit = 3, code = null) {
+  const digits = (c) => String(c ?? '').replace(/\D/g, ''), bare = (c) => digits(c).replace(/^0+/, '');
+  const very = digits(code).length < 6 ? [] : candidates.filter((p) => p.codes?.some((c) => bare(c) === bare(code)));
+  if (very.length) return very.slice(0, limit);
   const said = wordsIn(name), values = s.attrTypes.flatMap((t) => t.values).map(canon);
   const own = [...new Set(said.filter((w) => !/\d/.test(w) && !values.some((v) => says(w, v))))];
   const score = (p) => {

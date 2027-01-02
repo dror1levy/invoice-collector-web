@@ -44,3 +44,21 @@ test('a box sold whole whose name gives the count: what one of it costs', () => 
   assert.equal(p.lastPrice, 10);
   assert.deepEqual(costsAs(p, p.packRule), { unit: 0.4, pack: 10, units: 25 });
 });
+
+// The same cases as on the phone (ProductCatalogTest).
+const line = (doc, invoiceDate, sku, description = 'WHITE ALL Hit') => ({ groupId: 1, groupTitle: 'S', documentId: doc, invoiceDate, description, sku, quantity: 10, unitPrice: 12, lineTotal: null });
+const bought = (rows) => Object.fromEntries(buildCatalog(rows, [])[0].products.map((p) => [p.key.slice(4), [p.formerKeys.map((k) => k.slice(4)), p.purchases.length]]));
+
+test('flavors of one printed name stay apart by their barcodes', () => {
+  assert.deepEqual(bought([line(1, '2026-02-11', '7350115295857'), line(2, '2026-05-13', '7350115295895'), line(2, '2026-05-13', '7350115295970'),
+    line(2, '2026-05-13', '7350115295819'), line(3, '2026-06-24', '7350115295932'), line(4, '2026-08-19', '7350115295932')]),
+  { 7350115295857: [[], 1], 7350115295895: [[], 1], 7350115295970: [[], 1], 7350115295819: [[], 1], 7350115295932: [[], 2] });
+});
+
+test('a misread barcode joins the one it was meant to be, an old number its new one', () => {
+  assert.deepEqual(bought([line(1, '2026-02-25', '5907371223489'), line(2, '2026-11-25', '5907371223449')]), { 5907371223449: [['5907371223489'], 2] });
+  assert.deepEqual(bought([line(1, '2026-02-25', '5907371223489'), line(2, '2026-05-25', '7350115295932'), line(3, '2026-11-25', '5907371223449')]),
+    { 5907371223449: [['5907371223489'], 2], 7350115295932: [[], 1] });
+  assert.deepEqual(bought([line(1, '2025-10-01', '12744'), line(2, '2026-06-04', '6932467663013')]), { 6932467663013: [['12744'], 2] });
+  assert.equal(Object.keys(bought([line(1, '2026-01-01', '036000291452'), line(2, '2026-02-01', '0036000291452')])).length, 1);
+});
