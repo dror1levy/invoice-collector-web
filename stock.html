@@ -932,6 +932,36 @@
     .achips button { width: auto; min-height: 32px; padding: 4px 12px; border-radius: 99px; }
     .alegend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
     .alegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 4px; vertical-align: -1px; }
+    /* A line of many products as a board of pictures (owner, 2027-01-02). */
+    .board { gap: 14px; }
+    .board > h2 { font-size: 22px; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+    .board section { display: grid; gap: 10px; }
+    .board h3 { font-size: 16px; font-weight: 800; margin: 4px 0 0; }
+    .board h3 i, .bseg i { font-style: normal; font-weight: 400; margin-inline-start: 6px; }
+    .bprice { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+    .bprice b { font-size: 20px; font-weight: 800; }
+    .bprice > span { font-size: 14px; color: var(--ink-2); }
+    .bprice > button { margin-inline-start: auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--pt); color: var(--k); font-size: 14px; font-weight: 700; }
+    .bprice small { flex-basis: 100%; font-size: 12px; }
+    .bseg { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border-radius: 99px; padding: 4px; }
+    .bseg button { border: 0; background: none; border-radius: 99px; min-height: 44px; font-weight: 700; }
+    .bseg button.on { background: var(--k); color: var(--y); }
+    .bgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
+    .bcell { display: grid; gap: 6px; align-content: start; border: 0; background: none; padding: 0; text-align: center; }
+    .bcell b { font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+    .bpic { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+    .bpic img { position: absolute; inset: 6%; width: 88%; height: 88%; object-fit: contain; }
+    .bpic.no { background: var(--surface-2); color: #756B5C; box-shadow: none; }
+    .bpic .off { display: grid; justify-items: center; gap: 2px; font-size: 12px; }
+    .bpic .off svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .bpic em { position: absolute; inset-inline: 0; bottom: 0; font-style: normal; font-size: 13px; font-weight: 800; padding: 3px 0; }
+    .bcell.out .bpic { box-shadow: 0 0 0 3px var(--danger); } .bcell.out em { background: var(--danger); color: #fff; }
+    .bcell.low .bpic { box-shadow: 0 0 0 3px var(--y); } .bcell.low em { background: var(--y); color: var(--k); }
+    .bcell.way em { background: var(--k); color: var(--c); }
+    .sheet.bquick { text-align: center; }
+    .sheet.bquick .big { height: min(200px, 28vh); max-width: 100%; object-fit: contain; margin: 0 auto; }
+    .sheet.bquick h3 { font-size: 22px; }
+    .sheet.bquick .sub { margin-top: -6px; }
     .aedit { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 12px; }
     .aedit .at { font-size: 13px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
     /* A customer's request from a scanned product: its name, a chip row a kind, which kind of request it is. */
@@ -1894,11 +1924,12 @@
     }
 
     /** Products matching every word: in a name, other name or code; a word of 4+ letters may have one typo. */
-    function search(query) {
+    /** In all the products, or only [among]. */
+    function search(query, among = s.data.products) {
       const words = norm(query).split(' ').filter(Boolean);
       if (!words.length) return [];
       const out = [];
-      for (const p of s.data.products) {
+      for (const p of among) {
         const hv = hay(p);
         let score = 0, fuzzy = false;
         for (const w of words) {
@@ -2431,11 +2462,13 @@
     }
 
     function browse() {
+      boardOn = false;
       const cats = [...(s.data.categories ?? []).map((c) => c.name)];
       const counts = new Map();
       for (const p of visible()) counts.set(catOf(p), (counts.get(catOf(p)) ?? 0) + 1);
       if (counts.has(OTHER)) cats.push(OTHER);
-      const back = (label, fn) => h('button', { onclick: fn }, label);
+      // Out of a board, what was searched in its line goes too.
+      const back = (label, fn) => h('button', { onclick: () => { if (boardOn) s.query = ''; fn(); } }, label);
       if (!s.cat) {
         const kinds = h('div', { class: 'kinds' }, KINDS.map(([label], i) =>
           h('button', { class: (s.kind ?? 0) === i ? 'on' : null, onclick: () => { s.kind = i; render(); } }, label)));
@@ -2485,6 +2518,7 @@
           h('b', {}, label), h('span', {}, `${oneEach(items).length} מוצרים`), reportedTag(reportedOf(items)));
       };
       if (here) {
+        if (isBoard(here.items)) return board(trail(toSub, famStep.length ? '›' : null, famStep.slice(0, 1)), here.label, [{ label: '', items: here.items }]);
         return h('div', { class: 'card' }, trail(toSub, '›', famStep, h('b', {}, here.label)),
           linePriceBar(here.items, here.label),
           // By its attributes at a glance (owner, 2026-12-20): what is out in which size and color.
@@ -2494,6 +2528,7 @@
       if (fam) {
         // Products whose series is the family's own name ("רצועות לנשק") sit loose under its folders (owner, 2026-12-05).
         const own = fam.series.filter((g) => g.label === fam.label), folders = fam.series.filter((g) => g.label !== fam.label);
+        if (isAreas(folders)) return board(trail(toSub), fam.label, [...inOrder(folders).map((g) => ({ label: g.label, items: g.items })), ...(own.length ? [{ label: 'אחר', items: own.flatMap((g) => g.items) }] : [])]);
         return h('div', { class: 'card' }, trail(toSub, '›', h('b', {}, fam.label)),
           h('div', { class: 'grid tiles' }, folders.map((g) => tile(g.label, g.items, () => pick({ family: fam.key, key: g.key })))),
           oneEach(own.flatMap((g) => g.items)).sort(bySize).map((p) => productRow(p, 'browse', fam.label)));
@@ -2510,9 +2545,115 @@
       }
       // A sub-category holding one line only ("TESLA 80K"): its price is set here too.
       const one = [...new Set(list.map((p) => p.series ?? ''))];
+      if (one.length === 1 && one[0] && isBoard(list)) return board(head, one[0], [{ label: '', items: list }]);
       return h('div', { class: 'card' }, head, one.length === 1 && one[0] ? linePriceBar(list, one[0]) : null,
         one.length === 1 && one[0] ? attrGrid(oneEach(list), null, (x) => openProduct(x, 'browse')) : null,
         oneEach(list).sort((a, b) => shown(a).localeCompare(shown(b), 'he')).map((p) => productRow(p, 'browse')));
+    }
+
+    // --- a board of pictures (owner, 2027-01-02) ------------------------------------------------------
+    // A line of many products (the pins, a snus's flavors) reads by its pictures: three a row, each product once,
+    // what is missing marked on its picture. A small line keeps its rows, and one of two kinds (size and color,
+    // flavor and strength) its table.
+    const BOARD_FROM = 11;
+    /** Set while browse() shows a board: the search on top then looks in its line only. */
+    let boardOn = false;
+    const isBoard = (items) => oneEach(items).length >= BOARD_FROM && kindsOf(items).length <= 1;
+    /** A family's series as areas of one board (regular and camouflage berets): all of one kind of attribute, the same one. */
+    function isAreas(folders) {
+      const kinds = folders.map((g) => kindsOf(g.items));
+      return folders.length > 1 && kinds.every((k) => k.length === 1 && k[0].name === kinds[0][0].name)
+        && oneEach(folders.flatMap((g) => g.items)).length >= BOARD_FROM;
+    }
+    /** Areas as their kind's values are ordered, the first value of each deciding. */
+    function inOrder(folders) {
+      const first = (g) => { const [k] = kindsOf(g.items); return k.values.indexOf(k.here[0]); };
+      return [...folders].sort((a, b) => first(a) - first(b));
+    }
+    /** What tells each of [items] from the others: its attribute, else its variant without the words they all start with. */
+    function boardNames(items) {
+      const names = new Map(items.map((p) => [p, p.attrVals?.length ? p.attrVals.join(' · ') : variantOf(p)]));
+      const words = items.filter((p) => !p.attrVals?.length).map((p) => names.get(p).split(' '));
+      let n = 0;
+      while (words.length > 1 && words.every((w) => w.length > n + 1 && w[n].toLowerCase() === words[0][n].toLowerCase())) n++;
+      if (n) for (const p of items) if (!p.attrVals?.length) names.set(p, names.get(p).split(' ').slice(n).join(' ').replace(/^[-–·]\s*/, ''));
+      return names;
+    }
+
+    /** The board of the line [label]: [areas] are {label, items}, each under its heading when there are several. */
+    function board(crumbs, label, areas) {
+      boardOn = true;
+      const q = s.query.trim(), all = areas.flatMap((a) => a.items), each = oneEach(all);
+      const names = boardNames(each), missing = each.filter((p) => openReport(p.id));
+      const onlyMissing = !q && s.boardMiss === label && missing.length > 0;
+      const found = q ? new Set(search(q, each).map((x) => x.p)) : null;
+      const word = norm(q);
+      const shows = (p) => found ? found.has(p) || norm(names.get(p)).includes(word) : !onlyMissing || missing.includes(p);
+      // Those with a picture first.
+      const cells = (items) => items.filter(shows).sort((a, b) => !!b.image - !!a.image || bySize(a, b));
+      const cell = (p) => {
+        const r = openReport(p.id), way = !r && onWay(p), mark = r ? levelText(r.level) : way ? 'הוזמן' : '';
+        return h('button', { class: 'bcell ' + (r ? r.level : way ? 'way' : ''), 'aria-label': [shown(p), mark].filter(Boolean).join(' · '),
+          // Ordered already, or a barcode waiting for its product: the whole card, which says so.
+          onclick: () => { if (s.linking || way) { openProduct(p, 'browse'); return; } s.open = { pid: p.id, quick: names.get(p) }; render(); } },
+          h('span', { class: 'bpic' + (p.image ? '' : ' no') },
+            p.image ? h('img', { src: p.image, alt: '', loading: 'lazy' }) : h('span', { class: 'off' }, h('span', { html: PHOTO_ICON }), 'אין תמונה'),
+            mark ? h('em', {}, r?.level === 'low' ? 'מעט' : mark) : null),
+          h('b', {}, names.get(p)));
+      };
+      const grid = (items) => h('div', { class: 'bgrid' }, items.map(cell));
+      // One price for the whole board; areas of different prices each have their own.
+      const several = areas.length > 1 && !(all.every((p) => p.price > 0) && new Set(all.map((p) => p.price)).size === 1);
+      const show = (v) => { s.boardMiss = v; render(); };
+      const list = q ? cells(each) : null;
+      return h('div', { class: 'card board' }, crumbs, h('h2', {}, label),
+        several ? null : linePriceBar(all, label, true),
+        q ? h('div', { class: 'muted' }, list.length ? `${list.length} מתוך ${each.length} מוצרים` : `לא נמצא "${q}" ב${label}`)
+          : missing.length ? h('div', { class: 'bseg' },
+            h('button', { class: onlyMissing ? null : 'on', onclick: () => show(null) }, 'הכל', h('i', {}, each.length)),
+            h('button', { class: onlyMissing ? 'on' : null, onclick: () => show(label) }, 'חסרים', h('i', {}, missing.length))) : null,
+        q ? [list.length ? grid(list) : null,
+          h('button', { class: 'link', onclick: () => { s.cat = null; s.sub = null; s.model = null; render(); scrollTo(0, 0); } }, `חפש "${q}" בכל המוצרים`)]
+          : areas.length === 1 ? grid(cells(each))
+            : areas.map((a) => {
+              const items = cells(oneEach(a.items));
+              return items.length ? h('section', {}, h('h3', {}, a.label, h('i', {}, items.length)),
+                several && !onlyMissing ? linePriceBar(a.items, a.label, true) : null, grid(items)) : null;
+            }));
+    }
+
+    /** A product tapped on a board: its picture, large, and the two levels, each a report at one tap. */
+    function quickSheet(p, name) {
+      const r = openReport(p.id);
+      const close = () => { s.open = null; render(); };
+      const report = async (level) => {
+        if (s.busy) return;
+        if (r?.level === level) { close(); return; }
+        s.busy = true;
+        try {
+          await call('report', { pid: p.id, level, left: level === 'out' ? 0 : undefined, note: r?.note || undefined });
+          s.open = null;
+          toast(`דווח: ${shown(p)} · ${levelText(level)}`);
+          await load();
+        } catch (e) { alert(e.message); if (e.code === ON_WAY) await load(); }
+        finally { s.busy = false; }
+      };
+      const cancel = async () => {
+        if (!r.mine && !s.data.me.owner && !confirm(`לבטל את הדיווח של ${r.by}? (למשל אם התברר שהמוצר לא נגמר)`)) return;
+        try { await call('cancel', { id: r.id }); s.open = null; toast('הדיווח בוטל'); await load(); } catch (e) { alert(e.message); }
+      };
+      const level = (l, text) => h('button', { class: `level ${l}${r?.level === l ? ' on' : ''}`, onclick: () => report(l) }, r?.level === l ? `✓ ${text}` : text);
+      return [
+        h('div', { class: 'scrim', onclick: close }),
+        h('div', { class: 'sheet report bquick', role: 'dialog', 'aria-label': shown(p) },
+          p.image ? h('img', { class: 'big', src: p.image, alt: '' }) : null,
+          h('h3', {}, name),
+          h('div', { class: 'sub' }, [p.series?.split(' / ')[0], p.price > 0 ? shekels(p.price) : null].filter(Boolean).join(' · ')),
+          r ? h('div', { class: 'was' }, `דווח ${levelText(r.level)} · ${r.mine ? 'על ידך' : r.by} · ${when(r.at)}`) : null,
+          h('div', { class: 'levels now' }, level('low', 'נשאר מעט'), level('out', 'נגמר')),
+          r && (r.mine || s.data.me.owner || !r.orderedAt) ? h('button', { class: 'ghost danger-text', onclick: cancel }, 'לא נגמר – בטל את הדיווח') : null,
+          h('button', { class: 'link', onclick: () => { s.open = { pid: p.id }; render(); } }, p.image ? 'לכל פרטי המוצר' : 'לכל פרטי המוצר ולצילום תמונה')),
+      ];
     }
 
     /** Series by family: the first word of their label ("Xlim Go", "Xlim Pro" → Xlim). */
@@ -2762,7 +2903,8 @@
     // A series' flavors or strengths (Tesla Bar 80K, a coil's 0.4Ω and 0.6Ω) sell at one price: changed
     // here for all of them at once. The owner's is the price at once; an employee's waits on each for
     // the owner's approval, which comes once for the whole line.
-    function linePriceBar(items, label) {
+    /** [slim]: one line of it, for a board. */
+    function linePriceBar(items, label, slim) {
       const n = oneEach(items).length;
       if (n < 2) return null;
       const owner = !!s.data.me.owner, key = 'line:' + label;
@@ -2790,6 +2932,11 @@
             h('button', { class: 'ghost', style: 'margin:0;background:transparent;color:var(--k)', onclick: () => { s.priceOpen = null; render(); } }, 'ביטול')),
           prices.length > 1 ? h('small', {}, 'מחירים שונים בקו — מחיר אחד יחליף את כולם') : null);
       }
+      if (slim) return h('div', { class: 'bprice' },
+        prices.length ? h('b', {}, same || prices.length === 1 ? shekels(prices[0]) : `${shekels(prices[0])}–${shekels(prices.at(-1))}`) : null,
+        h('span', {}, !prices.length ? 'אין מחיר' : same ? 'לכל מוצר' : prices.length > 1 ? 'מחירים שונים בקו' : 'לא לכולם יש מחיר'),
+        h('button', { onclick: () => { s.priceOpen = key; render(); } }, prices.length ? 'שינוי מחיר' : 'קביעת מחיר'),
+        asked ? h('small', {}, `${shekels(asked.price)} לכל הקו, לא אושר · הוכנס על ידי ${asked.by} · ${when(asked.at)}`) : null);
       return h('div', { class: 'lprice' }, h('div', { class: 'top' }, `מחיר לכל הקו · ${n} מוצרים`),
         h('div', { class: 'row' }, h('b', {}, !prices.length ? 'אין מחיר' : same ? shekels(prices[0]) : `${shekels(prices[0])}–${shekels(prices.at(-1))}`),
           h('button', { onclick: () => { s.priceOpen = key; render(); } }, prices.length ? 'שנה לכולם' : 'קבע לכולם')),
@@ -2812,6 +2959,7 @@
     function sheet() {
       const o = s.open;
       const p = o.pid ? product(o.pid) : null;
+      if (p && o.quick && !s.linking) return quickSheet(p, o.quick);
       const existing = o.pid ? openReport(o.pid) : o.report ? s.data.reports.find((r) => r.id === o.report) : null;
       const free = !p;
       // The product suggested for this report's barcode, waiting for the owner.
@@ -2925,7 +3073,7 @@
           h('div', { class: 'sh-head' },
             p?.image && !viewing ? h('img', { class: 'thumb', src: p.image, alt: '' }) : null,
             h('div', {},
-              h('h3', {}, p ? (sibs.length ? p.series : shown(p)) : existing ? existing.text : 'מוצר שלא ברשימה'),
+              h('h3', {}, p ? (sibs.length ? p.series.split(' / ').join(' · ') : shown(p)) : existing ? existing.text : 'מוצר שלא ברשימה'),
               p ? h('div', { class: 'sub' }, grid && p.attrVals?.length ? `נבחר: ${p.attrVals.join(' · ')}` : sibs.length ? `איזה? ${sibs.length} אפשרויות` : [p.sub || p.cat, supplier(p.sid)].filter(Boolean).join(' · ')) : null),
             canEdit ? h('button', { class: 'hedit' + (editing ? ' on' : ''), onclick: () => { s.cardEdit = editing ? null : p.id; s.unlinking = null; render(); } }, editing ? 'סיום' : 'עריכה') : null),
           // The series' colors / flavors / sizes as chips: the report is for the one picked; a pink dot, already reported.
@@ -6504,6 +6652,8 @@
         // The product, the model, the sub-category, the category, then the search.
         if (s.open) { s.open = null; return; }
         if (s.ps) { s.ps = null; return; }
+        // What was searched in a line goes before the line itself.
+        if (s.cat && s.query.trim()) { s.query = ''; return; }
         if (s.model && s.model.cat === s.cat && s.model.sub === s.sub) { s.model = s.model.key && s.model.family ? { cat: s.cat, sub: s.sub, family: s.model.family } : null; return; }
         if (s.cat && s.sub != null) { s.sub = null; return; }
         if (s.cat) { s.cat = null; s.model = null; return; }
@@ -6685,7 +6835,7 @@
         oninput: (e) => {
           const before = s.query;
           s.query = e.target.value;
-          if (!s.query.trim() && before.trim()) s.miss = { q: before, at: Date.now() };
+          if (!s.query.trim() && before.trim() && !boardOn) s.miss = { q: before, at: Date.now() };
           renderMain();
         } });
       const searching = () => !!s.query.trim();
@@ -6698,8 +6848,13 @@
         const seg = h('div', { class: 'seg' },
           h('button', { class: all ? null : 'on', onclick: () => { s.stockView = 'missing'; s.cat = null; s.sub = null; s.model = null; render(); } }, 'חסרים', open.length ? h('b', {}, open.length) : null),
           h('button', { class: all ? 'on' : null, onclick: () => { s.stockView = 'all'; render(); } }, 'כל המוצרים'));
-        fab.hidden = searching();
-        main.replaceChildren(...(searching() ? [h('div', { class: 'card' }, results())] : [seg, propBar(), all ? browse() : missingView()].filter(Boolean)));
+        // A line's board stands alone: the search looks in it, and the tab's own buttons wait outside (owner, 2027-01-02).
+        boardOn = false;
+        const view = all && s.cat ? browse() : null;
+        if (!boardOn) s.boardMiss = null;
+        q.placeholder = boardOn ? 'חיפוש בקו…' : 'חפש מוצר…';
+        fab.hidden = searching() || boardOn;
+        main.replaceChildren(...(boardOn ? [view] : searching() ? [h('div', { class: 'card' }, results())] : [seg, propBar(), view ?? (all ? browse() : missingView())].filter(Boolean)));
         syncHistory();
       }
       window.renderMain = renderMain;
