@@ -1452,3 +1452,7 @@ select.op-who.none { background: none; border-bottom: 1px dashed #9AA0AE; } .op-
 .pack-from { font-size: 12px; display: flex; align-items: center; gap: 8px; }
 /* The products of a supplier to link to this one (owner, 2027-01-01): each a row wide enough for a long name. */
 .link-list .menu-item { white-space: normal; text-align: start; }
+/* TEMPORARY (owner, 2027-01-02, zippo-prices.js): the price range and box under a Zippo lighter's row. */
+.zippo-quick { display: flex; gap: 10px; align-items: center; padding: 0 64px 10px 4px; }
+.zippo-range { flex: 1; font-size: 14px; }
+@media (max-width: 600px) { .zippo-quick { padding-inline-start: 4px; } .zippo-quick .pricing-mark { min-width: 0; } }

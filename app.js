@@ -1,24 +1,25 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=219';
-import { Data } from './data.js?v=219';
-import { timeChart } from './charts.js?v=219';
-import * as M from './money.js?v=219';
-import { account, matchAll, merge, parseStatement } from './card.js?v=219';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=219';
-import * as S from './orders.js?v=219';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=219';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=219';
-import * as Pay from './pay.js?v=219';
-import * as R from './rises.js?v=219';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=219';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=219';
-import { drawOrder } from './orderpic.js?v=219';
-import { cardMarks, rowMarks } from './marks.js?v=219';
+import { CONFIG } from './config.js?v=220';
+import { Data } from './data.js?v=220';
+import { timeChart } from './charts.js?v=220';
+import * as M from './money.js?v=220';
+import { account, matchAll, merge, parseStatement } from './card.js?v=220';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=220';
+import * as S from './orders.js?v=220';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=220';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=220';
+import * as Pay from './pay.js?v=220';
+import * as R from './rises.js?v=220';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=220';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=220';
+import { drawOrder } from './orderpic.js?v=220';
+import { cardMarks, rowMarks } from './marks.js?v=220';
+import { zippoRange } from './zippo-prices.js?v=220';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs, packPriceOf, packRule, packsOf,
-} from './logic.js?v=219';
+} from './logic.js?v=220';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -1261,7 +1262,7 @@ function itemRow(r, ofSupplier = false) {
   const size = (p, text) => (r.isModel ? `${p.attrVals.join(' ')}: ${text}` : text);
   const prices = all && it.shared ? [...new Set((r.isModel ? lineOf(all, it.shared) : [it.shared]).map((p) => p.price).filter(Boolean))].sort((a, b) => a - b) : [];
   const change = cost?.lastChangePercent;
-  return h('a', { class: 'row prod-row', href: itemHref(it) },
+  const row = h('a', { class: 'row prod-row', href: itemHref(it) },
     it.shared?.image ? h('img', { class: 'thumb', src: it.shared.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
     h('div', { class: 'row-main grow' },
       h('div', { class: 'row-title' }, r.name, r.isModel ? null : colorTagView(it.bought ? colorOf(it.groupId, it.bought) : S.productColorTag(it.shared)), r.isModel ? null : rowMarks(it.shared ?? it.bought)),
@@ -1275,6 +1276,22 @@ function itemRow(r, ofSupplier = false) {
       prices.length ? h('div', { class: 'prod-price' }, prices.length > 1 ? `${money(prices[0])} עד ${money(prices.at(-1))}` : money(prices[0])) : null,
       cost ? h('div', { class: prices.length ? 'muted' : 'amount' }, prices.length ? 'קנייה ' : null, money(shown(cost.lastPrice, cost.lastDate))) : null,
       change != null && Math.abs(change) >= 0.01 ? changePill(change) : null));
+  const quick = r.isModel || !it.shared ? null : zippoQuick(it.shared.id, cost);
+  return quick ? h('div', { class: 'zippo-item' }, row, quick) : row;
+}
+
+/** TEMPORARY (owner, 2027-01-02, see zippo-prices.js): what it sells for in Israel, beside its name. */
+function zippoRangeView(p, bought) {
+  const range = zippoRange(p, bought?.lastPrice);
+  return range && h('div', { class: 'zippo-range' }, 'בישראל: ', h('b', {}, `₪${range.low} עד ₪${range.high}`), range.about ? h('span', { class: 'muted small' }, ` (${range.about})`) : null);
+}
+/** TEMPORARY, as above: under a lighter's row in the products' lists, the range and its price to type in place. */
+function zippoQuick(pid, bought) {
+  const p = stock.list?.owner ? stock.list.raw.products.find((x) => x.id === pid) : null;
+  const range = p && zippoRangeView(p, bought);
+  if (!range) return null;
+  const { input, mark } = priceBox(p);
+  return h('div', { class: 'zippo-quick' }, range, mark, input);
 }
 const itemRows = (items, ofSupplier = false) => rowsOf(items).map((r) => itemRow(r, ofSupplier));
 
@@ -2883,9 +2900,8 @@ function stickUnderHead() {
   return null;
 }
 
-/** One product's row on the quick pricing screen: its picture, name, last cost and the price box. */
-function pricingRow(p, invoice, onSaved) {
-  const cost = invoice?.lastPrice != null ? withVat(invoice.lastPrice, invoice.lastDate) : null;
+/** A product's price to the customer, typed in place: saved as the box is left, with a mark of how it went. */
+function priceBox(p, onSaved) {
   const mark = h('span', { class: 'pricing-mark' });
   const input = h('input', { class: 'search pricing-input', inputmode: 'decimal', dir: 'ltr', placeholder: '₪', 'aria-label': `מחיר לצרכן של ${stockShown(p)}`,
     value: p.price > 0 ? String(p.price) : '' });
@@ -2898,7 +2914,7 @@ function pricingRow(p, invoice, onSaved) {
     saving = saving.then(() => savePrice(p, v)).then(() => {
       mark.textContent = '✓'; mark.className = 'pricing-mark ok';
       if (v != null) input.value = String(v);
-      onSaved();
+      onSaved?.();
     }).catch((e) => { mark.textContent = 'לא נשמר'; mark.className = 'pricing-mark bad'; mark.title = e.message || String(e); });
   };
   input.addEventListener('change', save);
@@ -2911,6 +2927,13 @@ function pricingRow(p, invoice, onSaved) {
     if (next) { next.focus(); next.select(); } else input.blur();
   });
   input.addEventListener('focus', () => input.select());
+  return { input, mark };
+}
+
+/** One product's row on the quick pricing screen: its picture, name, last cost and the price box. */
+function pricingRow(p, invoice, onSaved) {
+  const cost = invoice?.lastPrice != null ? withVat(invoice.lastPrice, invoice.lastDate) : null;
+  const { input, mark } = priceBox(p, onSaved);
   const markup = h('span', { class: 'pricing-markup' });
   const showMarkup = () => {
     const v = priceTyped(input.value);
@@ -2923,7 +2946,8 @@ function pricingRow(p, invoice, onSaved) {
   return h('div', { class: 'row pricing-row' },
     p.image ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
     h('div', { class: 'row-main grow' }, h('div', {}, stockShown(p)),
-      invoice?.lastDate ? h('div', { class: 'muted small' }, `נקנה לאחרונה ${displayDate(invoice.lastDate) ?? invoice.lastDate}`) : null),
+      invoice?.lastDate ? h('div', { class: 'muted small' }, `נקנה לאחרונה ${displayDate(invoice.lastDate) ?? invoice.lastDate}`) : null,
+      zippoRangeView(p, invoice)),
     mark,
     // What it was bought at last, per unit with VAT (owner, 2026-12-18): beside the price, not editable.
     h('span', { class: 'pricing-cost', title: 'מחיר הקנייה האחרון ליחידה, כולל מע״מ' }, cost != null ? money(cost) : '—'),
