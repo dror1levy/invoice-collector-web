@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf } from './orders.js?v=223';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=223';
+import { stateOf } from './orders.js?v=225';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, rowsOf, sections, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=225';
 
 const attrTypes = [{ name: 'מידה', values: ['S', 'M', 'L', '3XL'] }, { name: 'צבע', values: ['שחור', 'זית'] }];
 const size = (id, s, x = {}) => ({ id, sid: '36', name: `GN ANGEL ${s}`, nick: 'מעיל ANGEL', series: 'מעיל ANGEL', cat: 'ציוד', attrs: { 'מידה': s, 'צבע': 'שחור' }, ...x });
@@ -14,6 +14,13 @@ test('the sizes of a model are one row where the first of them stood', () => {
   assert.deepEqual(rows.map((r) => r.name), ['כפפות', 'מעיל ANGEL', 'נעל']);
   assert.equal(rows[1].main.shared.id, 'l');
   assert.equal(rows[1].quantity, 4);
+});
+
+test("a kind's full list: apart by supplier, by name, the numbers running on", () => {
+  const s = state([size('m', 'M'), size('l', 'L')]);
+  const of = (groupId, shared, name = shared.name) => ({ shared, name, supplier: `ספק ${groupId}`, groupId, bought: null });
+  const parts = sections([of(7, { name: 'zippo' }), of(36, s.products[0]), of(7, { name: 'Aroma' }), of(9, { name: 'נר' }), of(36, s.products[1]), of(36, { name: 'כפפות' })], [36, 7]);
+  assert.deepEqual(parts.map((p) => [p.supplier, p.from, p.rows.map((r) => r.name)]), [['ספק 36', 1, ['כפפות', 'מעיל ANGEL']], ['ספק 7', 3, ['Aroma', 'zippo']], ['ספק 9', 5, ['נר']]]);
 });
 
 test('flavors stay a row each', () => {

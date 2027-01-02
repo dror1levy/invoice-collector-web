@@ -1,24 +1,24 @@
 // The desktop web view of the app: reads the phone's database backup from Google Drive (view
 // only) and shows the periods, invoices and the suppliers & products dashboard.
-import { CONFIG } from './config.js?v=223';
-import { Data } from './data.js?v=223';
-import { timeChart } from './charts.js?v=223';
-import * as M from './money.js?v=223';
-import { account, matchAll, merge, parseStatement } from './card.js?v=223';
-import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=223';
-import * as S from './orders.js?v=223';
-import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=223';
-import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=223';
-import * as Pay from './pay.js?v=223';
-import * as R from './rises.js?v=223';
-import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=223';
-import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=223';
-import { drawOrder } from './orderpic.js?v=223';
-import { cardMarks, rowMarks } from './marks.js?v=223';
+import { CONFIG } from './config.js?v=225';
+import { Data } from './data.js?v=225';
+import { timeChart } from './charts.js?v=225';
+import * as M from './money.js?v=225';
+import { account, matchAll, merge, parseStatement } from './card.js?v=225';
+import { EXTRA_DAYS, GMAIL_SCOPE, findInvoices, periodEnd } from './gmail.js?v=225';
+import * as S from './orders.js?v=225';
+import { RECEIVING_DAYS, billsToSend, dayOf, gotOf, leftOf, modelsOf, ownDelivery, receiving, shortOf } from './receiving.js?v=225';
+import { findIn, historyOf, missingOf, numbersOf, outcomeOf, unitsOf } from './history.js?v=225';
+import * as Pay from './pay.js?v=225';
+import * as R from './rises.js?v=225';
+import { lastMonth, monthShort, receiptLine, withReceipt, withoutReceipt } from './accountant.js?v=225';
+import { byHand, foundByHand, handMade, isSized, lineOf, markOf, openReport, rowsOf, sections, siblings, similarByHand, sizeLines, sizeTable } from './rows.js?v=225';
+import { drawOrder } from './orderpic.js?v=225';
+import { cardMarks, rowMarks } from './marks.js?v=225';
 import {
   ALL_KINDS, EXCLUDED, FIXED, OCCASIONAL, PRODUCTS, RUNNING, displayDate, displayPeriod, parsePeriod,
   groupFor, normalizeName, normalizeTaxId, quantityByMonth, sameDayTogether, sameName, similarProducts, withVat, costsAs, packPriceOf, packRule, packsOf,
-} from './logic.js?v=223';
+} from './logic.js?v=225';
 
 // What is loaded from other sites is pinned to its exact content (integrity): were it ever changed there,
 // the browser refuses it, as this page holds the owner's sign-in (security, 2026-12-29). A new version
@@ -1293,12 +1293,15 @@ const SUPPLIER_KINDS = [
 const KINDS_SET = { 24: [1], 32: [3], 28: [3], 20: [3], 23: [3], 29: [4, 2], 12: [1], 15: [5], 33: [2, 4], 25: [3, 2], 27: [2, 3, 4, 5], 22: [6], 31: [1], 35: [2], 34: [3], 30: [1] };
 const productsKind = { tab: 0 };
 
+/** The kinds a category's words tell. */
+const kindsIn = (cat) => SUPPLIER_KINDS.map(([, words], i) => (i && words.some((w) => cat.includes(w)) ? i : 0)).filter(Boolean);
+
 /** Each supplier's kinds: the owner's list, else from its products' categories in the shared list. */
 function supplierKinds() {
   const out = new Map();
   for (const p of stock.list?.raw.products ?? []) {
     if (p.hidden || !p.cat) continue;
-    const ks = SUPPLIER_KINDS.map(([, words], i) => (i && words.some((w) => p.cat.includes(w)) ? i : 0)).filter(Boolean);
+    const ks = kindsIn(p.cat);
     if (!out.has(+p.sid)) out.set(+p.sid, new Set());
     ks.forEach((k) => out.get(+p.sid).add(k));
   }
@@ -1812,8 +1815,34 @@ function supplierTiles(suppliers) {
   const favorites = favoriteSuppliers();
   const starred = (s) => favorites.has(String(s.groupId));
   const kindsOf = supplierKinds();
-  const ordered = suppliers.filter((s) => !productsKind.tab || kindsOf.get(s.groupId)?.has(productsKind.tab))
-    .sort((a, b) => (starred(b) - starred(a)) || (b.totalBeforeVat - a.totalBeforeVat));
+  const sorted = [...suppliers].sort((a, b) => (starred(b) - starred(a)) || (b.totalBeforeVat - a.totalBeforeVat));
+  const ordered = sorted.filter((s) => !productsKind.tab || kindsOf.get(s.groupId)?.has(productsKind.tab));
+  const tiles = tilesOf(ordered, starred);
+  return productsKind.tab ? [tiles, kindProducts(productsKind.tab, suppliers, kindsOf, [...ordered, ...sorted].map((s) => s.groupId))] : tiles;
+}
+
+/**
+ * All the products of the kind chosen, under its suppliers' tiles (owner, 2027-01-02): apart by supplier,
+ * each row with its number at the side. The numbers run on through the whole list; they are its rows'
+ * places only, no part of the product.
+ */
+function kindProducts(kind, suppliers, kindsOf, order) {
+  const s = shopState();
+  if (!s) return h('p', { class: 'muted' }, stock.error ? `לא הצלחתי לטעון את רשימת המוצרים: ${stock.error}.` : 'רשימת המוצרים נטענת…');
+  // Those on invoices the shared list doesn't have yet are listed too.
+  const fresh = suppliers.flatMap((x) => x.products.map((p) => itemOf(x, p)).filter((it) => ![it.bought.key, ...(it.bought.formerKeys ?? [])].some((k) => s.product(stockId(x.groupId, k)))));
+  const has = (it) => { const own = kindsIn(it.shared?.cat ?? ''); return own.length ? own.includes(kind) : !!kindsOf.get(it.groupId)?.has(kind); };
+  const parts = sections([...itemsOf(s.products.filter((p) => !p.hidden && !p.byVariants)), ...fresh].filter(has), order);
+  const count = parts.reduce((t, x) => t + x.rows.length, 0);
+  return h('div', { class: 'stack kind-products' },
+    h('h2', { class: 'kind-products-title' }, `כל המוצרים: ${SUPPLIER_KINDS[kind][0]} (${count})`),
+    parts.length ? parts.map((x) => h('section', { class: 'kind-card' },
+      h('div', { class: 'kind-band still', style: pastelVars(x.supplier) }, h('h3', { class: 'kind-name' }, x.supplier), h('span', { class: 'kind-total' }, `${x.rows.length} מוצרים`)),
+      x.rows.map((r, i) => h('div', { class: 'numbered' }, h('span', { class: 'row-number' }, String(x.from + i)), itemRow(r, true)))))
+      : h('p', { class: 'muted' }, 'אין מוצרים בקטגוריה הזאת.'));
+}
+
+function tilesOf(ordered, starred) {
   if (!ordered.length) return h('p', { class: 'muted' }, 'אין ספקים מהסוג הזה.');
   return h('div', { class: 'tiles' }, ordered.map((s) => {
     const on = starred(s);
@@ -2508,6 +2537,12 @@ const pageOf = (p) => itemHref(itemsOf([p])[0]);
 
 /** The sizes, colors or flavors of [p]'s line to click: a table as on the employees' page (owner, 2027-01-01), or buttons for one kind. */
 let sizeSwitch = false;
+function noPicture() {
+  const box = h('div', { class: 'spec-picture steady no-picture' });
+  box.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h11a2 2 0 0 1 2 2v11M17.5 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 .6-1.4M3 16l5-5 9 9M14 12.5l1.5-1.5 5.5 5.5M3 3l18 18"/></svg>';
+  box.append(h('span', {}, 'אין תמונה למוצר'));
+  return box;
+}
 function sizePicker(s, p, sizes) {
   const lines = sizeLines(s.attrTypes, sizes), table = sizeTable(s.attrTypes, lines);
   const button = (x, label, says = '') => { const r = openReport(s, x);
@@ -2537,7 +2572,9 @@ function productTop(sp, on = null) {
     s.owner ? h('div', { class: 'spec-edit-row' }, h('button', { class: 'button primary', type: 'button', onclick: () => productEditDialog(sp, on ?? undefined) }, oicon('edit'), 'עריכה')) : null,
     // A click opens it larger (owner, 2027-01-01).
     sp.image ? h('button', { class: 'spec-zoom', type: 'button', 'aria-label': 'הגדלת התמונה', onclick: () => showProductPicture(sp.image, stockShown(sp)) },
-      h('img', { class: sizes.length ? 'spec-picture steady' : 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' })) : null,
+      h('img', { class: sizes.length ? 'spec-picture steady' : 'spec-picture', src: sp.image, alt: stockShown(sp), loading: 'lazy' }))
+      // A size or flavor with none: its place stays, at the same height (owner, 2027-01-02).
+      : sizes.some((x) => x.image) ? noPicture() : null,
     cardMarks(p),
     sizes.length ? sizePicker(s, p, sizes) : null,
     consumerPrice(sp, soldByUnit(packOfStock(sp))),

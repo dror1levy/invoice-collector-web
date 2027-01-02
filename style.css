@@ -565,6 +565,15 @@ form > .card + .card { margin-top: 14px; }
 .kind-chev { align-self: center; padding: 0 14px; color: var(--ink-2); font-size: 16px; }
 .kind-rows { padding: 0 12px; }
 .kind-rows .row + .row { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); border-radius: 0; }
+.kind-band.still { cursor: default; }
+.kind-band.still .kind-name { margin: 0; font-size: 16px; }
+.kind-total { align-self: center; padding: 0 14px; font-size: 14px; font-weight: 600; }
+.kind-products-title { margin: 8px 4px 0; font-size: 18px; }
+/* The full list's numbers: a strip of their own beside the products */
+.numbered { display: flex; align-items: stretch; }
+.numbered + .numbered { border-top: 1px solid color-mix(in srgb, var(--grid) 50%, transparent); }
+.numbered .prod-row { flex: 1; min-width: 0; border-radius: 0; padding-inline: 10px 12px; }
+.row-number { flex: none; width: 42px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .barcode-mark { display: flex; align-items: center; gap: 4px; }
 .barcode-icon { display: inline-flex; }
 .note-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; padding-inline-start: 20px; font-size: 14px; background: var(--lowest); border-radius: 12px; }
@@ -577,6 +586,7 @@ form > .card + .card { margin-top: 14px; }
 .spec-zoom .spec-picture { display: block; }
 /* A line's pictures all take the same height: choosing a flavor moves nothing under it. */
 .spec-picture.steady { height: 220px; }
+.no-picture { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #6b6b6b; border: 1px solid var(--grid); }
 .picture-large { overflow: visible; border: 0; padding: 0; margin: auto; max-width: none; max-height: none; background: none; text-align: center; animation: picture-in .22s ease-out; }
 .picture-large::backdrop { background: rgba(0, 0, 0, .78); animation: picture-dim .22s ease-out; }
 .picture-large img { display: block; box-sizing: border-box; width: min(92vw, 720px); max-height: 78vh; object-fit: contain; background: #fff; border-radius: 24px; padding: 16px; cursor: grab; touch-action: pinch-zoom; user-select: none; transition: transform .2s ease-out; }

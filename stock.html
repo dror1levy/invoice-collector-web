@@ -992,6 +992,10 @@
     .sh-head .hedit.on { background: var(--k); color: #fff; }
     /* The picture as it is, no white bands beside it (owner, 2026-12-20). */
     .pphoto:not(.none) { align-self: center; margin-inline: auto; width: fit-content; max-width: 100%; }
+    /* In a line every picture, and the frame of none, takes the same height: the card keeps its size between flavors (owner, 2027-01-02). */
+    .pphoto.steady { flex: none; }
+    .pphoto.none.steady { height: 240px; box-sizing: border-box; }
+    .pphoto.steady .photo { height: 240px; }
     .pphoto .photo { width: auto; max-width: 100%; background: none; display: block; }
     .pphoto.editing { width: 100%; }
     .pphoto.editing .photo { opacity: .6; align-self: center; }
@@ -2699,17 +2703,17 @@
     // app or a supplier's site (owner, 2026-12-20).
     const OWN_PHOTOS = 'https://storage.googleapis.com/invoice-collector-515710-stock-img/p/s-';
     const ownPhoto = (u) => !!u && (u.startsWith(OWN_PHOTOS) || (DEV && u.startsWith('data:image/')));
-    function productPhoto(p) {
+    function productPhoto(p, steady = '') {
       const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true,
         onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) setPhoto(p, f); } });
       const shoot = () => input.click();
-      if (s.photoBusy === p.id) return h('div', { class: 'pphoto none' }, h('span', {}, 'שולח את התמונה…'));
-      if (!p.image) return h('button', { class: 'pphoto none', onclick: shoot },
+      if (s.photoBusy === p.id) return h('div', { class: 'pphoto none' + steady }, h('span', {}, 'שולח את התמונה…'));
+      if (!p.image) return h('button', { class: 'pphoto none' + steady, onclick: shoot },
         h('span', { class: 'off', html: PHOTO_ICON }), h('span', {}, 'אין תמונה למוצר'),
         h('b', { class: 'plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'go' }, 'צלם תמונה'), input);
       const own = ownPhoto(p.image);
       const editing = own && s.cardEdit === p.id;
-      return h('div', { class: 'pphoto' + (editing ? ' editing' : '') },
+      return h('div', { class: 'pphoto' + (editing ? ' editing' : '') + steady },
         h('img', { class: 'photo', src: p.image, alt: shown(p) }),
         editing ? h('div', { class: 'prow' },
           h('button', { class: 'ghost', onclick: shoot }, 'צלם מחדש'),
@@ -2875,7 +2879,7 @@
       const swatch = (x) => x.swatches?.[0] ?? colorsOf(`${x.name} ${x.nick ?? ''}`)[0]?.[0];
       const details = p ? [
         p.nick ? h('div', { class: 'sub' }, p.name) : null,
-        productPhoto(p),
+        productPhoto(p, sibs.length ? ' steady' : ''),
         cardMarks(p),
         editing && s.data.me.owner ? attrEditor(p) : null,
         // Its price to the customer, set by the owner (owner, 2026-12-18): the one price shown here.

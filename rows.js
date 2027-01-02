@@ -4,8 +4,8 @@
 //
 // An item is one product: {bought: as the invoices know it, shared: as the shared list does (a product
 // of S.stateOf), name, supplier, groupId}; one of the two may be null. One added by hand is on no invoice.
-import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=223';
-import { matcherScore, matcherWords } from './logic.js?v=223';
+import { canon, matches, normalize, oneEach, root, seriesLabel, shown, sizeRank } from './orders.js?v=225';
+import { matcherScore, matcherWords } from './logic.js?v=225';
 
 /** The model [p] is a size or color of; null for a product with none: flavors stay a row each. */
 const modelOf = (p) => (p?.attrVals?.length && p.series ? `${p.series}|${p.cat}` : null);
@@ -38,6 +38,23 @@ export function rowsOf(items) {
     if (typeof k === 'number') return row(list);
     const names = new Set();
     return row([...list].sort((a, b) => !!b.bought - !!a.bought).filter((x) => { const n = normalize(x.name); return !names.has(n) && names.add(n); }));
+  });
+}
+
+/**
+ * [items] under their suppliers, the suppliers by [order] (their ids) and each one's rows by name (owner,
+ * 2027-01-02): [{groupId, supplier, rows, from}], [from] the number of its first row, the numbers running
+ * on through the whole list. As ProductRows.sections on the phone.
+ */
+export function sections(items, order) {
+  const groups = new Map(), place = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+  for (const it of items) { if (!groups.has(it.groupId)) groups.set(it.groupId, []); groups.get(it.groupId).push(it); }
+  const key = (r) => r.name.trim().toLowerCase(), cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  let from = 1;
+  return [...groups].sort((a, b) => place(a[0]) - place(b[0]) || cmp(a[1][0].supplier, b[1][0].supplier)).map(([groupId, list]) => {
+    const rows = rowsOf(list).sort((a, b) => cmp(key(a), key(b)));
+    from += rows.length;
+    return { groupId, supplier: list[0].supplier, rows, from: from - rows.length };
   });
 }
 
